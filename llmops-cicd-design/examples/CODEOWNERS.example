@@ -1,0 +1,11 @@
+# Replace handles with real users/teams who have write permission.
+* @TEAM_MAINTAINER
+/.github/ @TUONG_VAN @SECOND_SECURITY_REVIEWER
+/ci/ @TUONG_VAN
+/infra/ @LAN @SECOND_SECURITY_REVIEWER
+/app/ @TRAN_PHU
+/evaluation/ @TRAN_PHU @TUONG_VAN
+/prompts/ @TRAN_PHU
+/observability/ @KIET
+/gitops/ @PHUC_PHAN
+/gitops/environments/production/ @PHUC_PHAN @TEAM_MAINTAINER

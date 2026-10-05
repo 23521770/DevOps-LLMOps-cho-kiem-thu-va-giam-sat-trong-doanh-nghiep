@@ -1,0 +1,150 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'gitops/**'
+      - 'docs/**'
+      - 'README.md'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+  quality:
+    needs: checks
+    uses: ./.github/workflows/evaluate.yml
+
+  publish:
+    needs: [checks, quality]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: registry
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      image_ref: ${{ steps.publish.outputs.image_ref }}
+    env:
+      AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+      ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+    steps:
+      - name: Validate registry configuration
+        run: |
+          [[ "$AWS_ACCOUNT_ID" =~ ^[0-9]{12}$ ]]
+          [[ "$AWS_REGION" =~ ^[a-z]{2}(-[a-z]+)+-[0-9]+$ ]]
+          [[ "$ECR_REPOSITORY" =~ ^[a-z0-9]+([._/-][a-z0-9]+)*$ ]]
+          [[ "$AWS_ROLE_ARN" == "arn:aws:iam::${AWS_ACCOUNT_ID}:role/"* ]]
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: rag-image-${{ github.sha }}
+      - name: Load previously scanned image
+        run: |
+          gunzip image.tar.gz
+          docker load --input image.tar
+          actual=$(docker image inspect "rag-ci:${GITHUB_SHA}" --format '{{.Id}}')
+          [[ "$actual" == "$(cat image-id.txt)" ]]
+      - uses: aws-actions/configure-aws-credentials@e3dd6a429d7300a6a4c196c26e071d42e0343502
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: rag-${{ github.run_id }}
+      - name: Verify assumed account
+        run: |
+          actual=$(aws sts get-caller-identity --query Account --output text)
+          [[ "$actual" == "$AWS_ACCOUNT_ID" ]]
+      - name: Publish immutable image and record digest
+        id: publish
+        run: |
+          registry="${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com"
+          aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$registry"
+          docker tag "rag-ci:${GITHUB_SHA}" "$registry/$ECR_REPOSITORY:$GITHUB_SHA"
+          docker push "$registry/$ECR_REPOSITORY:$GITHUB_SHA"
+          digest=$(aws ecr describe-images --repository-name "$ECR_REPOSITORY" \
+            --image-ids "imageTag=$GITHUB_SHA" --query 'imageDetails[0].imageDigest' --output text)
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          image_ref="$registry/$ECR_REPOSITORY@$digest"
+          printf 'image_ref=%s\n' "$image_ref" >> "$GITHUB_OUTPUT"
+          export IMAGE_REF="$image_ref"
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          data = {
+              'commit_sha': os.environ['GITHUB_SHA'],
+              'run_id': os.environ['GITHUB_RUN_ID'],
+              'image_ref': os.environ['IMAGE_REF'],
+              'image_id': Path('image-id.txt').read_text().strip(),
+          }
+          Path('release.json').write_text(json.dumps(data, indent=2) + '\n')
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-${{ github.sha }}
+          path: release.json
+          if-no-files-found: error
+          retention-days: 30
+
+  staging-pr:
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: staging
+    env:
+      IMAGE_REF: ${{ needs.publish.outputs.image_ref }}
+    steps:
+      - name: Check PR token
+        env:
+          GH_TOKEN: ${{ secrets.GITOPS_PR_TOKEN }}
+        run: test -n "$GH_TOKEN"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: main
+          token: ${{ secrets.GITOPS_PR_TOKEN }}
+      - name: Update only the staging image
+        run: |
+          python - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          image = os.environ['IMAGE_REF']
+          if not re.fullmatch(r'[a-zA-Z0-9./:_-]+@sha256:[a-f0-9]{64}', image):
+              raise ValueError('Missing or invalid image digest')
+          path = Path('gitops/environments/staging/deployment.json')
+          manifest = json.loads(path.read_text())
+          containers = manifest['spec']['template']['spec']['containers']
+          matches = [item for item in containers if item['name'] == 'rag-api']
+          if len(matches) != 1:
+              raise ValueError('Expected exactly one rag-api container')
+          matches[0]['image'] = image
+          path.write_text(json.dumps(manifest, indent=2) + '\n')
+          PY
+      - name: Open staging promotion PR
+        env:
+          GH_TOKEN: ${{ secrets.GITOPS_PR_TOKEN }}
+        run: |
+          if git diff --quiet -- gitops/environments/staging/deployment.json; then
+            echo 'Staging already references this digest. No new PR.'
+            exit 0
+          fi
+          branch="deploy/staging/${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          git switch -c "$branch"
+          git config user.name 'rag-release-bot'
+          git config user.email 'rag-release-bot@users.noreply.github.com'
+          git add gitops/environments/staging/deployment.json
+          git commit -m "chore(staging): promote RAG ${GITHUB_SHA}"
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" \
+            --title "chore(staging): promote RAG ${GITHUB_SHA}" \
+            --body "Image: ${IMAGE_REF}. Source commit: ${GITHUB_SHA}. Evaluation and scans passed in run ${GITHUB_RUN_ID}. Review and merge before Argo CD sync; this PR is not proof of deployment health."

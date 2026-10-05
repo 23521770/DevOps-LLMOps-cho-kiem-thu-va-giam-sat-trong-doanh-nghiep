@@ -1,0 +1,34 @@
+{
+  "apiVersion": "apps/v1",
+  "kind": "Deployment",
+  "metadata": { "name": "rag-api", "namespace": "staging" },
+  "spec": {
+    "replicas": 1,
+    "selector": { "matchLabels": { "app": "rag-api" } },
+    "template": {
+      "metadata": { "labels": { "app": "rag-api" } },
+      "spec": {
+        "containers": [{
+          "name": "rag-api",
+          "image": "SET_ECR_IMAGE_BY_RELEASE",
+          "ports": [{ "containerPort": 8000 }],
+          "envFrom": [{ "secretRef": { "name": "rag-runtime" } }],
+          "resources": {
+            "requests": { "cpu": "250m", "memory": "512Mi" },
+            "limits": { "cpu": "1000m", "memory": "1Gi" }
+          },
+          "readinessProbe": {
+            "httpGet": { "path": "/health/ready", "port": 8000 },
+            "initialDelaySeconds": 10,
+            "periodSeconds": 5
+          },
+          "livenessProbe": {
+            "httpGet": { "path": "/health/live", "port": 8000 },
+            "initialDelaySeconds": 30,
+            "periodSeconds": 10
+          }
+        }]
+      }
+    }
+  }
+}
