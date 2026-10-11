@@ -1,0 +1,18 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.cache/
+.hf-cache/
+qdrant_storage/
+artifacts/
+outputs/
+/verify/evidence_verification/
+
+# Raw download (~2.5 GiB); recreate with crawl_dataset/raw_datasets.ipynb.
+/datasets_raw/vietnamese_legal_corpus.json
+# Legacy copy of bidding_knowledge_corpus.jsonl; keep only the canonical corpus.
+/datasets_raw/vietnamese_legal_corpus.jsonl
