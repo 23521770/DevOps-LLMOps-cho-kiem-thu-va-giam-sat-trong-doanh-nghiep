@@ -1,0 +1,11 @@
+# Phiên bản direct dependencies đã dùng kiểm thử prototype trên Python 3.11.
+qdrant-client==1.19.1
+sentence-transformers==6.0.0
+transformers==5.13.1
+torch==2.7.1
+pyvi==0.1.1
+boto3==1.43.36
+openai==2.54.0
+requests==2.34.2
+python-dotenv==1.2.2
+pytest==9.1.1
