@@ -1,3 +1,7 @@
+> Các phương án kỹ thuật thay thế được giữ để cân nhắc; không hàm ý runtime đã có fallback tự động. Đối chiếu [kiến trúc tổng thể](../architecture/overview.md) trước khi đổi baseline.
+
+> **Giới hạn sử dụng:** số latency/RAM/giá, thời gian chuyển đổi và các khẳng định tuyệt đối trong bản ngày 04/10 chưa phải kết quả đo. Hybrid không bảo đảm sửa mọi lỗi số hiệu; prompt không bảo đảm mọi câu trả lời đúng. Các tên `rag_config.py`, `USE_OPENAI_FALLBACK`, `ingest.py` trong kịch bản là ví dụ thiết kế, không phải runbook của source hiện tại. GPU/RDS/PrivateLink và provider ngoài AWS không mặc định nằm trong [Free plan/$200](../architecture/aws-account-constraints.md). Kiểm tra [audit repo](../reviews/project-audit-2026-10-16.md) trước khi áp dụng.
+
 # Tài liệu Thiết kế Dự phòng & Các Phương án Thay thế (Backup Design & Architecture Alternatives)
 
 **Người phụ trách:** Trần Phú — LLMOps & Evaluation  
@@ -9,7 +13,7 @@
 
 ## Mục đích tài liệu
 
-Tài liệu này đóng vai trò là **Kế hoạch dự phòng kỹ thuật (Contingency & Architectural Alternatives Playbook)** cho bản thiết kế chính thức tại [rag_pipeline_design_report.md](file:///D:/01_Study/01_UIT/HK5/NT548/Project/rag_pipeline_design_report.md). 
+Tài liệu này đóng vai trò là **Kế hoạch dự phòng kỹ thuật (Contingency & Architectural Alternatives Playbook)** cho bản thiết kế chính thức tại [rag_pipeline_design_report.md](pipeline-design.md).
 
 Tài liệu giải quyết 4 rủi ro trọng yếu trong vòng đời đồ án:
 1. **Rủi ro mô hình Embedding:** Khi `bkai-bi-encoder` bị hạn chế ngữ cảnh ngắn (256 tokens) hoặc không đạt điểm Recall kỳ vọng trên văn bản pháp luật dài.
@@ -176,4 +180,4 @@ Nếu Qdrant gặp sự cố tương thích trên hạ tầng ECS/EKS của bạ
 ```
 
 ---
-*Tài liệu này được lưu trữ tại `D:\01_Study\01_UIT\HK5\NT548\Project\backup_design.md` và sẵn sàng làm phụ lục kỹ thuật cho các đợt Review và Báo cáo Đồ án.*
+*Tài liệu này được lưu trữ tại `docs/rag/alternatives.md` và sẵn sàng làm phụ lục kỹ thuật cho các đợt Review và Báo cáo Đồ án.*

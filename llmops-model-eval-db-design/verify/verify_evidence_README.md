@@ -4,17 +4,17 @@ Script: `verify_evidence.py`. Chỉ dùng thư viện chuẩn Python 3.10 trở 
 
 ## Chạy lại
 
-Trong PowerShell:
+Từ thư mục gốc repository, trong PowerShell:
 
 ```powershell
-Set-Location E:\08_Project\DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep\llmops-model-eval-db-design
+Set-Location .\llmops-model-eval-db-design
 python verify/verify_evidence.py --expected-matches 473
 ```
 
-Hoặc chạy bằng đường dẫn đầy đủ từ bất kỳ thư mục nào:
+Hoặc gọi trực tiếp từ thư mục gốc repository:
 
 ```powershell
-python "E:\08_Project\DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep\llmops-model-eval-db-design\verify\verify_evidence.py"
+python .\llmops-model-eval-db-design\verify\verify_evidence.py
 ```
 
 Đường dẫn mặc định được xác định theo thư mục dự án (cha của `verify/`), không theo thư mục terminal. Dữ liệu đầu vào:

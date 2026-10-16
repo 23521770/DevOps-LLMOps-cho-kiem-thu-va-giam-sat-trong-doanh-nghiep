@@ -1,5 +1,7 @@
 # SRE Architecture — Enterprise RAG Platform
 
+> **Cập nhật bối cảnh 16/10/2026:** nhóm đã xác nhận AWS + EKS + Argo CD; người dùng báo đã dùng được EKS trên Free account plan và còn $200 credit. Các đoạn bên dưới để mở EKS/ECS/EC2 ghi lại bối cảnh thiết kế ngày 11/10; không dùng để mở lại quyết định nền tảng. Topology, capacity và phép đo vẫn chưa nghiệm thu. Đọc [hiện trạng](../reviews/project-audit-2026-10-16.md) và [ràng buộc AWS](../architecture/aws-account-constraints.md) trước khi triển khai.
+
 > **Status:** Draft / Proposed Design (not yet implemented or approved)  
 > **Owner:** Phan Dinh Phuc — GitOps, SRE & Chaos Engineering  
 > **Project:** RAG + DevSecOps + LLMOps + Observability  

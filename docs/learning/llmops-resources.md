@@ -1,4 +1,7 @@
 # Sổ Tay Tri Thức & Lộ Trình Tự Học: LLMOps & Evaluation
+
+> **Tài liệu tự học, không phải policy hay hướng dẫn chạy hiện tại.** Các ví dụ API, model, chunk size và ngưỡng cần đối chiếu version/code. XML và chỉ dẫn grounding không bảo đảm chống injection hoặc loại hết hallucination. Lịch điều phối dùng [execution plan](../planning/execution-plan.md), cách chạy dùng [prototype GUIDE](../../llmops-model-eval-db-design/rag_prototype/GUIDE.md); xem [audit 16/10](../reviews/project-audit-2026-10-16.md) trước khi triển khai ví dụ.
+
 **Dành riêng cho vai trò:** Trần Phú (Member 3)  
 **Trọng tâm:** RAG Pipeline, Vector Database, RAGAS (Evaluation Framework), MLflow & Quality Gate  
 **Dự án:** Xây dựng và Triển khai Khung LLMOps Tự Động Hóa Kiểm Thử & Giám Sát Ứng Dụng RAG Doanh Nghiệp (NT548)
@@ -196,4 +199,4 @@ sys.exit(0)
 ```
 
 ---
-*Tài liệu này được biên soạn bám sát theo [overview.md](file:///d:/01_Study/01_UIT/HK5/NT548/Project/overview.md), [task.md](file:///d:/01_Study/01_UIT/HK5/NT548/Project/task.md) và [rag_pipeline_design.md](file:///d:/01_Study/01_UIT/HK5/NT548/Project/rag_pipeline_design.md).*
+*Tài liệu này được biên soạn bám sát theo [overview.md](../archive/planning/initial-project-overview.md), [task.md](../planning/llmops-responsibilities.md) và [rag_pipeline_design.md](../rag/pipeline-design.md).*

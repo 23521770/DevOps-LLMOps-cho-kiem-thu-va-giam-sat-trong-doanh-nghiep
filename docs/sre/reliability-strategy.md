@@ -1,5 +1,7 @@
 # Reliability Strategy — Enterprise RAG Platform
 
+> **Cập nhật bối cảnh 16/10/2026:** nhóm đã xác nhận AWS/EKS/Argo CD. Các dòng để mở nền tảng trong nội dung ngày 11/10 là trạng thái lịch sử. Free account plan/$200 yêu cầu profile lab và thời gian đo thực tế; không suy mục tiêu 28 ngày thành yêu cầu bật full stack liên tục. Xem [AWS constraints](../architecture/aws-account-constraints.md) và [audit hiện trạng](../reviews/project-audit-2026-10-16.md).
+
 > **Status:** Draft / Proposed design — not yet approved or implemented  
 > **Owner:** Phan Dinh Phuc — GitOps, SRE & Chaos Engineering  
 > **Project:** RAG + DevSecOps + LLMOps + Observability  
@@ -9,7 +11,7 @@
 
 ## 1. Purpose and Decision Status
 
-This document defines **how the team will evaluate, defend, and improve the reliability of the RAG application**. It complements the [SRE architecture](./architecture.md) and [health-check specification](./health-checks.md).
+This document defines **how the team will evaluate, defend, and improve the reliability of the RAG application**. It complements the [SRE architecture](architecture.md) and [health-check specification](health-checks.md).
 
 Reliability in this project means that a user can complete a critical task successfully and within an acceptable time—not merely that a container is `Running`, a Kubernetes Pod is `Ready`, or a monitoring endpoint responds with `200`.
 
@@ -225,7 +227,7 @@ A deploy freeze is a **team decision**, not an automatic side effect of reaching
 | **Tracing / diagnosis** | Where was the delay introduced? | Request/trace ID, Phoenix traces, service logs | Kiet + Tran Phu |
 | **Release context** | Did a deployment precede the incident? | Image digest, Git SHA, Argo CD sync/health, deploy annotation | Tuong Van + Phuc |
 
-`up == 1` proves that Prometheus can scrape a target; it does **not** prove the user journey is healthy. Likewise, liveness/readiness probes are runtime controls, not the SLO measurement itself. See [health-checks.md](./health-checks.md).
+`up == 1` proves that Prometheus can scrape a target; it does **not** prove the user journey is healthy. Likewise, liveness/readiness probes are runtime controls, not the SLO measurement itself. See [health-checks.md](health-checks.md).
 
 ### 6.2. Alert evolution by milestone
 
@@ -468,7 +470,7 @@ Deadlines come from the team plan. A document being created does **not** mean th
 - [ ] Error-budget response policy discussed and named owners identified.
 - [ ] Failure scenarios, safe mitigation and user-facing recovery verification documented.
 - [ ] Kubernetes vs ECS/EC2 decision recorded (or explicit blocker accepted).
-- [ ] Health-check strategy is aligned with [`health-checks.md`](./health-checks.md).
+- [ ] Health-check strategy is aligned with [`health-checks.md`](health-checks.md).
 - [ ] Review feedback resolved via Pull Request; no unverified claims marked as completed.
 
 ## 14. Open Questions and Risks
@@ -489,8 +491,8 @@ Deadlines come from the team plan. A document being created does **not** mean th
 
 **Internal documents**
 
-- [SRE architecture](./architecture.md) — Logical architecture and component boundaries.
-- [Health checks](./health-checks.md) — Endpoint contracts, runtime probes, and HC-01–HC-10 validation plan.
+- [SRE architecture](architecture.md) — Logical architecture and component boundaries.
+- [Health checks](health-checks.md) — Endpoint contracts, runtime probes, and HC-01–HC-10 validation plan.
 - `docs/sre/slo.md` — Future approved SLO specifications and reporting definitions.
 - `docs/sre/error-budget-policy.md` — Future separately approved policy if the team decides to split the policy from this draft.
 - `docs/sre/alerting.md` — Future operational alert rules and notification routing.

@@ -22,7 +22,7 @@ Mở terminal tại **thư mục gốc repo đã clone**, nơi chứa hai thư m
 
 ```text
 <repo-root>/
-├── llmops-cicd-design/
+├── docs/                       # Tài liệu chung của nhóm
 └── llmops-model-eval-db-design/
     └── rag_prototype/            # Chạy các lệnh demo tại đây
 ```

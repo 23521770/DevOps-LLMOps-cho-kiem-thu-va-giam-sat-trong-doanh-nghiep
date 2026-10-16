@@ -21,7 +21,7 @@ Cần **Python 3.11**; từ bước 4 cần tài khoản AWS có quyền gọi B
 
 ## 1. Chuẩn bị môi trường
 
-Trong VS Code, mở **Terminal → New Terminal** tại **thư mục gốc repo đã clone** (nơi chứa `llmops-cicd-design` và `llmops-model-eval-db-design`). Dùng đường dẫn tương đối, chạy được trong PowerShell và CMD:
+Trong VS Code, mở **Terminal → New Terminal** tại **thư mục gốc repo đã clone** (nơi chứa `docs`, `pyproject.toml` và `llmops-model-eval-db-design`). Dùng đường dẫn tương đối, chạy được trong PowerShell và CMD:
 
 ```powershell
 cd llmops-model-eval-db-design\rag_prototype
