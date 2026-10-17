@@ -35,6 +35,7 @@ Nhóm 5 — NT548.R11 — Năm học 2026–2027
 Tài liệu đi cùng:
 
 - [Đối chiếu sơ đồ gốc và ghi chép nghiên cứu](research.md).
+- [Bản đồ công cụ theo flow, người phụ trách và hiện trạng](toolchain-map.md).
 - [Kế hoạch theo tuần và phân công nhóm](../project/execution-plan.md).
 - [Thiết kế CI/CD trước đây](../engineering/devsecops/ci-cd-design.md), [luồng CI/CD cơ bản](../engineering/devsecops/pipeline.md).
 - [Thiết kế SRE](../engineering/gitops/sre-architecture.md), [health checks](../engineering/gitops/health-checks.md), [reliability](../engineering/gitops/reliability-strategy.md).

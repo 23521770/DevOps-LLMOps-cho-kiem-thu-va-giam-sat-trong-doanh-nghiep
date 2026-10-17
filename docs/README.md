@@ -22,6 +22,8 @@ Cấu trúc cập nhật ngày 17/10/2026: `docs/` có đúng sáu thư mục c�
 5. [Kế hoạch triển khai](project/execution-plan.md): việc theo tuần, owner, dependency và điều kiện bàn giao.
 6. [Thiết kế theo chuyên môn](engineering/README.md), rồi [báo cáo và bằng chứng](evidence/README.md) để đối chiếu thiết kế với hiện trạng.
 
+Tra cứu [bản đồ công cụ theo flow](architecture/toolchain-map.md) để biết tool dùng ở bước nào, ai phụ trách và phần nào mới là đề xuất.
+
 ## Cấu trúc thư mục
 
 ```text
@@ -51,7 +53,7 @@ docs/
 | Phần | Điểm bắt đầu |
 |---|---|
 | Project | [Hướng dẫn DevOps](project/devops-project-guide.md), [kế hoạch nhóm](project/execution-plan.md) |
-| Architecture | [Kiến trúc](architecture/overview.md), [AWS constraints](architecture/aws-account-constraints.md), [nghiên cứu](architecture/research.md); sổ quyết định nằm trong kiến trúc |
+| Architecture | [Kiến trúc](architecture/overview.md), [bản đồ công cụ](architecture/toolchain-map.md), [AWS constraints](architecture/aws-account-constraints.md), [nghiên cứu](architecture/research.md); sổ quyết định nằm trong kiến trúc |
 | Engineering | [Mục lục năm phần chuyên môn và người phụ trách](engineering/README.md) |
 | Evidence | [Audit project 16/10](evidence/reports/project-audit-2026-10-16.md), [review prototype GĐ2](evidence/reports/rag-prototype-gd2.md), [đối chiếu RAG–CI/CD 11/10](evidence/reports/rag-ci-cd-alignment-gd2-2026-10-11.md) |
 | Reference | [Tài nguyên tự học LLMOps](reference/llmops-resources.md), [mẫu design document](reference/design-document-template.md) |

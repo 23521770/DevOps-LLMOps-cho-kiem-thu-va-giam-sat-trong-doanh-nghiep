@@ -14,6 +14,8 @@ Tên `infrastucture` được giữ theo thư mục hiện có. Thiết kế tí
 
 Đọc [vòng đời LLMOps](llmops/llmops-lifecycle.md) để thấy năm phần phối hợp từ một thay đổi tới evaluation, release, vận hành và cải tiến. Đây là thiết kế quy trình đề xuất, chưa phải bằng chứng triển khai.
 
+[Bản đồ công cụ theo flow](../architecture/toolchain-map.md) liệt kê tool, đầu ra, người phụ trách và hiện trạng; phần model/provider RAG để Phú quyết định.
+
 Mỗi thiết kế cần ghi trạng thái và cách nghiệm thu. Khi đã chạy kiểm tra, liên kết kết quả từ [evidence/](../evidence/README.md); sự tồn tại của thư mục hoặc tài liệu thiết kế không xác nhận triển khai đã hoàn tất.
 
 [Về mục lục tài liệu](../README.md).
