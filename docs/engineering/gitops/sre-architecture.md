@@ -1,6 +1,6 @@
 # SRE Architecture — Enterprise RAG Platform
 
-> **Cập nhật bối cảnh 16/10/2026:** nhóm đã xác nhận AWS + EKS + Argo CD; người dùng báo đã dùng được EKS trên Free account plan và còn $200 credit. Các đoạn bên dưới để mở EKS/ECS/EC2 ghi lại bối cảnh thiết kế ngày 11/10; không dùng để mở lại quyết định nền tảng. Topology, capacity và phép đo vẫn chưa nghiệm thu. Đọc [hiện trạng](../reports/project-audit-2026-10-16.md) và [ràng buộc AWS](../architecture/aws-account-constraints.md) trước khi triển khai.
+> **Cập nhật bối cảnh 16/10/2026:** nhóm đã xác nhận AWS + EKS + Argo CD; người dùng báo đã dùng được EKS trên Free account plan và còn $200 credit. Các đoạn bên dưới để mở EKS/ECS/EC2 ghi lại bối cảnh thiết kế ngày 11/10; không dùng để mở lại quyết định nền tảng. Topology, capacity và phép đo vẫn chưa nghiệm thu. Đọc [hiện trạng](../../evidence/reports/project-audit-2026-10-16.md) và [ràng buộc AWS](../../architecture/aws-account-constraints.md) trước khi triển khai.
 
 > **Status:** Draft / Proposed Design (not yet implemented or approved)  
 > **Owner:** Phan Dinh Phuc — GitOps, SRE & Chaos Engineering  
@@ -258,7 +258,7 @@ Report **detection time** and **recovery time** for each run; calculate MTTD/MTT
 
 | Phase / deadline | Phuc deliverable | Evidence |
 |---|---|---|
-| GD1 — 04/10 (overdue) | `docs/gitops/sre-architecture.md`, health design, reliability strategy | Reviewed diagrams and contracts. |
+| GD1 — 04/10 (overdue) | `docs/engineering/gitops/sre-architecture.md`, health design, reliability strategy | Reviewed diagrams and contracts. |
 | GD2 — 11/10 | Health endpoints and basic health monitoring | HTTP tests, runtime/probe results. |
 | GD3 — 18/10 | Service health monitoring and basic alerts | Metrics, firing/resolving alert test. |
 | GD4 — 25/10 | SLI/SLO definitions and burn-rate alerts | SLO doc, queries, alert rule tests. |
@@ -294,13 +294,13 @@ Dates are taken from the current team plan; this file does **not** indicate that
 
 ## 14. Related Documents (to be written in later phases)
 
-- `docs/gitops/health-checks.md` — Endpoint contracts, probes, and test cases.
-- `docs/gitops/reliability-strategy.md` — SLI/SLOs, policy, dependency and failure analysis.
-- `docs/gitops/slo.md` — Approved SLI/SLO definitions, measurements, and review process.
-- `docs/gitops/alerting.md` — Alert rules, severity and notification routing.
-- `docs/gitops/runbooks/` — Diagnosis, mitigation, and escalation procedures.
-- `docs/gitops/chaos/` — Hypotheses, safety plans, execution logs, and results.
-- `docs/gitops/architecture.md` — GitOps repository, Argo CD, drift and rollback details.
+- `docs/engineering/gitops/health-checks.md` — Endpoint contracts, probes, and test cases.
+- `docs/engineering/gitops/reliability-strategy.md` — SLI/SLOs, policy, dependency and failure analysis.
+- `docs/engineering/gitops/slo.md` — Approved SLI/SLO definitions, measurements, and review process.
+- `docs/engineering/gitops/alerting.md` — Alert rules, severity and notification routing.
+- `docs/engineering/gitops/runbooks/` — Diagnosis, mitigation, and escalation procedures.
+- `docs/engineering/gitops/chaos/` — Hypotheses, safety plans, execution logs, and results.
+- `docs/engineering/gitops/architecture.md` — GitOps repository, Argo CD, drift and rollback details.
 
 ### Reference basis
 

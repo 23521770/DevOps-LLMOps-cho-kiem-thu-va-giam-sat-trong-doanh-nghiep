@@ -4,8 +4,8 @@ Thiết kế RAG, kế hoạch, review và tài nguyên tự học đã được
 
 - [Kiến trúc tổng thể](../../docs/architecture/overview.md).
 - [Kế hoạch nhóm](../../docs/project/execution-plan.md).
-- [Thiết kế RAG](../../docs/llmops/pipeline-design.md).
-- [Review và đối chiếu](../../docs/reports/).
+- [Thiết kế RAG](../../docs/engineering/llmops/pipeline-design.md).
+- [Review và đối chiếu](../../docs/evidence/reports/).
 - [Tài nguyên tự học](../../docs/reference/llmops-resources.md).
 - [Các bản ban đầu](../../docs/archive/README.md).
 

@@ -87,4 +87,4 @@ Lân và Kiệt điền bảng tính chi phí: `region`, `service/feature`, `res
 4. **Cả nhóm:** duyệt profile lab tối thiểu, dự toán theo lịch sử dụng và cách backup/restore; tính cả thời gian cluster chờ giữa các buổi.
 5. **Vân + Phúc:** CI mock không cần AWS; ECR/OIDC/GitOps được nghiệm thu riêng. Workflow xanh chưa xác nhận cloud deployment.
 
-Đối chiếu [hiện trạng repo](../reports/project-audit-2026-10-16.md), [kiến trúc đích](overview.md) và [kế hoạch tuần](../project/execution-plan.md). Khi profile $200 khác với deployment view đầy đủ, dùng profile đã được nhóm duyệt; các thành phần mở rộng tiếp tục giữ trạng thái đề xuất.
+Đối chiếu [hiện trạng repo](../evidence/reports/project-audit-2026-10-16.md), [kiến trúc đích](overview.md) và [kế hoạch tuần](../project/execution-plan.md). Khi profile $200 khác với deployment view đầy đủ, dùng profile đã được nhóm duyệt; các thành phần mở rộng tiếp tục giữ trạng thái đề xuất.

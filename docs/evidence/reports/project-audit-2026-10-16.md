@@ -93,7 +93,7 @@ Kiểm tra cấu trúc docs sau cập nhật: **29 file Markdown, 202 local link
 | P1 | Root CI không chạy được, module gate bị thiếu | Vân kiểm tra lịch sử migration, đưa implementation cần thiết về đúng package hoặc điều chỉnh phạm vi; cài app và discover đủ suite |
 | P1 | Hai implementation chunking khác vai trò | Phú + Vân xác định prototype là nền ứng dụng chính; tránh phát triển song song một RAG ở `src` và một RAG ở module riêng |
 | P1 | Chưa có API/Dockerfile/health contract thực thi | Phú + Lân + Phúc hoàn thành một luồng local có API/image trước khi triển khai toàn stack |
-| P1 | EKS đã dùng nhưng chưa có inventory/cost record trong repo | Lân + Kiệt ghi thông tin vận hành không nhạy cảm và lịch lab; áp dụng [ràng buộc AWS](../architecture/aws-account-constraints.md) |
+| P1 | EKS đã dùng nhưng chưa có inventory/cost record trong repo | Lân + Kiệt ghi thông tin vận hành không nhạy cảm và lịch lab; áp dụng [ràng buộc AWS](../../architecture/aws-account-constraints.md) |
 | P1 | Policy/schema/dataset evaluation đang khác nhau giữa các docs | Phú + Vân chốt một contract và policy có version sau pilot; không chọn ngưỡng dễ hơn chỉ để gate xanh |
 | P2 | Chưa có Phoenix/metrics và trace ID thực | Kiệt + Phú instrument luồng query trước khi mở rộng backend quan sát |
 | P2 | Chưa có serving KB độc lập, retention/backup/restore thực nghiệm | Phú + Lân + Phúc tách ingestion khỏi query; xác minh phục hồi bằng retrieval/query |

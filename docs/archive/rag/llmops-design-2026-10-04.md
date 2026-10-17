@@ -1,4 +1,4 @@
-> Bản thiết kế LLMOps ngày 04/10/2026 được giữ nguyên nội dung để tham khảo. Đọc [kiến trúc tổng thể](../../architecture/overview.md) và [thiết kế RAG](../../llmops/pipeline-design.md) khi thống nhất triển khai.
+> Bản thiết kế LLMOps ngày 04/10/2026 được giữ nguyên nội dung để tham khảo. Đọc [kiến trúc tổng thể](../../architecture/overview.md) và [thiết kế RAG](../../engineering/llmops/pipeline-design.md) khi thống nhất triển khai.
 
 # Thiết kế LLMOps cho hệ thống RAG
 
@@ -22,7 +22,7 @@ Thiết kế đề xuất để triển khai prototype; thông số chất lư�
 
 ## 1. RAG Pipeline
 
-![Kiến trúc RAG Pipeline và luồng đánh giá](../../llmops/assets/pipeline-evaluation.png)
+![Kiến trúc RAG Pipeline và luồng đánh giá](../../engineering/llmops/assets/pipeline-evaluation.png)
 
 ### Bảng 1.1: Luồng xử lý
 

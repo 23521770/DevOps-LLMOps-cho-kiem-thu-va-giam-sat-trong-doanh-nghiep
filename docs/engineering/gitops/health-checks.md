@@ -1,6 +1,6 @@
 # Health Check Design — Enterprise RAG Platform
 
-> **Cập nhật bối cảnh 16/10/2026:** hướng hiện tại là AWS/EKS/Argo CD theo xác nhận của nhóm; ví dụ platform khác bên dưới giữ để tham khảo. Code hiện chưa có HTTP health endpoints; cấu hình YAML là thiết kế. Áp dụng [ràng buộc AWS Free plan/$200](../architecture/aws-account-constraints.md), không suy replica count trong ví dụ thành cấu hình đã đủ ngân sách hoặc HA. Xem [audit hiện trạng](../reports/project-audit-2026-10-16.md).
+> **Cập nhật bối cảnh 16/10/2026:** hướng hiện tại là AWS/EKS/Argo CD theo xác nhận của nhóm; ví dụ platform khác bên dưới giữ để tham khảo. Code hiện chưa có HTTP health endpoints; cấu hình YAML là thiết kế. Áp dụng [ràng buộc AWS Free plan/$200](../../architecture/aws-account-constraints.md), không suy replica count trong ví dụ thành cấu hình đã đủ ngân sách hoặc HA. Xem [audit hiện trạng](../../evidence/reports/project-audit-2026-10-16.md).
 
 > **Status:** Draft / Proposed Contract (not yet implemented or approved)  
 > **Owner:** Phan Dinh Phuc — GitOps, SRE & Chaos Engineering  
@@ -337,7 +337,7 @@ Define actual request schema, authentication, expected success/timeout and a det
 | One target `up=0` | Prometheus target address/network and exporter availability | Kiet + Lan. |
 | Many probe restarts during traffic spike | Expensive liveness checks, `timeoutSeconds`, CPU starvation, rate limits | Phuc + Lan + Tran Phu. |
 
-More detailed incident runbooks will be added under `docs/gitops/runbooks/` in GD3–7. Each future alert should link to the corresponding runbook.
+More detailed incident runbooks will be added under `docs/engineering/gitops/runbooks/` in GD3–7. Each future alert should link to the corresponding runbook.
 
 ## 10. Responsibilities and GD2 handoff
 

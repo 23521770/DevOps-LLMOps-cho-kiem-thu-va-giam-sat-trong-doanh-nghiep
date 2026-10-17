@@ -1,0 +1,21 @@
+# Báo cáo và bằng chứng
+
+Phần này trả lời: **Phần nào đã chạy, bằng chứng và kết quả ở đâu?** Thư mục `reports/` được giữ nguyên bên trong `evidence/`.
+
+## Báo cáo hiện có
+
+| Báo cáo | Cách đọc |
+|---|---|
+| [Rà soát repository ngày 16/10/2026](reports/project-audit-2026-10-16.md) | Phạm vi đã đọc, kết quả test/đối soát, giới hạn môi trường và khoảng trống triển khai tại thời điểm audit |
+| [Review RAG prototype GĐ2](reports/rag-prototype-gd2.md) | Nhận xét thiết kế/prototype, phần còn thiếu và tiêu chí cần kiểm tra; phân biệt nhận xét với kết quả thực chạy |
+| [Đối chiếu RAG–CI/CD ngày 11/10/2026](reports/rag-ci-cd-alignment-gd2-2026-10-11.md) | Những điểm đã khớp/chưa khớp giữa RAG và CI/CD tại thời điểm review |
+
+Các báo cáo phản ánh thời điểm và phạm vi được ghi trong từng file. Một báo cáo lịch sử không xác nhận commit hiện tại hoặc hạ tầng live đã đạt cùng kết quả.
+
+## Bổ sung kết quả mới
+
+Đặt báo cáo có ngày trong `reports/`. Ghi mục tiêu kiểm tra, commit, môi trường, lệnh, exit code, kết quả, link log/artifact và các phần chưa chạy. Giữ số đo thực tế tách khỏi output ví dụ, mock và mục tiêu dự kiến; dẫn ngược về thiết kế liên quan trong [engineering/](../engineering/README.md).
+
+Hướng dẫn tạo và đối soát evidence cho dữ liệu vẫn ở cạnh công cụ: [verify evidence guide](../../llmops-model-eval-db-design/verify/verify_evidence_README.md). Raw output lớn có thể giữ tại artifact của lần chạy và dẫn link từ báo cáo; không sao chép corpus hoặc thông tin bí mật vào tài liệu.
+
+[Về mục lục tài liệu](../README.md).

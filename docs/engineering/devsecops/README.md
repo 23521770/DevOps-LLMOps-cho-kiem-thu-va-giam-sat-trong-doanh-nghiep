@@ -8,4 +8,4 @@
 | [Pipeline cơ bản](pipeline.md) | Các bước CI dự kiến và phần mở rộng |
 | [Thiết kế CI/CD](ci-cd-design.md) | Security, evaluator contract, gate, artifact và promotion |
 
-Tài liệu này tiếp nhận phần trước đây ở `docs/ci-cd/`. Các workflow thực thi nằm trong `.github/workflows/`; thiết kế không xác nhận pipeline đã hoạt động. Đọc [audit hiện trạng](../reports/project-audit-2026-10-16.md) và [kiến trúc chung](../architecture/overview.md) trước khi tích hợp.
+Tài liệu này tiếp nhận phần trước đây ở `docs/ci-cd/`. Các workflow thực thi nằm trong `.github/workflows/`; thiết kế không xác nhận pipeline đã hoạt động. Đọc [audit hiện trạng](../../evidence/reports/project-audit-2026-10-16.md) và [kiến trúc chung](../../architecture/overview.md) trước khi tích hợp.

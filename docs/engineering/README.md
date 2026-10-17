@@ -1,0 +1,17 @@
+# Thiết kế và triển khai từng phần
+
+Phần này trả lời: **Từng phần được thiết kế và triển khai thế nào?** Năm thư mục chuyên môn được giữ nguyên tên, tài liệu, ảnh và các thư mục con; chỉ chuyển xuống dưới `engineering/`.
+
+| Thư mục | Phụ trách | Phạm vi |
+|---|---|---|
+| [devsecops/](devsecops/README.md) | Tường Vân | Git workflow, CI/CD, security, artifact và promotion |
+| [gitops/](gitops/README.md) | Phúc | GitOps/Argo CD, SRE, health, SLI/SLO và recovery |
+| [infrastucture/](infrastucture/README.md) | Lân | IaC, Docker/runtime, AWS/EKS/IAM/network/storage và backup |
+| [llmops/](llmops/README.md) | Phú | RAG, KB, dữ liệu, evaluator, baseline và quality gate |
+| [observability/](observability/README.md) | Kiệt | Traces/logs/metrics, dashboards/alerts, usage và cost |
+
+Tên `infrastucture` được giữ theo thư mục hiện có. Thiết kế tích hợp dùng [kiến trúc chung](../architecture/overview.md) và [ràng buộc AWS](../architecture/aws-account-constraints.md); việc bàn giao dùng [kế hoạch nhóm](../project/execution-plan.md).
+
+Mỗi thiết kế cần ghi trạng thái và cách nghiệm thu. Khi đã chạy kiểm tra, liên kết kết quả từ [evidence/](../evidence/README.md); sự tồn tại của thư mục hoặc tài liệu thiết kế không xác nhận triển khai đã hoàn tất.
+
+[Về mục lục tài liệu](../README.md).

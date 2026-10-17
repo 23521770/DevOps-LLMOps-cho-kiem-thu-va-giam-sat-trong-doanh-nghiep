@@ -7,7 +7,7 @@ Nhóm xây dựng quy trình phát triển, đánh giá, triển khai và quan s
 ## Bắt đầu ở đây
 
 1. [Mục lục tài liệu](docs/README.md): chọn tài liệu theo chủ đề và vai trò.
-2. [Hiện trạng đã kiểm tra ngày 16/10](docs/reports/project-audit-2026-10-16.md): phần đã có, kết quả test mới và các khoảng trống.
+2. [Hiện trạng đã kiểm tra ngày 16/10](docs/evidence/reports/project-audit-2026-10-16.md): phần đã có, kết quả test mới và các khoảng trống.
 3. [Làm đồ án DevOps có ý nghĩa](docs/project/devops-project-guide.md): cần chứng minh điều gì, flow phát hành, cách tự đánh giá và demo.
 4. [Ràng buộc AWS Free plan/$200](docs/architecture/aws-account-constraints.md), rồi [kiến trúc tổng thể](docs/architecture/overview.md).
 5. [Kế hoạch nhóm](docs/project/execution-plan.md): công việc theo tuần, người bàn giao và tiêu chí nghiệm thu.
@@ -16,7 +16,7 @@ Nhóm xây dựng quy trình phát triển, đánh giá, triển khai và quan s
 ## Cấu trúc hiện tại
 
 ```text
-docs/                         Tài liệu chung, thiết kế, kế hoạch và review
+docs/                         Sáu phần: project, architecture, engineering, evidence, reference, archive
 .github/workflows/            Workflows CI/evaluation/security/deploy hiện có
 src/                          Package ứng dụng ở gốc repo
 tests/                        Tests ở gốc repo
@@ -34,9 +34,9 @@ Kiến trúc tổng thể và kế hoạch là bản đề xuất đang được
 
 Repo hiện có RAG prototype/CLI và công cụ dữ liệu. HTTP API, evaluator/gate đầy đủ, Dockerfile ứng dụng, IaC/GitOps và telemetry chưa được tích hợp trong source hiện tại. Root CI còn lỗi import; security/evaluation/deploy workflows đang là khung. Người dùng xác nhận đã dùng được EKS trên Free account plan và còn $200 credit; hạ tầng live chưa được kiểm kê trong lần audit này.
 
-- [Quy trình Git](docs/devsecops/git-workflow.md).
-- [Luồng CI/CD cơ bản](docs/devsecops/pipeline.md).
-- [Thiết kế CI/CD chi tiết](docs/devsecops/ci-cd-design.md).
+- [Quy trình Git](docs/engineering/devsecops/git-workflow.md).
+- [Luồng CI/CD cơ bản](docs/engineering/devsecops/pipeline.md).
+- [Thiết kế CI/CD chi tiết](docs/engineering/devsecops/ci-cd-design.md).
 - [Mẫu viết tài liệu thiết kế](docs/reference/design-document-template.md).
 
 Khi bổ sung tài liệu, cập nhật [mục lục chung](docs/README.md). Hướng dẫn chạy giữ cạnh code mà nó hướng dẫn; thiết kế dùng chung được đặt trong `docs/`.

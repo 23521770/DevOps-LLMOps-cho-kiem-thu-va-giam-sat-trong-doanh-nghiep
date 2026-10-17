@@ -1,6 +1,6 @@
-> Các phương án kỹ thuật thay thế được giữ để cân nhắc; không hàm ý runtime đã có fallback tự động. Đối chiếu [kiến trúc tổng thể](../architecture/overview.md) trước khi đổi baseline.
+> Các phương án kỹ thuật thay thế được giữ để cân nhắc; không hàm ý runtime đã có fallback tự động. Đối chiếu [kiến trúc tổng thể](../../architecture/overview.md) trước khi đổi baseline.
 
-> **Giới hạn sử dụng:** số latency/RAM/giá, thời gian chuyển đổi và các khẳng định tuyệt đối trong bản ngày 04/10 chưa phải kết quả đo. Hybrid không bảo đảm sửa mọi lỗi số hiệu; prompt không bảo đảm mọi câu trả lời đúng. Các tên `rag_config.py`, `USE_OPENAI_FALLBACK`, `ingest.py` trong kịch bản là ví dụ thiết kế, không phải runbook của source hiện tại. GPU/RDS/PrivateLink và provider ngoài AWS không mặc định nằm trong [Free plan/$200](../architecture/aws-account-constraints.md). Kiểm tra [audit repo](../reports/project-audit-2026-10-16.md) trước khi áp dụng.
+> **Giới hạn sử dụng:** số latency/RAM/giá, thời gian chuyển đổi và các khẳng định tuyệt đối trong bản ngày 04/10 chưa phải kết quả đo. Hybrid không bảo đảm sửa mọi lỗi số hiệu; prompt không bảo đảm mọi câu trả lời đúng. Các tên `rag_config.py`, `USE_OPENAI_FALLBACK`, `ingest.py` trong kịch bản là ví dụ thiết kế, không phải runbook của source hiện tại. GPU/RDS/PrivateLink và provider ngoài AWS không mặc định nằm trong [Free plan/$200](../../architecture/aws-account-constraints.md). Kiểm tra [audit repo](../../evidence/reports/project-audit-2026-10-16.md) trước khi áp dụng.
 
 # Tài liệu Thiết kế Dự phòng & Các Phương án Thay thế (Backup Design & Architecture Alternatives)
 
@@ -180,4 +180,4 @@ Nếu Qdrant gặp sự cố tương thích trên hạ tầng ECS/EKS của bạ
 ```
 
 ---
-*Tài liệu này được lưu trữ tại `docs/llmops/alternatives.md` và sẵn sàng làm phụ lục kỹ thuật cho các đợt Review và Báo cáo Đồ án.*
+*Tài liệu này được lưu trữ tại `docs/engineering/llmops/alternatives.md` và sẵn sàng làm phụ lục kỹ thuật cho các đợt Review và Báo cáo Đồ án.*

@@ -1,6 +1,6 @@
 # Ghi chép nghiên cứu và rà soát kiến trúc
 
-Ngày đối chiếu: 16/10/2026. Áp dụng cho [kiến trúc tổng thể](overview.md); v0.2 bổ sung [audit repo](../reports/project-audit-2026-10-16.md) và [ràng buộc AWS Free plan/$200](aws-account-constraints.md). Các lựa chọn dịch vụ bên dưới cần đọc cùng profile lab, không phải danh sách dịch vụ đã được tài khoản cấp quyền.
+Ngày đối chiếu: 16/10/2026. Áp dụng cho [kiến trúc tổng thể](overview.md); v0.2 bổ sung [audit repo](../evidence/reports/project-audit-2026-10-16.md) và [ràng buộc AWS Free plan/$200](aws-account-constraints.md). Các lựa chọn dịch vụ bên dưới cần đọc cùng profile lab, không phải danh sách dịch vụ đã được tài khoản cấp quyền.
 
 ## 1. Phạm vi và cách phân biệt bằng chứng
 

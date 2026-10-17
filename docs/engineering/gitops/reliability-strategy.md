@@ -1,6 +1,6 @@
 # Reliability Strategy — Enterprise RAG Platform
 
-> **Cập nhật bối cảnh 16/10/2026:** nhóm đã xác nhận AWS/EKS/Argo CD. Các dòng để mở nền tảng trong nội dung ngày 11/10 là trạng thái lịch sử. Free account plan/$200 yêu cầu profile lab và thời gian đo thực tế; không suy mục tiêu 28 ngày thành yêu cầu bật full stack liên tục. Xem [AWS constraints](../architecture/aws-account-constraints.md) và [audit hiện trạng](../reports/project-audit-2026-10-16.md).
+> **Cập nhật bối cảnh 16/10/2026:** nhóm đã xác nhận AWS/EKS/Argo CD. Các dòng để mở nền tảng trong nội dung ngày 11/10 là trạng thái lịch sử. Free account plan/$200 yêu cầu profile lab và thời gian đo thực tế; không suy mục tiêu 28 ngày thành yêu cầu bật full stack liên tục. Xem [AWS constraints](../../architecture/aws-account-constraints.md) và [audit hiện trạng](../../evidence/reports/project-audit-2026-10-16.md).
 
 > **Status:** Draft / Proposed design — not yet approved or implemented  
 > **Owner:** Phan Dinh Phuc — GitOps, SRE & Chaos Engineering  
@@ -211,7 +211,7 @@ A deploy freeze is a **team decision**, not an automatic side effect of reaching
 - Do **not** change the SLO target merely to hide an outage or quiet an alert.
 - Review initial SLO definitions frequently (candidate: monthly), then less often when mature.
 - Compare known incidents and user complaints against SLI drops. Improve SLI coverage when a user-facing failure is invisible to the objective.
-- Record target changes, rationale, measurement method, reviewers, and effective dates in the future `docs/gitops/slo.md`.
+- Record target changes, rationale, measurement method, reviewers, and effective dates in the future `docs/engineering/gitops/slo.md`.
 
 ---
 
@@ -405,7 +405,7 @@ Signal detected
   -> Record timeline, error-budget cost, root cause, follow-up tasks
 ```
 
-Draft runbooks under `docs/gitops/runbooks/` when operational scenarios are implemented. Each runbook must identify symptoms, commands or dashboard views, rollback steps, safety checks, escalation owner, and verification.
+Draft runbooks under `docs/engineering/gitops/runbooks/` when operational scenarios are implemented. Each runbook must identify symptoms, commands or dashboard views, rollback steps, safety checks, escalation owner, and verification.
 
 ### 10.2. Toil reduction policy
 
@@ -493,11 +493,11 @@ Deadlines come from the team plan. A document being created does **not** mean th
 
 - [SRE architecture](sre-architecture.md) — Logical architecture and component boundaries.
 - [Health checks](health-checks.md) — Endpoint contracts, runtime probes, and HC-01–HC-10 validation plan.
-- `docs/gitops/slo.md` — Future approved SLO specifications and reporting definitions.
-- `docs/gitops/error-budget-policy.md` — Future separately approved policy if the team decides to split the policy from this draft.
-- `docs/gitops/alerting.md` — Future operational alert rules and notification routing.
-- `docs/gitops/chaos/` — Future experiment plans and evidence.
-- `docs/gitops/architecture.md` — Future GitOps implementation design.
+- `docs/engineering/gitops/slo.md` — Future approved SLO specifications and reporting definitions.
+- `docs/engineering/gitops/error-budget-policy.md` — Future separately approved policy if the team decides to split the policy from this draft.
+- `docs/engineering/gitops/alerting.md` — Future operational alert rules and notification routing.
+- `docs/engineering/gitops/chaos/` — Future experiment plans and evidence.
+- `docs/engineering/gitops/architecture.md` — Future GitOps implementation design.
 
 **Reference basis:** *Google SRE Workbook*, Chapters 2–7: Implementing SLOs; SLO Engineering Case Studies; Monitoring; Alerting on SLOs; Eliminating Toil; Simplicity. The general SRE principles come from these chapters. The RAG architecture, targets, metric names, alert thresholds and test scenarios in this document are **project-specific proposals**, not direct guarantees or mandated settings from the book.
 

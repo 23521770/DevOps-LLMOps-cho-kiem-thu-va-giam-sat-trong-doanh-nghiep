@@ -53,14 +53,14 @@ Dưới đây là bảng tra cứu nhanh giúp bạn và các thành viên trong
 * **[`overview_knowledge.md`](../docs/reference/llmops-resources.md):** Đọc khi cần tìm tài liệu tự học, giáo trình DeepLearning.AI, khóa học Qdrant, Ragas, MLflow cho từng tuần.
 
 ### 2. Khi cần xem Chi Tiết Thiết Kế Kỹ Thuật (Architecture & Decisions)
-👉 **Vào thư mục tài liệu RAG:** [`docs/llmops/`](../docs/llmops)
-* **[`rag_pipeline_design_report.md`](../docs/llmops/pipeline-design.md):** **THIẾT KẾ CHUYÊN MÔN RAG.** Đọc khi cần xem thông số kỹ thuật chi tiết:
+👉 **Vào thư mục tài liệu RAG:** [`docs/engineering/llmops/`](../docs/engineering/llmops)
+* **[`rag_pipeline_design_report.md`](../docs/engineering/llmops/pipeline-design.md):** **THIẾT KẾ CHUYÊN MÔN RAG.** Đọc khi cần xem thông số kỹ thuật chi tiết:
   * Chiến lược chunking: cắt theo Điều/Khoản, trần $\le 224$ tokens, overlap 32 tokens.
   * Lựa chọn mô hình: Embedding `BKAI Bi-Encoder` (768 chiều), Generator `Claude Haiku 4.5` (Bedrock), Judge `Claude Sonnet 4.5`.
   * Bộ 4 chỉ số Ragas & ngưỡng Quality Gate (Faithfulness $\ge 0.85$, Relevance $\ge 0.80$, Precision $\ge 0.75$, Recall $\ge 0.75$).
   * Ma trận đánh đổi kỹ thuật (Trade-off Matrix) và thiết kế mở rộng Hybrid Search (BM25 + Dense + RRF).
-* **[`backup_design.md`](../docs/llmops/alternatives.md):** Đọc khi hệ thống gặp sự cố cần phương án B (chuyển sang pgvector, local Ollama, fallback embedding BGE-M3/VietLegal-E5).
-* **[`RAG Pipeline Architecture and Evaluation Flow.png`](../docs/llmops/assets/pipeline-evaluation.png):** Sơ đồ kiến trúc luồng dữ liệu 3 pha (Ingestion, Runtime Serving, CI/CD Evaluation).
+* **[`backup_design.md`](../docs/engineering/llmops/alternatives.md):** Đọc khi hệ thống gặp sự cố cần phương án B (chuyển sang pgvector, local Ollama, fallback embedding BGE-M3/VietLegal-E5).
+* **[`RAG Pipeline Architecture and Evaluation Flow.png`](../docs/engineering/llmops/assets/pipeline-evaluation.png):** Sơ đồ kiến trúc luồng dữ liệu 3 pha (Ingestion, Runtime Serving, CI/CD Evaluation).
 
 ### 3. Khi cần Chạy Thử Nghiệm hoặc Chỉnh Sửa Code RAG Prototype (GĐ2)
 👉 **Xem file:** [`rag_prototype/README.md`](rag_prototype/README.md) và chạy [`run_prototype.py`](rag_prototype/run_prototype.py)
