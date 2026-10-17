@@ -7,6 +7,8 @@
 
 Đọc cùng [kiến trúc tổng thể](overview.md), [vòng đời LLMOps](../engineering/llmops/llmops-lifecycle.md), [kế hoạch nhóm](../project/execution-plan.md) và [ràng buộc AWS Free plan/$200](aws-account-constraints.md). Bản này giải thích vai trò công cụ, không thay policy/ngưỡng hoặc hướng dẫn triển khai chuyên môn.
 
+Xem [sơ đồ high-level architecture LLMOps](llmops-high-level.md) để thấy các công cụ phối hợp ở mức hệ thống; có cả Excalidraw chỉnh sửa được và Mermaid.
+
 ## 1. Cách hiểu trạng thái của công cụ
 
 | Trạng thái | Ý nghĩa |
