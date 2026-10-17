@@ -6,6 +6,7 @@ Phần này trả lời: **Phần nào đã chạy, bằng chứng và kết qu�
 
 | Báo cáo | Cách đọc |
 |---|---|
+| [Kiểm tra bảo toàn tài liệu trước merge ngày 17/10/2026](reports/docs-merge-audit-2026-10-17.md) | Đối chiếu toàn bộ file gốc trên main, phân biệt dời thư mục với xóa và bảng đường dẫn cũ → mới |
 | [Rà soát repository ngày 16/10/2026](reports/project-audit-2026-10-16.md) | Phạm vi đã đọc, kết quả test/đối soát, giới hạn môi trường và khoảng trống triển khai tại thời điểm audit |
 | [Review RAG prototype GĐ2](reports/rag-prototype-gd2.md) | Nhận xét thiết kế/prototype, phần còn thiếu và tiêu chí cần kiểm tra; phân biệt nhận xét với kết quả thực chạy |
 | [Đối chiếu RAG–CI/CD ngày 11/10/2026](reports/rag-ci-cd-alignment-gd2-2026-10-11.md) | Những điểm đã khớp/chưa khớp giữa RAG và CI/CD tại thời điểm review |
