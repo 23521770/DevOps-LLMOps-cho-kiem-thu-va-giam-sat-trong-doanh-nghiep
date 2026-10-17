@@ -1,3 +1,5 @@
+> Báo cáo lịch sử ngày 11/10/2026. Liên kết đến mã CI/CD đã chuyển sang commit gốc để giữ đúng bối cảnh; kiến trúc chung hiện được đề xuất tại [overview.md](../../architecture/overview.md).
+
 # Kiểm tra prototype RAG và đối chiếu CI/CD — GĐ2
 
 Ngày kiểm tra: 11/10/2026. Phạm vi: mã nguồn và tài liệu hiện tại của `llmops-model-eval-db-design` và `llmops-cicd-design` trong workspace.
@@ -6,9 +8,9 @@ Ngày kiểm tra: 11/10/2026. Phạm vi: mã nguồn và tài liệu hiện tạ
 
 Prototype **ổn về cấu trúc và kiểm thử luồng GĐ2**, nhưng **chưa tích hợp trực tiếp được với workflow mẫu CI/CD**. Các thiết kế thống nhất về hướng kiến trúc, còn lệch hợp đồng evaluation, policy, dataset và xác thực. Chưa đủ bằng chứng trong lần kiểm tra này để xác nhận chất lượng câu trả lời bằng BKAI + Bedrock thật.
 
-Theo [overview.md](../design/overview.md), GĐ2 của Phú là xây dựng prototype; GĐ3 hoàn thiện pipeline/KB; GĐ4 đánh giá; GĐ5 automated evaluation/gate. Vì vậy thiếu Ragas/Judge/MLflow ở GĐ2 là phần chưa triển khai theo lịch, không tự động là lỗi prototype. Tuy nhiên các hợp đồng bàn giao cần thống nhất sớm.
+Theo [overview.md](../../archive/planning/initial-project-overview.md), GĐ2 của Phú là xây dựng prototype; GĐ3 hoàn thiện pipeline/KB; GĐ4 đánh giá; GĐ5 automated evaluation/gate. Vì vậy thiếu Ragas/Judge/MLflow ở GĐ2 là phần chưa triển khai theo lịch, không tự động là lỗi prototype. Tuy nhiên các hợp đồng bàn giao cần thống nhất sớm.
 
-Chỉ thêm báo cáo này; không sửa mã nguồn, policy hoặc workflow. Báo cáo [ngày 10/10](rag_prototype_gd2_review.md) chủ yếu lưu hiện trạng trước sửa; không dùng các lỗi lịch sử trong đó làm kết luận cho code hiện tại.
+Chỉ thêm báo cáo này; không sửa mã nguồn, policy hoặc workflow. Báo cáo [ngày 10/10](rag-prototype-gd2.md) chủ yếu lưu hiện trạng trước sửa; không dùng các lỗi lịch sử trong đó làm kết luận cho code hiện tại.
 
 ## Bằng chứng thực chạy
 
@@ -39,7 +41,7 @@ Số token tối đa 224 ở smoke test là **ước lượng mock**, không xá
 
 ### 1. Cao — schema báo cáo và CLI evaluation chưa nối được
 
-Thiết kế [mục 6.2](../design/rag_pipeline_design_report.md#62-cấu-trúc-output-evaluation--đặc-tả-schema) dùng `run_config`, `sample_counts`, `aggregate_metrics`, `per_question_results`, `quality_gate`. Code [quality_gate.py](../../../llmops-cicd-design/ci/quality_gate.py) yêu cầu `status`, `commit_sha`, `dataset_sha256`, `judge_id`, `configuration_id`, `cases`; từng case cần `id`, `status=ok`, bốn metrics, `latency_ms`, `cost_usd`.
+Thiết kế [mục 6.2](../../engineering/llmops/pipeline-design.md#62-cấu-trúc-output-evaluation--đặc-tả-schema) dùng `run_config`, `sample_counts`, `aggregate_metrics`, `per_question_results`, `quality_gate`. Code [quality_gate.py](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/blob/e58b53b16c25715ba084b037e005307cf66180ec/llmops-cicd-design/ci/quality_gate.py) yêu cầu `status`, `commit_sha`, `dataset_sha256`, `judge_id`, `configuration_id`, `cases`; từng case cần `id`, `status=ok`, bốn metrics, `latency_ms`, `cost_usd`.
 
 Hiện chưa có `evaluation/run.py`, CLI `python -m evaluation.run`, baseline thật hay adapter tạo báo cáo tương thích. Output demo `{ingestion, result}` của `run_prototype.py` không phải báo cáo evaluation và không dùng làm baseline.
 
@@ -57,13 +59,13 @@ Hiện chưa có `evaluation/run.py`, CLI `python -m evaluation.run`, baseline t
 | CI size | 100 QA, fallback 50; hành vi riêng | Workflow tối đa 30 case; gate phủ toàn bộ dataset |
 | Budget cap | $5/run | $1/run |
 
-Nguồn: [bảng metrics và dự toán](../design/rag_pipeline_design_report.md), [quality-policy.json](../../../llmops-cicd-design/ci/quality-policy.json), [evaluate.yml](../../../llmops-cicd-design/examples/github-actions/evaluate.yml).
+Nguồn: [bảng metrics và dự toán](../../engineering/llmops/pipeline-design.md), [quality-policy.json](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/blob/e58b53b16c25715ba084b037e005307cf66180ec/llmops-cicd-design/ci/quality-policy.json), [evaluate.yml](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/blob/e58b53b16c25715ba084b037e005307cf66180ec/llmops-cicd-design/examples/github-actions/evaluate.yml).
 
 Probe tổng hợp nêu trên chứng minh cùng kết quả có thể PASS CI/CD nhưng FAIL mục tiêu LLMOps. Cả hai tài liệu đều gọi ngưỡng là đề xuất, nên cần nhóm chọn một policy sau benchmark; không tự hạ ngưỡng để CI xanh. Chốt size, budget, max-cases và baseline cùng một lần.
 
 ### 3. Cao — workflow chưa phù hợp layout và dependency prototype
 
-[ci.yml](../../../llmops-cicd-design/examples/github-actions/ci.yml) yêu cầu `app/`, root `tests/`, hai requirements lock có hash, lint/security cho `app tests ci evaluation`, coverage `app`, và build Dockerfile tại root. Prototype nằm trong `rag_prototype/`, test trong `rag_prototype/tests/`, chỉ có `requirements_prototype.txt`; chưa có app Dockerfile, API/health endpoint hoặc lock có hash.
+[ci.yml](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/blob/e58b53b16c25715ba084b037e005307cf66180ec/llmops-cicd-design/examples/github-actions/ci.yml) yêu cầu `app/`, root `tests/`, hai requirements lock có hash, lint/security cho `app tests ci evaluation`, coverage `app`, và build Dockerfile tại root. Prototype nằm trong `rag_prototype/`, test trong `rag_prototype/tests/`, chỉ có `requirements_prototype.txt`; chưa có app Dockerfile, API/health endpoint hoặc lock có hash.
 
 Workflow dùng Python 3.12; dependency prototype ghi đã kiểm tra trên 3.11. Đây là khoảng trống xác minh, chưa có bằng chứng lỗi trên 3.12. Workflow hiện ở `examples/`, chưa tự kích hoạt; README CI/CD đã công bố các điều kiện tích hợp này.
 
@@ -71,7 +73,7 @@ Workflow dùng Python 3.12; dependency prototype ghi đã kiểm tra trên 3.11.
 
 ### 4. Cao — authentication evaluation chưa khớp Bedrock
 
-[evaluate.yml](../../../llmops-cicd-design/examples/github-actions/evaluate.yml) chỉ truyền và kiểm tra `LLM_API_KEY`. Prototype dùng boto3 và cấu hình `AWS_BEARER_TOKEN_BEDROCK` hoặc AWS credential/profile; không đọc `LLM_API_KEY`. Job evaluation chưa có bước assume role và quyền `id-token: write` như job publish.
+[evaluate.yml](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/blob/e58b53b16c25715ba084b037e005307cf66180ec/llmops-cicd-design/examples/github-actions/evaluate.yml) chỉ truyền và kiểm tra `LLM_API_KEY`. Prototype dùng boto3 và cấu hình `AWS_BEARER_TOKEN_BEDROCK` hoặc AWS credential/profile; không đọc `LLM_API_KEY`. Job evaluation chưa có bước assume role và quyền `id-token: write` như job publish.
 
 Vì evaluator chưa tồn tại, cũng chưa có adapter xác thực nối hai bên. Chốt một cách: secret Bedrock đúng tên được adapter sử dụng, hoặc role OIDC dành riêng cho evaluation, cùng region/model IDs và quyền của Generator/Judge. Profile local không phải cấu hình runner CI.
 
@@ -83,7 +85,7 @@ Thiết kế RAG mục 3.4 ghi evaluation tự động khi PR; CI/CD thiết k�
 
 ### 6. Trung bình — runtime và định danh evaluator chưa đầy đủ
 
-[pipeline.query](../../rag_prototype/pipeline.py) trả `request_id`, không có `trace_id`; lỗi là `error.code`, khác trường `error_code` trong thiết kế. Có trạng thái mock `DEMO_MOCK` bên cạnh ba trạng thái runtime thật. Chưa có tracing Phoenix hoặc API, chưa có `cost_usd`; usage mới từ generator. `latency_ms` đo runtime query, phù hợp tách khỏi thời gian judge nếu evaluator giữ đúng ý nghĩa này.
+[pipeline.query](../../../llmops-model-eval-db-design/rag_prototype/pipeline.py) trả `request_id`, không có `trace_id`; lỗi là `error.code`, khác trường `error_code` trong thiết kế. Có trạng thái mock `DEMO_MOCK` bên cạnh ba trạng thái runtime thật. Chưa có tracing Phoenix hoặc API, chưa có `cost_usd`; usage mới từ generator. `latency_ms` đo runtime query, phù hợp tách khỏi thời gian judge nếu evaluator giữ đúng ý nghĩa này.
 
 Gate chỉ so `judge_id`; `configuration_id` chỉ bắt buộc là string không rỗng. Cần định danh evaluator chứa cả judge/profile, prompt/rubric, evaluator embedding và revision, metric implementation/version. Không yêu cầu candidate và baseline có cùng runtime configuration vì chính runtime là thứ cần so sánh; hãy tách runtime identity khỏi evaluator identity.
 

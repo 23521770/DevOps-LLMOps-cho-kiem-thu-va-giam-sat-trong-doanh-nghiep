@@ -1,3 +1,5 @@
+> Ghi chép và prompt ban đầu, lưu để tham khảo; không phải kế hoạch triển khai đã chốt. Xem [kiến trúc tổng thể](../../architecture/overview.md).
+
 AI Evaluation Engineer
 Đây là người chịu trách nhiệm trả lời:
 

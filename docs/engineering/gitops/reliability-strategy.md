@@ -1,5 +1,7 @@
 # Reliability Strategy — Enterprise RAG Platform
 
+> **Cập nhật bối cảnh 16/10/2026:** nhóm đã xác nhận AWS/EKS/Argo CD. Các dòng để mở nền tảng trong nội dung ngày 11/10 là trạng thái lịch sử. Free account plan/$200 yêu cầu profile lab và thời gian đo thực tế; không suy mục tiêu 28 ngày thành yêu cầu bật full stack liên tục. Xem [AWS constraints](../../architecture/aws-account-constraints.md) và [audit hiện trạng](../../evidence/reports/project-audit-2026-10-16.md).
+
 > **Status:** Draft / Proposed design — not yet approved or implemented  
 > **Owner:** Phan Dinh Phuc — GitOps, SRE & Chaos Engineering  
 > **Project:** RAG + DevSecOps + LLMOps + Observability  
@@ -9,7 +11,7 @@
 
 ## 1. Purpose and Decision Status
 
-This document defines **how the team will evaluate, defend, and improve the reliability of the RAG application**. It complements the [SRE architecture](./architecture.md) and [health-check specification](./health-checks.md).
+This document defines **how the team will evaluate, defend, and improve the reliability of the RAG application**. It complements the [SRE architecture](sre-architecture.md) and [health-check specification](health-checks.md).
 
 Reliability in this project means that a user can complete a critical task successfully and within an acceptable time—not merely that a container is `Running`, a Kubernetes Pod is `Ready`, or a monitoring endpoint responds with `200`.
 
@@ -99,7 +101,7 @@ Each box is a **logical role**, not necessarily a distinct deployed microservice
 
 ## 4. SLI/SLO Design — Provisional Objectives
 
-Targets below are **design candidates** copied consistently from `architecture.md`. The group must approve them after collecting a baseline. A short demo is **not** evidence of meeting a 28-day SLO.
+Targets below are **design candidates** copied consistently from `sre-architecture.md`. The group must approve them after collecting a baseline. A short demo is **not** evidence of meeting a 28-day SLO.
 
 ### 4.1. SLO candidates
 
@@ -209,7 +211,7 @@ A deploy freeze is a **team decision**, not an automatic side effect of reaching
 - Do **not** change the SLO target merely to hide an outage or quiet an alert.
 - Review initial SLO definitions frequently (candidate: monthly), then less often when mature.
 - Compare known incidents and user complaints against SLI drops. Improve SLI coverage when a user-facing failure is invisible to the objective.
-- Record target changes, rationale, measurement method, reviewers, and effective dates in the future `docs/sre/slo.md`.
+- Record target changes, rationale, measurement method, reviewers, and effective dates in the future `docs/engineering/gitops/slo.md`.
 
 ---
 
@@ -225,7 +227,7 @@ A deploy freeze is a **team decision**, not an automatic side effect of reaching
 | **Tracing / diagnosis** | Where was the delay introduced? | Request/trace ID, Phoenix traces, service logs | Kiet + Tran Phu |
 | **Release context** | Did a deployment precede the incident? | Image digest, Git SHA, Argo CD sync/health, deploy annotation | Tuong Van + Phuc |
 
-`up == 1` proves that Prometheus can scrape a target; it does **not** prove the user journey is healthy. Likewise, liveness/readiness probes are runtime controls, not the SLO measurement itself. See [health-checks.md](./health-checks.md).
+`up == 1` proves that Prometheus can scrape a target; it does **not** prove the user journey is healthy. Likewise, liveness/readiness probes are runtime controls, not the SLO measurement itself. See [health-checks.md](health-checks.md).
 
 ### 6.2. Alert evolution by milestone
 
@@ -403,7 +405,7 @@ Signal detected
   -> Record timeline, error-budget cost, root cause, follow-up tasks
 ```
 
-Draft runbooks under `docs/sre/runbooks/` when operational scenarios are implemented. Each runbook must identify symptoms, commands or dashboard views, rollback steps, safety checks, escalation owner, and verification.
+Draft runbooks under `docs/engineering/gitops/runbooks/` when operational scenarios are implemented. Each runbook must identify symptoms, commands or dashboard views, rollback steps, safety checks, escalation owner, and verification.
 
 ### 10.2. Toil reduction policy
 
@@ -446,7 +448,7 @@ Before adding a service, queue, cache, sidecar, controller, or new monitoring st
 
 | Phase / deadline | Scope owned by Phuc | Evidence / deliverable | Status |
 |---|---|---|---|
-| **GD1 — 04/10** | SRE architecture, health-check design, reliability strategy | `architecture.md`, `health-checks.md`, **this file**, design review | **Documentation draft; review pending** |
+| **GD1 — 04/10** | SRE architecture, health-check design, reliability strategy | `sre-architecture.md`, `health-checks.md`, **this file**, design review | **Documentation draft; review pending** |
 | **GD2 — 11/10** | Health endpoints and basic service checks | Endpoint tests, runtime health configuration, command output | **Implementation not verified** |
 | **GD3 — 18/10** | Service monitoring and basic alerting | Scrape evidence, basic rules, alert test | Planned |
 | **GD4 — 25/10** | SLI/SLO and actionable alerting | Approved `slo.md`, error-budget rules, Grafana SLO panels | Planned |
@@ -468,7 +470,7 @@ Deadlines come from the team plan. A document being created does **not** mean th
 - [ ] Error-budget response policy discussed and named owners identified.
 - [ ] Failure scenarios, safe mitigation and user-facing recovery verification documented.
 - [ ] Kubernetes vs ECS/EC2 decision recorded (or explicit blocker accepted).
-- [ ] Health-check strategy is aligned with [`health-checks.md`](./health-checks.md).
+- [ ] Health-check strategy is aligned with [`health-checks.md`](health-checks.md).
 - [ ] Review feedback resolved via Pull Request; no unverified claims marked as completed.
 
 ## 14. Open Questions and Risks
@@ -489,13 +491,13 @@ Deadlines come from the team plan. A document being created does **not** mean th
 
 **Internal documents**
 
-- [SRE architecture](./architecture.md) — Logical architecture and component boundaries.
-- [Health checks](./health-checks.md) — Endpoint contracts, runtime probes, and HC-01–HC-10 validation plan.
-- `docs/sre/slo.md` — Future approved SLO specifications and reporting definitions.
-- `docs/sre/error-budget-policy.md` — Future separately approved policy if the team decides to split the policy from this draft.
-- `docs/sre/alerting.md` — Future operational alert rules and notification routing.
-- `docs/sre/chaos/` — Future experiment plans and evidence.
-- `docs/gitops/architecture.md` — Future GitOps implementation design.
+- [SRE architecture](sre-architecture.md) — Logical architecture and component boundaries.
+- [Health checks](health-checks.md) — Endpoint contracts, runtime probes, and HC-01–HC-10 validation plan.
+- `docs/engineering/gitops/slo.md` — Future approved SLO specifications and reporting definitions.
+- `docs/engineering/gitops/error-budget-policy.md` — Future separately approved policy if the team decides to split the policy from this draft.
+- `docs/engineering/gitops/alerting.md` — Future operational alert rules and notification routing.
+- `docs/engineering/gitops/chaos/` — Future experiment plans and evidence.
+- `docs/engineering/gitops/architecture.md` — Future GitOps implementation design.
 
 **Reference basis:** *Google SRE Workbook*, Chapters 2–7: Implementing SLOs; SLO Engineering Case Studies; Monitoring; Alerting on SLOs; Eliminating Toil; Simplicity. The general SRE principles come from these chapters. The RAG architecture, targets, metric names, alert thresholds and test scenarios in this document are **project-specific proposals**, not direct guarantees or mandated settings from the book.
 

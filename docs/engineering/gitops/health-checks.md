@@ -1,12 +1,14 @@
 # Health Check Design — Enterprise RAG Platform
 
+> **Cập nhật bối cảnh 16/10/2026:** hướng hiện tại là AWS/EKS/Argo CD theo xác nhận của nhóm; ví dụ platform khác bên dưới giữ để tham khảo. Code hiện chưa có HTTP health endpoints; cấu hình YAML là thiết kế. Áp dụng [ràng buộc AWS Free plan/$200](../../architecture/aws-account-constraints.md), không suy replica count trong ví dụ thành cấu hình đã đủ ngân sách hoặc HA. Xem [audit hiện trạng](../../evidence/reports/project-audit-2026-10-16.md).
+
 > **Status:** Draft / Proposed Contract (not yet implemented or approved)  
 > **Owner:** Phan Dinh Phuc — GitOps, SRE & Chaos Engineering  
 > **Project:** RAG + DevSecOps + LLMOps + Observability  
 > **Phases:** GD1 design (04/10/2026) → GD2 basic health-check implementation (11/10/2026)  
 > **Last updated:** 2026-10-11  
 > **Reviewers:** Tran Phu (RAG API), Lan (Infrastructure), Kiet (Observability), Tuong Van (CI/CD)  
-> **Related design:** [`architecture.md`](./architecture.md)
+> **Related design:** [`sre-architecture.md`](sre-architecture.md)
 
 ## 1. Purpose and scope
 
@@ -249,7 +251,7 @@ The ingestion worker **may not host HTTP endpoints** and should not automaticall
 
 ## 7. Observability interfaces and SLO boundaries
 
-Health checks are **operational signals**. They do not replace the Chapter 2–5 **user-facing SLO model** documented in [`architecture.md`](./architecture.md).
+Health checks are **operational signals**. They do not replace the Chapter 2–5 **user-facing SLO model** documented in [`sre-architecture.md`](sre-architecture.md).
 
 | Signal | Proposed source / metric | Interpretation | Owner |
 |---|---|---|---|
@@ -335,7 +337,7 @@ Define actual request schema, authentication, expected success/timeout and a det
 | One target `up=0` | Prometheus target address/network and exporter availability | Kiet + Lan. |
 | Many probe restarts during traffic spike | Expensive liveness checks, `timeoutSeconds`, CPU starvation, rate limits | Phuc + Lan + Tran Phu. |
 
-More detailed incident runbooks will be added under `docs/sre/runbooks/` in GD3–7. Each future alert should link to the corresponding runbook.
+More detailed incident runbooks will be added under `docs/engineering/gitops/runbooks/` in GD3–7. Each future alert should link to the corresponding runbook.
 
 ## 10. Responsibilities and GD2 handoff
 
@@ -372,7 +374,7 @@ More detailed incident runbooks will be added under `docs/sre/runbooks/` in GD3�
 
 ## 12. References and design basis
 
-- [SRE architecture baseline](./architecture.md) — the project's initial logical architecture and SLO assumptions.
+- [SRE architecture baseline](sre-architecture.md) — the project's initial logical architecture and SLO assumptions.
 - Google SRE Workbook, Chapter 2 — *Implementing SLOs*: user-centric reliability indicators and measurement boundaries.
 - Google SRE Workbook, Chapter 3 — *SLO Engineering Case Studies*: external probing and user experience.
 - Google SRE Workbook, Chapter 4 — *Monitoring*: symptoms vs diagnostics, metrics and operational signals.

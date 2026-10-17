@@ -1,3 +1,5 @@
+> Báo cáo review theo thời điểm được ghi trong nội dung. Đọc cùng [review đối chiếu ngày 11/10](rag-ci-cd-alignment-gd2-2026-10-11.md); không dùng lỗi lịch sử làm kết luận cho source mới.
+
 # Nhận xét RAG Prototype — Giai đoạn 2
 
 Ngày kiểm tra: 10/10/2026.
