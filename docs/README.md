@@ -17,9 +17,10 @@ Cấu trúc cập nhật ngày 17/10/2026: `docs/` có đúng sáu thư mục c�
 
 1. [Hiện trạng đã kiểm tra ngày 16/10](evidence/reports/project-audit-2026-10-16.md): phần đã có, kết quả thực chạy và khoảng trống.
 2. [Làm đồ án DevOps có ý nghĩa](project/devops-project-guide.md): mục tiêu, flow từ development đến vận hành, rubric và cách demo.
-3. [Kiến trúc tổng thể](architecture/overview.md) và [ràng buộc AWS Free plan/$200](architecture/aws-account-constraints.md): đọc trước khi chọn cấu hình triển khai.
-4. [Kế hoạch triển khai](project/execution-plan.md): việc theo tuần, owner, dependency và điều kiện bàn giao.
-5. [Thiết kế theo chuyên môn](engineering/README.md), rồi [báo cáo và bằng chứng](evidence/README.md) để đối chiếu thiết kế với hiện trạng.
+3. [Vòng đời LLMOps](engineering/llmops/llmops-lifecycle.md): từ thay đổi code/prompt/model/tri thức tới evaluation, release, vận hành và cải tiến; đọc trước khi deep dive RAG.
+4. [Kiến trúc tổng thể](architecture/overview.md) và [ràng buộc AWS Free plan/$200](architecture/aws-account-constraints.md): đọc trước khi chọn cấu hình triển khai.
+5. [Kế hoạch triển khai](project/execution-plan.md): việc theo tuần, owner, dependency và điều kiện bàn giao.
+6. [Thiết kế theo chuyên môn](engineering/README.md), rồi [báo cáo và bằng chứng](evidence/README.md) để đối chiếu thiết kế với hiện trạng.
 
 ## Cấu trúc thư mục
 

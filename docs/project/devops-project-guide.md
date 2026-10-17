@@ -9,6 +9,8 @@ Tài liệu này trả lời **đồ án cần chứng minh điều gì và các
 
 Đọc nhanh: [mục tiêu và triết lý](#1-đồ-án-này-cần-chứng-minh-điều-gì) → [flow phát hành](#4-flow-đầy-đủ-từ-yêu-cầu-tới-cải-thiện) → [ba câu chuyện demo](#5-ba-câu-chuyện-demo-tạo-thành-bằng-chứng-thuyết-phục) → [việc cần làm trước](#9-từ-hiện-trạng-repo-nên-làm-gì-trước). Chuẩn bị bảo vệ/phỏng vấn: đọc [rubric](#2-giảng-viên-và-người-review-senior-sẽ-nhìn-vào-đâu), phương pháp đo và câu hỏi ở cuối.
 
+Phần chuyên sâu về vòng đời ứng dụng LLM nằm ở [LLMOps lifecycle](../engineering/llmops/llmops-lifecycle.md): release identity, evaluation, KB activation, vận hành và feedback. Bản brainstorm ngày 17/10 giữ implementation RAG cho bước sau và không tự thay policy/deadline hiện có.
+
 ## 1. Đồ án này cần chứng minh điều gì?
 
 **Nhóm có thể cùng nhau đưa một thay đổi có ích tới người dùng, kiểm soát rủi ro, biết kết quả sau khi phát hành và cải thiện cách làm từ bằng chứng.**
