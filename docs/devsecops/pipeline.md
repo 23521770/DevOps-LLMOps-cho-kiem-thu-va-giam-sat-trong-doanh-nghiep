@@ -1,6 +1,6 @@
 # Thiết kế luồng CI/CD
 
-> Đây là luồng dự kiến. Workflow hiện tại chưa cài package hoặc build; root tests còn lỗi import. Xem [bằng chứng ngày 16/10](../reviews/project-audit-2026-10-16.md) và [thiết kế tích hợp](design.md) trước khi dùng danh sách bước bên dưới như checklist triển khai.
+> Đây là luồng dự kiến. Workflow hiện tại chưa cài package hoặc build; root tests còn lỗi import. Xem [bằng chứng ngày 16/10](../reports/project-audit-2026-10-16.md) và [thiết kế tích hợp](ci-cd-design.md) trước khi dùng danh sách bước bên dưới như checklist triển khai.
 
 ## 1. Mục tiêu
 Tự động kiểm tra thay đổi trước khi merge và triển khai

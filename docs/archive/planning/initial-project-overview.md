@@ -1,4 +1,4 @@
-> Bản tổng quan và lịch phân công ban đầu được giữ để đối chiếu. Kế hoạch điều phối mới: [execution-plan.md](../../planning/execution-plan.md); kiến trúc chung: [overview.md](../../architecture/overview.md).
+> Bản tổng quan và lịch phân công ban đầu được giữ để đối chiếu. Kế hoạch điều phối mới: [execution-plan.md](../../project/execution-plan.md); kiến trúc chung: [overview.md](../../architecture/overview.md).
 
 # Tổng quan Đề tài: LLMOps cho Ứng dụng RAG Doanh Nghiệp
 

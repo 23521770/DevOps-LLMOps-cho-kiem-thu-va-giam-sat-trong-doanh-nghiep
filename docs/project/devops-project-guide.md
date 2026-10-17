@@ -5,7 +5,7 @@
 **Owner đề xuất:** cả nhóm; người điều phối do nhóm thống nhất. Mỗi phần cần người nhận bàn giao review.\
 **Bối cảnh:** RAG prototype hiện có; hướng AWS/EKS/Argo CD; Free account plan, còn $200 credit theo xác nhận của người dùng.
 
-Tài liệu này trả lời **đồ án cần chứng minh điều gì và cách thể hiện**. Chi tiết triển khai nằm trong [kiến trúc](../architecture/overview.md), [kế hoạch tuần](execution-plan.md) và thiết kế chuyên môn. Hiện trạng có bằng chứng nằm ở [audit 16/10](../reviews/project-audit-2026-10-16.md); không suy từ các flow bên dưới rằng nhóm đã triển khai xong.
+Tài liệu này trả lời **đồ án cần chứng minh điều gì và cách thể hiện**. Chi tiết triển khai nằm trong [kiến trúc](../architecture/overview.md), [kế hoạch tuần](execution-plan.md) và thiết kế chuyên môn. Hiện trạng có bằng chứng nằm ở [audit 16/10](../reports/project-audit-2026-10-16.md); không suy từ các flow bên dưới rằng nhóm đã triển khai xong.
 
 Đọc nhanh: [mục tiêu và triết lý](#1-đồ-án-này-cần-chứng-minh-điều-gì) → [flow phát hành](#4-flow-đầy-đủ-từ-yêu-cầu-tới-cải-thiện) → [ba câu chuyện demo](#5-ba-câu-chuyện-demo-tạo-thành-bằng-chứng-thuyết-phục) → [việc cần làm trước](#9-từ-hiện-trạng-repo-nên-làm-gì-trước). Chuẩn bị bảo vệ/phỏng vấn: đọc [rubric](#2-giảng-viên-và-người-review-senior-sẽ-nhìn-vào-đâu), phương pháp đo và câu hỏi ở cuối.
 
@@ -179,7 +179,7 @@ GitOps có desired state khai báo, có lịch sử phiên bản, được agent
 | Rollout xanh nhưng query lỗi | Release chưa được xác nhận; điều tra và mitigation/rollback phù hợp |
 | Một run cũ hoàn tất sau run mới | Không được vô tình ghi đè desired state của release mới; kiểm tra SHA/revision khi promotion |
 
-Baseline đầu tiên phải được đo thật và review riêng trước khi dùng làm mốc. Sau đó không tự thay baseline mỗi khi candidate FAIL. Dataset/evaluator/budget còn lệch giữa các docs hiện có phải được chốt cùng nhau, theo [audit](../reviews/project-audit-2026-10-16.md).
+Baseline đầu tiên phải được đo thật và review riêng trước khi dùng làm mốc. Sau đó không tự thay baseline mỗi khi candidate FAIL. Dataset/evaluator/budget còn lệch giữa các docs hiện có phải được chốt cùng nhau, theo [audit](../reports/project-audit-2026-10-16.md).
 
 ## 5. Ba câu chuyện demo tạo thành bằng chứng thuyết phục
 
@@ -313,7 +313,7 @@ Không cần ép mọi PR có đủ năm người duyệt. Cần đúng reviewer
 
 ## 9. Từ hiện trạng repo, nên làm gì trước?
 
-Theo [audit 16/10](../reviews/project-audit-2026-10-16.md), nhóm có prototype và công cụ dữ liệu; root CI còn thiếu module, workflow chuyên biệt là khung, API/container/IaC/GitOps/telemetry chưa tích hợp trong source. Đây là thứ tự đề xuất, không thay lịch deadline trong [execution plan](execution-plan.md).
+Theo [audit 16/10](../reports/project-audit-2026-10-16.md), nhóm có prototype và công cụ dữ liệu; root CI còn thiếu module, workflow chuyên biệt là khung, API/container/IaC/GitOps/telemetry chưa tích hợp trong source. Đây là thứ tự đề xuất, không thay lịch deadline trong [execution plan](execution-plan.md).
 
 | Chặng | Hoàn thành đến đâu thì chuyển tiếp? | Đầu ra nhóm review |
 |---|---|---|
@@ -351,7 +351,7 @@ Giới hạn / bài học / issue tiếp theo / owner:
 
 Giữ log/report cần thiết cùng hash và liên kết; không chỉ chụp dashboard. Không đưa private key, token hoặc payload nhạy cảm vào evidence. Một manifest mẫu và một report mẫu không được trình bày như kết quả chạy.
 
-Khi có kết quả, đặt báo cáo theo ngày trong `docs/reviews/` và dẫn artifact đã kiểm soát từ đó. Chưa tạo sẵn một cây nhiều thư mục trống hoặc sinh report giả để làm đầy repo.
+Khi có kết quả, đặt báo cáo theo ngày trong `docs/reports/` và dẫn artifact đã kiểm soát từ đó. Chưa tạo sẵn một cây nhiều thư mục trống hoặc sinh report giả để làm đầy repo.
 
 ### 10.2. Kịch bản khoảng 15 phút đề xuất
 

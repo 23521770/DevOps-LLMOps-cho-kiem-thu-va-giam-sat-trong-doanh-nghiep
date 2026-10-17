@@ -15,7 +15,7 @@ Nhóm 5 — NT548.R11 — Năm học 2026–2027
 
 ## Cách đọc và sử dụng
 
-Đọc [báo cáo hiện trạng 16/10](../reviews/project-audit-2026-10-16.md) và [ràng buộc AWS](aws-account-constraints.md) trước. Deployment view đầy đủ trong mục 12 là kiến trúc tham chiếu để deep dive; **không yêu cầu bật ngay ALB, NAT, CloudWatch hoặc toàn bộ observability**. Profile lab ban đầu ưu tiên port-forward, các đợt EKS tích hợp có dự toán và triển khai từng thành phần. Dịch vụ/tính năng chưa xác minh tài khoản tiếp tục có điều kiện.
+Đọc [báo cáo hiện trạng 16/10](../reports/project-audit-2026-10-16.md) và [ràng buộc AWS](aws-account-constraints.md) trước. Deployment view đầy đủ trong mục 12 là kiến trúc tham chiếu để deep dive; **không yêu cầu bật ngay ALB, NAT, CloudWatch hoặc toàn bộ observability**. Profile lab ban đầu ưu tiên port-forward, các đợt EKS tích hợp có dự toán và triển khai từng thành phần. Dịch vụ/tính năng chưa xác minh tài khoản tiếp tục có điều kiện.
 
 Đọc mục 1–6 để hiểu hệ thống làm gì và các phần phối hợp thế nào. Đọc mục 7–11 để hiểu ba luồng query, dữ liệu và phát hành. Mục 12–18 mô tả các ràng buộc vận hành và hợp đồng cần cho việc triển khai. Mục 19–21 giúp chuyển kiến trúc thành các phần deep dive có thể nghiệm thu.
 
@@ -35,9 +35,9 @@ Nhóm 5 — NT548.R11 — Năm học 2026–2027
 Tài liệu đi cùng:
 
 - [Đối chiếu sơ đồ gốc và ghi chép nghiên cứu](research.md).
-- [Kế hoạch theo tuần và phân công nhóm](../planning/execution-plan.md).
-- [Thiết kế CI/CD trước đây](../ci-cd/design.md), [luồng CI/CD cơ bản](../ci-cd/pipeline.md).
-- [Thiết kế SRE](../sre/architecture.md), [health checks](../sre/health-checks.md), [reliability](../sre/reliability-strategy.md).
+- [Kế hoạch theo tuần và phân công nhóm](../project/execution-plan.md).
+- [Thiết kế CI/CD trước đây](../devsecops/ci-cd-design.md), [luồng CI/CD cơ bản](../devsecops/pipeline.md).
+- [Thiết kế SRE](../gitops/sre-architecture.md), [health checks](../gitops/health-checks.md), [reliability](../gitops/reliability-strategy.md).
 - [Prototype RAG hiện có](../../llmops-model-eval-db-design/rag_prototype/README.md).
 
 Khi một lựa chọn mới được nhóm chốt, cập nhật mục 20 và sửa phần tương ứng ở tài liệu chuyên môn. Những chỗ cũ còn ghi EKS/ECS đang để mở là trạng thái lịch sử; hướng dùng để thiết kế bản này là EKS theo xác nhận ngày 16/10.
@@ -121,7 +121,7 @@ Các thông số RAG trên là mô tả code hiện có, chưa phải cấu hìn
 - Chưa thấy Terraform, GitOps manifests hoặc instrumentation Phoenix/Prometheus trong main.
 - Python của CI và phiên bản được ghi đã kiểm thử cho prototype chưa thống nhất.
 
-Phần này tóm tắt source local. Kết quả kiểm tra mới và giới hạn được ghi tại [audit 16/10](../reviews/project-audit-2026-10-16.md), gồm tests/đối soát dữ liệu và root CI lỗi import. Không chạy model thật hoặc kiểm tra cluster live; EKS đã dùng được là thông tin người dùng xác nhận.
+Phần này tóm tắt source local. Kết quả kiểm tra mới và giới hạn được ghi tại [audit 16/10](../reports/project-audit-2026-10-16.md), gồm tests/đối soát dữ liệu và root CI lỗi import. Không chạy model thật hoặc kiểm tra cluster live; EKS đã dùng được là thông tin người dùng xác nhận.
 
 ## 4. Các nguyên tắc kiến trúc
 
@@ -1107,7 +1107,7 @@ Khi chốt một dòng, ghi ngày, người review, lựa chọn thay thế đã
 | 8 | SLI/SLO, alerts, rollout/rollback | Phúc + Kiệt | Measurement boundary, cảnh báo và rollback được kiểm chứng |
 | 9 | Experiments/FinOps/recovery | Phú + Kiệt + Lân + Phúc | So sánh cấu hình, chi phí, backup/restore và timeline |
 
-Đây là thứ tự hiểu và giải quyết phụ thuộc, không bắt cả nhóm chờ một người làm xong mới bắt đầu. Sau khi contract phần 1 được chốt, nhiều phần có thể làm song song với fixtures và bàn giao nhỏ. Timeline chi tiết theo tuần nằm ở [kế hoạch nhóm](../planning/execution-plan.md).
+Đây là thứ tự hiểu và giải quyết phụ thuộc, không bắt cả nhóm chờ một người làm xong mới bắt đầu. Sau khi contract phần 1 được chốt, nhiều phần có thể làm song song với fixtures và bàn giao nhỏ. Timeline chi tiết theo tuần nằm ở [kế hoạch nhóm](../project/execution-plan.md).
 
 ## 22. Thuật ngữ và nguồn nghiên cứu
 

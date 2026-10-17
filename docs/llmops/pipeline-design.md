@@ -1,6 +1,6 @@
 > Thiết kế chuyên môn RAG v2.7 ngày 04/10/2026. Đối chiếu các lựa chọn, ngưỡng và hạ tầng với [kiến trúc tổng thể](../architecture/overview.md) trước khi chốt triển khai.
 
-> **Rà soát 16/10:** dự toán ~$60 ở mục 7 là phương án EC2 cũ, không bao gồm toàn bộ EKS stack. Hiện nhóm dùng Free account plan, còn $200 theo người dùng; áp dụng [ràng buộc AWS](../architecture/aws-account-constraints.md). Bộ ngưỡng, cỡ mẫu, budget/run và schema bên dưới còn khác CI/CD; chưa có policy thực thi thống nhất. Xem [bảng chênh lệch](../reviews/project-audit-2026-10-16.md#6-docs-hiện-đã-hợp-lý-chưa). Markdown này là nguồn sửa; HTML/ảnh cạnh nó là bản xuất theo thời điểm.
+> **Rà soát 16/10:** dự toán ~$60 ở mục 7 là phương án EC2 cũ, không bao gồm toàn bộ EKS stack. Hiện nhóm dùng Free account plan, còn $200 theo người dùng; áp dụng [ràng buộc AWS](../architecture/aws-account-constraints.md). Bộ ngưỡng, cỡ mẫu, budget/run và schema bên dưới còn khác CI/CD; chưa có policy thực thi thống nhất. Xem [bảng chênh lệch](../reports/project-audit-2026-10-16.md#6-docs-hiện-đã-hợp-lý-chưa). Markdown này là nguồn sửa; HTML/ảnh cạnh nó là bản xuất theo thời điểm.
 
 # Thiết kế RAG Pipeline & Evaluation Framework
 

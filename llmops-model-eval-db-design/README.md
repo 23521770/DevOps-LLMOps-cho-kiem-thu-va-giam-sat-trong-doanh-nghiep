@@ -1,4 +1,4 @@
-> Tài liệu thiết kế đã được gom về [docs/](../docs/README.md). Bắt đầu từ [kiến trúc tổng thể](../docs/architecture/overview.md) và [kế hoạch nhóm](../docs/planning/execution-plan.md). README này tiếp tục hướng dẫn phần RAG/dataset/prototype.
+> Tài liệu thiết kế đã được gom về [docs/](../docs/README.md). Bắt đầu từ [kiến trúc tổng thể](../docs/architecture/overview.md) và [kế hoạch nhóm](../docs/project/execution-plan.md). README này tiếp tục hướng dẫn phần RAG/dataset/prototype.
 
 # Hệ Thống LLMOps Cho Ứng Dụng RAG Doanh Nghiệp (Pháp Luật Đấu Thầu)
 
@@ -31,7 +31,7 @@ Project/
 │   ├── vibid_lqa_contexts.json         # 298 contexts chứng cứ; đối soát QA, không thay contexts RAG truy xuất
 │   ├── vietnamese_legal_corpus.json    # Dữ liệu tải thô (~2,5 GiB); chỉ lưu local, Git bỏ qua
 │   └── vietnamese_legal_corpus.jsonl   # Bản sao corpus bidding_knowledge; chỉ lưu local, Git bỏ qua
-├── ../docs/learning/           # Tài liệu tự học; GPU_CPU_RAM_FOR_AI.md chưa có trong repo
+├── ../docs/reference/          # Tài liệu tự học và mẫu; GPU_CPU_RAM_FOR_AI.md chưa có trong repo
 ├── verify/                      # Đối soát QA với corpus; không thuộc luồng demo RAG
 │   ├── verify_evidence.py        # Audit evidence, đáp án extractive, source/span; chưa xác minh ngữ nghĩa
 │   ├── test_verify_evidence.py   # Kiểm thử hồi quy công cụ audit bằng fixtures, không gọi LLM
@@ -47,20 +47,20 @@ Project/
 Dưới đây là bảng tra cứu nhanh giúp bạn và các thành viên trong nhóm biết chính xác cần mở file nào tùy theo nhu cầu:
 
 ### 1. Khi cần nắm Bức Tranh Tổng Thể, Phân Công Nhóm & Deadline môn học
-👉 **Vào mục lục và kế hoạch:** [docs/](../docs/README.md), [execution-plan.md](../docs/planning/execution-plan.md)
+👉 **Vào mục lục và kế hoạch:** [docs/](../docs/README.md), [execution-plan.md](../docs/project/execution-plan.md)
 * **[`overview.md`](../docs/archive/planning/initial-project-overview.md):** Đọc để đối chiếu tổng quan và lịch phân công ban đầu, danh sách 5 trụ cột (Lân - IaC, Vân - CI/CD, Phú - LLMOps, Kiệt - FinOps/Observability, Phúc - SRE) và bảng tiến độ 9 giai đoạn (GĐ1 $\rightarrow$ GĐ9).
-* **[`task.md`](../docs/planning/llmops-responsibilities.md):** Đọc để hiểu chi tiết sứ mệnh của bạn Trần Phú: xây dựng "Cổng kiểm định chất lượng AI" (Quality Gate) để chặn ảo giác (hallucination) trong CI/CD.
-* **[`overview_knowledge.md`](../docs/learning/llmops-resources.md):** Đọc khi cần tìm tài liệu tự học, giáo trình DeepLearning.AI, khóa học Qdrant, Ragas, MLflow cho từng tuần.
+* **[`task.md`](../docs/archive/planning/llmops-responsibilities.md):** Đọc để hiểu chi tiết sứ mệnh của bạn Trần Phú: xây dựng "Cổng kiểm định chất lượng AI" (Quality Gate) để chặn ảo giác (hallucination) trong CI/CD.
+* **[`overview_knowledge.md`](../docs/reference/llmops-resources.md):** Đọc khi cần tìm tài liệu tự học, giáo trình DeepLearning.AI, khóa học Qdrant, Ragas, MLflow cho từng tuần.
 
 ### 2. Khi cần xem Chi Tiết Thiết Kế Kỹ Thuật (Architecture & Decisions)
-👉 **Vào thư mục tài liệu RAG:** [`docs/rag/`](../docs/rag)
-* **[`rag_pipeline_design_report.md`](../docs/rag/pipeline-design.md):** **THIẾT KẾ CHUYÊN MÔN RAG.** Đọc khi cần xem thông số kỹ thuật chi tiết:
+👉 **Vào thư mục tài liệu RAG:** [`docs/llmops/`](../docs/llmops)
+* **[`rag_pipeline_design_report.md`](../docs/llmops/pipeline-design.md):** **THIẾT KẾ CHUYÊN MÔN RAG.** Đọc khi cần xem thông số kỹ thuật chi tiết:
   * Chiến lược chunking: cắt theo Điều/Khoản, trần $\le 224$ tokens, overlap 32 tokens.
   * Lựa chọn mô hình: Embedding `BKAI Bi-Encoder` (768 chiều), Generator `Claude Haiku 4.5` (Bedrock), Judge `Claude Sonnet 4.5`.
   * Bộ 4 chỉ số Ragas & ngưỡng Quality Gate (Faithfulness $\ge 0.85$, Relevance $\ge 0.80$, Precision $\ge 0.75$, Recall $\ge 0.75$).
   * Ma trận đánh đổi kỹ thuật (Trade-off Matrix) và thiết kế mở rộng Hybrid Search (BM25 + Dense + RRF).
-* **[`backup_design.md`](../docs/rag/alternatives.md):** Đọc khi hệ thống gặp sự cố cần phương án B (chuyển sang pgvector, local Ollama, fallback embedding BGE-M3/VietLegal-E5).
-* **[`RAG Pipeline Architecture and Evaluation Flow.png`](../docs/rag/assets/pipeline-evaluation.png):** Sơ đồ kiến trúc luồng dữ liệu 3 pha (Ingestion, Runtime Serving, CI/CD Evaluation).
+* **[`backup_design.md`](../docs/llmops/alternatives.md):** Đọc khi hệ thống gặp sự cố cần phương án B (chuyển sang pgvector, local Ollama, fallback embedding BGE-M3/VietLegal-E5).
+* **[`RAG Pipeline Architecture and Evaluation Flow.png`](../docs/llmops/assets/pipeline-evaluation.png):** Sơ đồ kiến trúc luồng dữ liệu 3 pha (Ingestion, Runtime Serving, CI/CD Evaluation).
 
 ### 3. Khi cần Chạy Thử Nghiệm hoặc Chỉnh Sửa Code RAG Prototype (GĐ2)
 👉 **Xem file:** [`rag_prototype/README.md`](rag_prototype/README.md) và chạy [`run_prototype.py`](rag_prototype/run_prototype.py)

@@ -6,7 +6,7 @@ Ngày soạn: 16/10/2026. Trạng thái: **bản đề xuất để nhóm cùng 
 
 Kiến trúc tổng thể và hợp đồng chi tiết: [architecture.md](../architecture/overview.md). Phần kiến trúc ngắn bên dưới được đối chiếu với bản này; lịch công việc vẫn cần nhóm xác nhận năng lực và tiến độ thực tế.
 
-Định hướng đã xác nhận: AWS + EKS + Argo CD, giữ năm vai trò cũ và nộp đầu tháng 12/2026. Người dùng xác nhận **Free account plan, đã dùng được EKS và còn $200 credit**. Đọc [audit hiện trạng](../reviews/project-audit-2026-10-16.md) và [ràng buộc AWS](../architecture/aws-account-constraints.md) trước khi giao việc cloud. Các lựa chọn bổ sung vẫn là đề xuất; ngày nộp chính xác, ngày hết hạn plan và phân bổ chi phí cần chốt.
+Định hướng đã xác nhận: AWS + EKS + Argo CD, giữ năm vai trò cũ và nộp đầu tháng 12/2026. Người dùng xác nhận **Free account plan, đã dùng được EKS và còn $200 credit**. Đọc [audit hiện trạng](../reports/project-audit-2026-10-16.md) và [ràng buộc AWS](../architecture/aws-account-constraints.md) trước khi giao việc cloud. Các lựa chọn bổ sung vẫn là đề xuất; ngày nộp chính xác, ngày hết hạn plan và phân bổ chi phí cần chốt.
 
 ## 1. Việc cần làm trước tiên
 

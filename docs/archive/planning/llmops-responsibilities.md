@@ -1,6 +1,6 @@
-> Phạm vi công việc LLMOps ban đầu. Giao việc theo tuần và tiêu chí bàn giao dùng [kế hoạch chung](execution-plan.md); kiến trúc dùng [overview.md](../architecture/overview.md).
+> Phạm vi công việc LLMOps ban đầu. Giao việc theo tuần và tiêu chí bàn giao dùng [kế hoạch chung](../../project/execution-plan.md); kiến trúc dùng [overview.md](../../architecture/overview.md).
 
-> Đây là ghi chép tư vấn ban đầu, **không phải chính sách bảo mật/nhà cung cấp được duyệt**. Không áp dụng các khẳng định tuyệt đối về API public, SLA, VPC hoặc tự phục hồi như kết luận đã được kiểm chứng. Baseline hiện dựa prototype BKAI/Qdrant, model access cần xác minh riêng; phương án GPU không mặc định phù hợp [AWS Free plan/$200](../architecture/aws-account-constraints.md). Xem [hiện trạng và việc bàn giao còn thiếu](../reviews/project-audit-2026-10-16.md).
+> Đây là ghi chép tư vấn ban đầu, **không phải chính sách bảo mật/nhà cung cấp được duyệt**. Không áp dụng các khẳng định tuyệt đối về API public, SLA, VPC hoặc tự phục hồi như kết luận đã được kiểm chứng. Baseline hiện dựa prototype BKAI/Qdrant, model access cần xác minh riêng; phương án GPU không mặc định phù hợp [AWS Free plan/$200](../../architecture/aws-account-constraints.md). Xem [hiện trạng và việc bàn giao còn thiếu](../../reports/project-audit-2026-10-16.md).
 
 Chào Phú. Ở giai đoạn đầu tiên "Thiết kế RAG pipeline, chọn LLM, Vector DB và Evaluation Metrics", mục tiêu của bạn là chốt hạ kiến trúc tổng thể, stack công nghệ và bộ tiêu chuẩn đo lường chất lượng trước khi bắt tay vào code.
 

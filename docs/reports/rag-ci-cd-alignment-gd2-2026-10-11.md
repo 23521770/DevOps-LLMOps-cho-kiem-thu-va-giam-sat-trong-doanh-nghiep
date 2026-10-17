@@ -41,7 +41,7 @@ Số token tối đa 224 ở smoke test là **ước lượng mock**, không xá
 
 ### 1. Cao — schema báo cáo và CLI evaluation chưa nối được
 
-Thiết kế [mục 6.2](../rag/pipeline-design.md#62-cấu-trúc-output-evaluation--đặc-tả-schema) dùng `run_config`, `sample_counts`, `aggregate_metrics`, `per_question_results`, `quality_gate`. Code [quality_gate.py](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/blob/e58b53b16c25715ba084b037e005307cf66180ec/llmops-cicd-design/ci/quality_gate.py) yêu cầu `status`, `commit_sha`, `dataset_sha256`, `judge_id`, `configuration_id`, `cases`; từng case cần `id`, `status=ok`, bốn metrics, `latency_ms`, `cost_usd`.
+Thiết kế [mục 6.2](../llmops/pipeline-design.md#62-cấu-trúc-output-evaluation--đặc-tả-schema) dùng `run_config`, `sample_counts`, `aggregate_metrics`, `per_question_results`, `quality_gate`. Code [quality_gate.py](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/blob/e58b53b16c25715ba084b037e005307cf66180ec/llmops-cicd-design/ci/quality_gate.py) yêu cầu `status`, `commit_sha`, `dataset_sha256`, `judge_id`, `configuration_id`, `cases`; từng case cần `id`, `status=ok`, bốn metrics, `latency_ms`, `cost_usd`.
 
 Hiện chưa có `evaluation/run.py`, CLI `python -m evaluation.run`, baseline thật hay adapter tạo báo cáo tương thích. Output demo `{ingestion, result}` của `run_prototype.py` không phải báo cáo evaluation và không dùng làm baseline.
 
@@ -59,7 +59,7 @@ Hiện chưa có `evaluation/run.py`, CLI `python -m evaluation.run`, baseline t
 | CI size | 100 QA, fallback 50; hành vi riêng | Workflow tối đa 30 case; gate phủ toàn bộ dataset |
 | Budget cap | $5/run | $1/run |
 
-Nguồn: [bảng metrics và dự toán](../rag/pipeline-design.md), [quality-policy.json](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/blob/e58b53b16c25715ba084b037e005307cf66180ec/llmops-cicd-design/ci/quality-policy.json), [evaluate.yml](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/blob/e58b53b16c25715ba084b037e005307cf66180ec/llmops-cicd-design/examples/github-actions/evaluate.yml).
+Nguồn: [bảng metrics và dự toán](../llmops/pipeline-design.md), [quality-policy.json](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/blob/e58b53b16c25715ba084b037e005307cf66180ec/llmops-cicd-design/ci/quality-policy.json), [evaluate.yml](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/blob/e58b53b16c25715ba084b037e005307cf66180ec/llmops-cicd-design/examples/github-actions/evaluate.yml).
 
 Probe tổng hợp nêu trên chứng minh cùng kết quả có thể PASS CI/CD nhưng FAIL mục tiêu LLMOps. Cả hai tài liệu đều gọi ngưỡng là đề xuất, nên cần nhóm chọn một policy sau benchmark; không tự hạ ngưỡng để CI xanh. Chốt size, budget, max-cases và baseline cùng một lần.
 

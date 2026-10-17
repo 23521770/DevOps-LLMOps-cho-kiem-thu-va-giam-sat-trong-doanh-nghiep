@@ -1,6 +1,6 @@
 # Thiết kế Git workflow CI CD và GitHub Actions
 
-> **Trạng thái 16/10/2026:** đây là thiết kế, không phải trạng thái workflow trên main. CI hiện chỉ cài pytest/chạy pytest và còn lỗi import; security/evaluation/deploy là khung. `ci.quality_gate` chưa có trong snapshot này dù root tests còn tham chiếu. Policy/schema trong tài liệu vẫn cần đồng bộ với RAG trước triển khai. Xem [audit mới](../reviews/project-audit-2026-10-16.md); cloud áp dụng [Free plan/$200](../architecture/aws-account-constraints.md).
+> **Trạng thái 16/10/2026:** đây là thiết kế, không phải trạng thái workflow trên main. CI hiện chỉ cài pytest/chạy pytest và còn lỗi import; security/evaluation/deploy là khung. `ci.quality_gate` chưa có trong snapshot này dù root tests còn tham chiếu. Policy/schema trong tài liệu vẫn cần đồng bộ với RAG trước triển khai. Xem [audit mới](../reports/project-audit-2026-10-16.md); cloud áp dụng [Free plan/$200](../architecture/aws-account-constraints.md).
 
 ## 1. Mục tiêu và quyết định
 
