@@ -6,6 +6,10 @@ Phần này trả lời: **Phần nào đã chạy, bằng chứng và kết qu�
 
 | Báo cáo | Cách đọc |
 |---|---|
+| [Khắc phục key SSH ngày 20/10/2026](reports/ssh-key-remediation-2026-10-20.md) | Bỏ key khỏi Git index, giữ file local; account bootstrap có 17 region được kiểm, tổng 0 EC2/key pair; chưa xác minh account khác hoặc scrub history |
+| [Rà soát trước push ngày 20/10/2026](reports/pre-push-review-2026-10-20.md) | Phát hiện private key đã tracked từ commit cũ; tăng ignore, quét snapshot và chạy lại 48 test mô phỏng; chưa thu hồi key hoặc rewrite history |
+| [Kiểm tra automation ngày 20/10/2026](reports/automation-validation-2026-10-20.md) | 14 case mô phỏng cho checker và 8 mục CLI local thật đạt; kiểm kiến trúc/danh mục script, chưa gọi AWS/cluster hoặc nối CI |
+| [Kiểm tra bootstrap ngày 20/10/2026](reports/bootstrap-validation-2026-10-20.md) | Tách kiểm tra Terraform ban đầu, output người vận hành chạy tay AWS đến `No changes`, và kiểm tra script PowerShell bằng CLI mô phỏng; chưa nghiệm thu concurrency/recovery/IAM đầy đủ |
 | [Audit ba môi trường ngày 20/10/2026](reports/three-environments-audit-2026-10-20.md) | Đối chiếu 49 Markdown và HTML trước sửa; thiết kế dev/staging/production, bảo toàn tài liệu và kiểm tra link/diagram/Terraform; chưa deploy AWS |
 | [Kiểm tra ví dụ Terraform ngày 20/10/2026](reports/terraform-guide-validation-2026-10-20.md) | Hai root modules trong tài liệu được validate trên WSL; phân biệt kiểm tra schema với triển khai AWS |
 | [Quyết định platform ngày 20/10/2026](reports/platform-decision-2026-10-20.md) | Chuyển EKS sang ba EC2 tự dựng Kubernetes; phạm vi docs/sơ đồ, bản cũ được giữ và giới hạn xác minh |

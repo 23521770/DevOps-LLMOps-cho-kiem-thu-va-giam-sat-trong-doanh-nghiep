@@ -14,15 +14,18 @@ Nhóm xây dựng quy trình phát triển, đánh giá, triển khai và quan s
 4. [Ràng buộc AWS Free plan/$200](docs/architecture/aws-account-constraints.md), rồi [kiến trúc tổng thể](docs/architecture/overview.md).
 5. [Kế hoạch nhóm](docs/project/execution-plan.md): công việc theo tuần, người bàn giao và tiêu chí nghiệm thu.
 6. [Hướng dẫn chạy RAG prototype](llmops-model-eval-db-design/rag_prototype/GUIDE.md): thao tác local theo từng bước.
+7. [Danh mục script](scripts/README.md): kiểm tra công cụ local, tìm lệnh bootstrap và owner; [kiến trúc automation](docs/architecture/automation.md) quy định nơi đặt script mới.
 
 ## Cấu trúc hiện tại
 
 ```text
 docs/                         Sáu phần: project, architecture, engineering, evidence, reference, archive
 .github/workflows/            Workflows CI/evaluation/security/deploy hiện có
+scripts/                      Danh mục automation và kiểm tra công cụ dùng chung
 src/                          Package ứng dụng ở gốc repo
 tests/                        Tests ở gốc repo
 deployment/                   Cấu hình triển khai local hiện có
+infrastructure/terraform/      Bootstrap backend code, module/ và enviroment/ đang xây dựng
 llmops-model-eval-db-design/
   rag_prototype/              Prototype RAG và hướng dẫn chạy cạnh code
   crawl_dataset/              Notebook thu thập/xử lý dữ liệu
@@ -34,7 +37,7 @@ llmops-model-eval-db-design/
 
 Kiến trúc tổng thể và kế hoạch là bản đề xuất đang được nhóm rà soát. Tài liệu mô tả thiết kế không đồng nghĩa mọi thành phần đã triển khai; xem phần hiện trạng và bằng chứng trong từng tài liệu.
 
-Repo hiện có RAG prototype/CLI và công cụ dữ liệu. HTTP API, evaluator/gate đầy đủ, Dockerfile ứng dụng, IaC/GitOps và telemetry chưa được tích hợp trong source hiện tại. Root CI còn lỗi import; security/evaluation/deploy workflows đang là khung. Người dùng báo Free account plan và $200 credit ngày 16/10; ngày 20/10 đã chốt bỏ EKS. Hạ tầng live, credit/expiry hiện tại chưa được kiểm kê. Xem [baseline ba EC2](docs/engineering/infrastucture/kubernetes-on-ec2.md).
+Repo hiện có RAG prototype/CLI, công cụ dữ liệu và [code/hướng dẫn bootstrap S3 backend](infrastructure/terraform/bootstrap/README.md). Người vận hành đã chạy tay tạo bucket, migrate state sang S3 và cung cấp kết quả `No changes` ngày 20/10; [script PowerShell](infrastructure/terraform/bootstrap/scripts/README.md) gom lại luồng tạo mới, kết nối và kiểm chứng, được kiểm tra riêng bằng CLI mô phỏng. HTTP API, evaluator/gate đầy đủ, Dockerfile ứng dụng, IaC foundation ba EC2/GitOps và telemetry chưa được tích hợp. Root CI còn lỗi import theo audit 16/10; security/evaluation/deploy workflows đang là khung. Người dùng báo Free account plan và $200 credit ngày 16/10; ngày 20/10 đã chốt bỏ EKS. Hạ tầng compute live, credit/expiry hiện tại chưa được kiểm kê. Xem [baseline ba EC2](docs/engineering/infrastucture/kubernetes-on-ec2.md).
 
 - [Quy trình Git](docs/engineering/devsecops/git-workflow.md).
 - [Luồng CI/CD cơ bản](docs/engineering/devsecops/pipeline.md).

@@ -8,6 +8,7 @@ Giữ tên thư mục hiện có `infrastucture` theo cấu trúc nhóm đang s�
 
 ## Tài liệu thiết kế
 
+- [Code bootstrap và walkthrough thực tế](../../../infrastructure/terraform/bootstrap/README.md): S3 backend, local→remote state, account/IAM guardrails và checklist nghiệm thu. Người vận hành đã chạy tay đến `No changes`; [script PowerShell](../../../infrastructure/terraform/bootstrap/scripts/README.md) gom các bước, có kiểm tra CLI mô phỏng riêng. [Báo cáo kiểm tra](../../evidence/reports/bootstrap-validation-2026-10-20.md).
 - [Học Terraform qua hạ tầng ba EC2](terraform-practical-guide.md): đủ 10 phần về execution model, repository/modules, HCL theo từng file, state/backend, walkthrough và hướng nâng cấp production. Code nằm trong tài liệu; chưa triển khai AWS.
 - [Baseline Kubernetes trên ba EC2](kubernetes-on-ec2.md): phần đã chốt, vai trò ba máy, bootstrap, identity/storage, recovery và thứ tự bàn giao. Platform đã chốt; triển khai/version/sizing còn review.
 - [Thiết kế mạng Kubernetes/EC2 cho lab](network-design.md): các profile public/private, subnet/AZ, ingress/egress và API access. **Draft để review; chưa triển khai AWS.**

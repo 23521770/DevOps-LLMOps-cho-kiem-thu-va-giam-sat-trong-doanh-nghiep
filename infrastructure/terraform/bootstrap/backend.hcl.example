@@ -1,0 +1,11 @@
+# Điền đúng bucket, region và account đã xác minh; backend có account guard riêng với provider.
+bucket              = "REPLACE_WITH_CREATED_STATE_BUCKET"
+key                 = "nt548/bootstrap/terraform.tfstate"
+region              = "REPLACE_WITH_REGION"
+allowed_account_ids = ["REPLACE_WITH_12_DIGIT_ACCOUNT_ID"]
+# Yêu cầu mã hóa state khi ghi và tạo khóa S3 để tránh hai tiến trình ghi đồng thời.
+encrypt             = true
+use_lockfile        = true
+
+# Lấy thông tin xác thực từ phiên/profile AWS; không ghi khóa truy cập hoặc token vào file này.
+# Nền hạ tầng dùng key riêng nt548/shared/infrastructure.tfstate để không ghi đè state bootstrap.

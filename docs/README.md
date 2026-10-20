@@ -28,6 +28,8 @@ Quyết định platform ngày 20/10/2026: **ba EC2 tự dựng Kubernetes (1 co
 
 Tra cứu [bản đồ công cụ theo flow](architecture/toolchain-map.md) để biết tool dùng ở bước nào, ai phụ trách và phần nào mới là đề xuất.
 
+Đọc [kiến trúc automation](architecture/automation.md) trước khi thêm script; dùng [danh mục lệnh chung](../scripts/README.md) để kiểm tra toolchain và tìm entrypoint đang có. Script chuyên môn giữ cạnh code, hướng dẫn và owner rõ ràng.
+
 Xem [high-level architecture LLMOps](architecture/llmops-high-level.md) dưới dạng Excalidraw, Mermaid và ảnh; phần RAG được giữ ở mức một khối ứng dụng.
 
 ## Cấu trúc thư mục
@@ -67,6 +69,7 @@ docs/
 
 ## Chạy code và xem dữ liệu
 
+- [Bootstrap Terraform walkthrough](../infrastructure/terraform/bootstrap/README.md): code S3 backend, account/IAM/state guardrails, init/plan/migration và checklist nghiệm thu; [kết quả mock validation](evidence/reports/bootstrap-validation-2026-10-20.md).
 - [Prototype GUIDE](../llmops-model-eval-db-design/rag_prototype/GUIDE.md): cài đặt và demo từng bước.
 - [Prototype README](../llmops-model-eval-db-design/rag_prototype/README.md): lệnh nhanh, chế độ mock/real và cách đọc output.
 - [README phần RAG/dataset](../llmops-model-eval-db-design/README.md): notebook, corpus, QA và công cụ hiện có.
