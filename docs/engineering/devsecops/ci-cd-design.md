@@ -1,330 +1,130 @@
-# Thiết kế Git workflow CI CD và GitHub Actions
+# Thiết kế CI/CD cho dev, staging và production
 
-> **Trạng thái 16/10/2026:** đây là thiết kế, không phải trạng thái workflow trên main. CI hiện chỉ cài pytest/chạy pytest và còn lỗi import; security/evaluation/deploy là khung. `ci.quality_gate` chưa có trong snapshot này dù root tests còn tham chiếu. Policy/schema trong tài liệu vẫn cần đồng bộ với RAG trước triển khai. Xem [audit mới](../../evidence/reports/project-audit-2026-10-16.md); cloud áp dụng [Free plan/$200](../../architecture/aws-account-constraints.md).
+**Cập nhật:** 20/10/2026. **Trạng thái:** Draft contract triển khai; chưa cài workflow trong lần sửa docs. Vân sở hữu CI/security; Phú evaluator/RAG; Lân registry/identity/foundation; Phúc Argo/rollout; Kiệt observability/cost.
 
-## 1. Mục tiêu và quyết định
+Nguồn thống nhất là [thiết kế ba môi trường](../../architecture/environments.md): một cluster Kubernetes tự quản lý trên ba EC2 tổng cộng, ba app namespaces `rag-dev`, `rag-staging`, `rag-production`; không EKS. Production là môi trường demo/người dùng thử có kiểm soát, chưa có cam kết HA thương mại.
 
-Thay đổi code, prompt, chunking, retriever hoặc model phải được kiểm thử và đánh
-giá trước khi triển khai. Mỗi phiên bản cần truy ngược được commit, dataset,
-cấu hình RAG, evaluator, kết quả gate và image digest. Luồng vận hành là
-Develop -> Evaluate -> Deploy -> Monitor -> Improve.
+## 1. Hiện trạng và điều chỉnh
 
-Phạm vi GĐ1 là chốt thiết kế và giao diện tích hợp. App RAG, cloud, evaluator,
-Argo CD và hệ thống monitoring chưa được dựng bằng bộ bàn giao này.
+Rà source ngày 20/10: `ci.yml` cài pytest rồi chạy tests; security/evaluation/deploy còn là placeholder. Compose là cấu hình local. Chưa có IaC/GitOps/evaluator/gate tích hợp để chứng minh flow dưới đây chạy được. Không chạy lại tests ứng dụng trong lần audit docs; lỗi import là kết quả lịch sử của [audit 16/10](../../evidence/reports/project-audit-2026-10-16.md).
 
-| Hạng mục | Quyết định đề xuất | Lý do |
-| --- | --- | --- |
-| Git | main + nhánh ngắn + PR | Ít nhánh dài, dễ tích hợp cho nhóm 5 người |
-| Merge | Squash merge | Một commit cho một thay đổi đã review |
-| Runtime | Python 3.12, Docker linux/amd64 | Giao diện ban đầu cho RAG; Lân và Phú cần xác nhận |
-| Registry | AWS ECR, tag bằng commit SHA | Khớp hướng AWS trong kế hoạch; triển khai dùng digest |
-| Deployment | PR manifest rồi Argo CD sync | Phúc Phan quản lý GitOps, CI không cần kubeconfig |
-| Authentication | GitHub OIDC tới AWS | Không lưu AWS access key dài hạn trong Actions |
-| Evaluation | RAGAS qua module evaluation.run | Phú chọn model, Vector DB, metrics và adapter |
-| Observability | Phoenix/MLflow + Prometheus/Grafana | Đối chiếu chất lượng, latency, token, error và cost |
+Bản cũ thiếu dev triển khai, evaluation trước publish chưa khớp candidate theo digest, schema `cases[]`/30 case/1 USD chưa thống nhất RAG. Giữ nguyên nội dung để đối chiếu trong [archive](../../archive/ci-cd-design-before-three-environments-2026-10-20.md), chỉ chỉnh relative links theo vị trí. Contract/ngưỡng hiện hành theo kiến trúc và pilot Phú/Vân; không thêm schema cạnh tranh.
 
-Nếu hạ tầng chốt ECS/VM thay vì Kubernetes, phải đổi tầng CD tương ứng; không
-thể bật Argo CD chỉ bằng cách đưa manifest này lên một máy Docker. AWS ở đây là
-hướng kiến trúc của đề tài, không phải yêu cầu tạo tài nguyên tính phí ngay.
+## 2. Git workflow và cấu trúc đích
 
-## 2. Git workflow
-
-```mermaid
-flowchart LR
-  I[Issue và tiêu chí nghiệm thu] --> B[Nhánh từ main]
-  B --> PR[Pull request]
-  PR --> CI[Lint test security build]
-  CI --> R[Reviewer và CODEOWNERS]
-  R --> M[Squash merge vào main]
-  M --> E[Evaluation trên commit vừa merge]
-  E --> G{Quality gate}
-  G -->|Không đạt| F[Sửa trên nhánh mới]
-  F --> PR
-  G -->|Đạt| A[Publish image và PR GitOps]
-```
-
-### Quy tắc nhánh và commit
-
-- `main`: code đã review; không push trực tiếp, không force push hoặc xóa nhánh.
-- `feat/rag-retriever`, `fix/evaluation-timeout`, `ci/security-gate`,
-  `infra/ecr-oidc`, `docs/git-workflow`: nhánh ngắn, gắn issue, mục tiêu 1-3 ngày.
-- `deploy/staging/<run-id>-<attempt>`: nhánh manifest được Actions tạo.
-- Commit theo Conventional Commits: `feat(rag): add reranking`,
-  `fix(eval): reject incomplete scores`, `ci: scan container before publish`.
-- PR có mục tiêu, phạm vi, cách test, thay đổi config/dataset, rủi ro và rollback.
-- Rebase nhánh cá nhân nếu cần; không viết lại lịch sử nhánh đang dùng chung.
-- Không tạo nhánh develop dài hạn vì staging là môi trường, không phải nhánh code.
-
-### Ruleset cho main
-
-1. Bắt buộc PR, tối thiểu 1 reviewer; người viết không tự duyệt.
-2. Bắt buộc CODEOWNERS review, dismiss approvals khi có commit mới, resolve
-   conversations và check `ci-gate` thành công trên commit mới nhất.
-3. Giới hạn merge cho maintainer; tắt force push và bypass thông thường.
-4. Workflow/security/IAM/production manifest cần thêm một người review độc lập.
-   Điền CODEOWNERS bằng tài khoản có quyền write thực tế, không dùng tên hiển thị.
-5. Nếu bật merge queue, thêm event `merge_group` vào CI và kiểm thử trước khi áp
-   dụng. Mẫu hiện tại không giả định nhóm đang dùng merge queue.
-
-Evaluation trực tuyến có khóa LLM chạy sau merge, trước publish/deploy. Do đó
-`main` đạt kiểm thử code không đồng nghĩa mọi commit đã đạt chất lượng RAG.
-Một commit không đạt evaluation không được triển khai; sửa bằng PR tiếp theo.
-PR vẫn phải có unit test không gọi model thật cho thay đổi RAG.
-
-## 3. Cấu trúc repository đích
+`main` chứa code đã review, chưa đồng nghĩa mọi commit được duyệt phát hành. Nhánh ngắn `feat/`, `fix/`, `ci/`, `infra/`, `docs/`, PR gắn issue/acceptance; không cần ba nhánh code dài hạn cho ba môi trường. Promotion dùng PR sửa path môi trường tương ứng.
 
 ```text
-.github/workflows/ci.yml
-.github/workflows/evaluate.yml
-.github/workflows/release.yml
-.github/PULL_REQUEST_TEMPLATE.md
-.github/CODEOWNERS
-.github/dependabot.yml
-app/
-tests/
-evaluation/run.py
-evaluation/datasets/regression.jsonl
-evaluation/baseline.json
-evaluation/quality-policy.json
-ci/quality_gate.py
-gitops/environments/staging/deployment.json
+.github/workflows/ci.yml             # PR/reusable checks không secrets cho untrusted code
+.github/workflows/candidate.yml      # trusted main: build/scan/publish một candidate
+.github/workflows/evaluate.yml       # trusted digest + manifest/policy/budget
+.github/workflows/promote.yml        # validate evidence, mở PR env đích
+gitops/bootstrap/                   # root Apps/AppProjects, maintainer review
+gitops/platform/                    # guard policies/platform apps
+gitops/apps/rag/base/
+gitops/environments/dev/
+gitops/environments/staging/
 gitops/environments/production/
-infra/terraform/
-prompts/
-Dockerfile
-requirements.lock
-requirements-dev.lock
+contracts/                          # candidate/release/deployment/evaluation schemas
+evaluation/                         # harness, manifests, baseline/policy
+ci/                                 # validators/gate/promotion checks
+infra/environments/shared/          # một foundation/state, không ba cluster
 ```
 
-Dataset, prompt và cấu hình nhỏ được version bằng Git. Tài liệu doanh nghiệp
-nhạy cảm, vector index và dataset lớn nằm ngoài Git trong kho có kiểm soát
-truy cập. Git chỉ giữ metadata/version/hash. Không upload nội dung hỏi đáp,
-tài liệu nội bộ hoặc khóa API trong Actions artifact/log.
+Đây là cây/tên đề xuất, chưa tồn tại đầy đủ trong source. Khi implement phải map workflow names hiện có, tránh hai pipeline cùng publish/ghi GitOps. Ruleset đề xuất: PR, required checks mới nhất, review độc lập, CODEOWNERS theo path, dismiss stale approval, không force push/bypass thông thường. Workflow/IAM/policy/production cần reviewer đúng trách nhiệm; kiểm tra enforcement theo repo plan/visibility thật.
 
-## 4. CI CD flow
+## 3. Flow và ranh giới gate
 
 ```mermaid
 flowchart TD
-  PR[PR vào main] --> L[Lint format unit test coverage]
-  PR --> S[SAST Bandit và SCA pip-audit]
-  PR --> D[Docker build và Trivy scan]
-  L --> C{ci-gate}
-  S --> C
-  D --> C
-  C --> REVIEW[Review rồi merge]
-  REVIEW --> MAIN[Push main]
-  MAIN --> RECHECK[Gọi cùng CI trên SHA main]
-  RECHECK --> EVAL[Environment evaluation và chạy regression]
-  EVAL --> Q{Quality gate và baseline}
-  Q -->|Đạt| LOAD[Load lại image đã build và scan]
-  LOAD --> OIDC[OIDC vào AWS ECR]
-  OIDC --> PUSH[Push tag SHA và ghi digest]
-  PUSH --> GITOPS[PR staging manifest trỏ digest]
-  GITOPS --> APPROVE[Review và merge manifest]
-  APPROVE --> ARGO[Argo CD sync staging]
-  ARGO --> SMOKE[Readiness smoke test và monitoring]
-  SMOKE --> PROD[PR production cùng digest và phê duyệt]
-  Q -->|Không đạt hoặc lỗi| STOP[Dừng publish và deploy]
-  PROD --> MON[Monitor quality latency token error cost]
-  MON --> ISSUE[Issue cải thiện hoặc rollback]
+  PR["Source PR: lint / unit / contract / security"] --> REVIEW["Review và merge main"]
+  REVIEW --> BUILD["Recheck main SHA, build/scan candidate một lần"]
+  BUILD --> REG["ECR digest + candidate descriptor"]
+  REG --> DEV["PR dev → Argo → smoke/version"]
+  DEV --> EVAL["Trusted isolated evaluator: digest + KB + baseline/policy"]
+  EVAL --> GATE{"PASS / FAIL / ERROR"}
+  GATE -->|"FAIL / ERROR"| HOLD["Giữ staging/production; lưu lý do và case lỗi"]
+  GATE -->|PASS| STG["PR staging → Argo → prepare data / rollout / acceptance"]
+  STG --> APPROVE["PR production: cùng candidate + staging evidence + reviewer độc lập"]
+  APPROVE --> PROD["Merge được duyệt → Argo production → verify và quan sát"]
+  PROD --> FEEDBACK["Telemetry / incident / feedback → issue / regression case"]
 ```
 
-### Sự kiện và quyền
+Dev tích hợp nội bộ candidate đã qua code/security checks. Quality gate ngăn promotion staging/production; publish ECR hoặc deploy dev chưa chứng minh chất lượng RAG. Evidence tách `candidate-published`, `dev-smoke-passed`, `quality-PASS`, `staging-accepted`, `production-deployed`.
 
-| Workflow | Trigger | Secrets/quyền | Kết quả |
-| --- | --- | --- | --- |
-| ci.yml | pull_request, workflow_call | contents read; không khóa LLM/AWS | ci-gate, coverage, image đã scan |
-| evaluate.yml | workflow_call từ release/main | environment evaluation; LLM_API_KEY | báo cáo tối giản và gate |
-| release.yml | push main, trừ thay đổi chỉ gitops/docs | OIDC tại registry; token PR tại staging | image ECR và PR staging |
-| Production promotion | PR manifest được duyệt sau staging | owner production/Argo RBAC | cùng digest, không rebuild |
+| Bước | Trigger/quyền | Điều kiện và evidence |
+|---|---|---|
+| PR CI | PR/main reusable checks; contents read, không cloud/model secrets cho untrusted PR | Lint/unit/contract/security; lỗi chặn merge |
+| Candidate | Trusted main; OIDC role ECR tối thiểu | Build/scan chính image được publish; digest/source/provenance |
+| Dev | PR overlay dev, Argo pull sau merge | Smoke/schema/version; lỗi dừng candidate path |
+| Evaluation | Trusted digest/KB/dataset/baseline/policy/budget | Report và PASS/FAIL/ERROR; lỗi không promote |
+| Staging | PR chỉ sau PASS | Prepare dữ liệu riêng, rollout, query/version, runtime acceptance |
+| Production | Staging accepted + PR review độc lập | Cùng digest/fingerprint/KB content; smoke/observation outcome |
 
-CD mẫu hoàn thành tới việc **mở PR staging**. Việc merge PR, Argo CD sync,
-smoke test và production promotion phải được nhóm cấu hình và nghiệm thu.
-Không gọi thao tác mở PR là deploy thành công.
+Trusted evaluator dựng DB tạm, không ghi DB ba môi trường. CI không có kubeconfig hoặc quyền sửa live Deployment chỉ để promotion. Argo sync ứng dụng; smoke/query private do Job/prober nội bộ, CI lấy evidence qua kho được phép. Không mở DB/Argo API public để runner gọi thuận tiện.
 
-Không dùng `pull_request_target` để checkout/chạy code PR. PR fork chỉ chạy
-kiểm thử không bí mật; không tự động cấp khóa cloud hoặc LLM cho fork.
-Chưa dùng self-hosted runner cho PR chưa được tin cậy.
+## 4. Identity, schema và policy thống nhất
 
-### Gate bắt buộc
+Build một lần trên trusted source; scan chính image đó, push ECR rồi evaluate/deploy bằng `repository@sha256:...`. Tag SHA để tra cứu, immutable policy phù hợp. Rerun kiểm digest/provenance, không ghi đè hoặc rebuild rồi gọi là cùng artifact. PR build và main candidate có thể khác nhau; chỉ candidate main đã chọn đi qua evaluation/promotion.
 
-| Gate | Điều kiện ban đầu | Khi lỗi |
-| --- | --- | --- |
-| Lint/format | Ruff check và format check thành công | Dừng PR merge |
-| Unit | pytest thành công, coverage >= 80% | Dừng PR merge |
-| SAST | Bandit severity high, confidence medium trở lên không có lỗi | Dừng PR merge |
-| SCA | pip-audit không còn advisory chưa được xử lý | Dừng PR merge |
-| Container | Trivy HIGH/CRITICAL = 0; scanner lỗi cũng thất bại | Không publish |
-| Evaluation | Đủ case, đủ metric, đúng SHA/dataset/evaluator, đạt policy | Không publish/deploy |
-| Staging | Argo Healthy/Synced và smoke test đạt | Không promote production |
+| Record | Contract đích |
+|---|---|
+| Candidate | Source/digest/mode real-mock, semantic RAG config hash, prompt/model/embedding/retrieval, KB content manifest |
+| Evaluation | Candidate, dataset/split/hash/case IDs, baseline cùng scoring config, judge/evaluator/rubric, policy hash, samples/errors/usage/latency/cost scope |
+| Gate | Report/hash/expected identity, validation result, PASS/FAIL/ERROR và lý do; exit 0 chỉ khi PASS |
+| Approved release | Candidate + evaluation decision bất biến; không sửa report cũ để hợp thức release |
+| Deployment binding/record | Env/namespace/URLs/target collection/Secret refs/resources/effective config checksum, GitOps revision, approval/staging refs, outcome/time |
 
-Các ngưỡng chất lượng/coverage là **đề xuất ban đầu**, chưa phải kết quả thực
-nghiệm của nhóm. Ngoại lệ security phải có owner, issue, ngày hết hạn và PR
-review; không thêm `continue-on-error` hoặc bỏ qua scanner để pipeline xanh.
+Tên field/schema version cần Phú/Vân review trong một schema; xem [overview §9–10](../../architecture/overview.md#9-evaluation-baseline-và-quality-gate) và [identity theo env](../../architecture/environments.md#52-identity-nào-đi-qua-các-môi-trường). Chưa có schema/code mới trong task này. URLs/collection names/Secret refs có thể khác theo binding; semantic candidate/KB content được promote giữ nguyên. Prepare-data Job verify artifact, không re-crawl nguồn mutable hoặc dùng chung writable PVC.
 
-## 5. Hợp đồng evaluation và quality gate
+Quality policy chốt sau pilot: required cases/metrics, baseline compatibility, allowed regression, budget/timeout và handling unknown. Số 30 case/1 USD/ngưỡng cũ chỉ là mẫu đã archive, không phải policy hiện hành. Budget tham chiếu [AWS constraints](../../architecture/aws-account-constraints.md). Split Dev/CI/Holdout khác ba app env; không dùng holdout để liên tục tinh chỉnh.
 
-CLI yêu cầu từ Phú:
+| Decision | Ý nghĩa | Ảnh hưởng |
+|---|---|---|
+| PASS | Đủ evidence hợp lệ, đúng identity và đạt policy/baseline | Được mở PR staging; chưa là production deployment |
+| FAIL | Run hợp lệ nhưng không đạt quality/regression/policy | Không promote staging/production; trả case/lý do |
+| ERROR | Missing/mismatch/hash/mock thay real, provider/evaluator/budget/timeout hoặc unknown bắt buộc chưa xử lý | Không promote, không đổi thành PASS hoặc cost bằng zero |
 
-```sh
-python -m evaluation.run \
-  --dataset evaluation/datasets/regression.jsonl \
-  --output reports/evaluation.json \
-  --commit-sha "$GITHUB_SHA" \
-  --max-cases 30 --max-cost-usd 1.0
+Gate validate IDs/counts/type/outcomes/finite/range/hash/digest/baseline; không chỉ tin summary. Partial/skipped/null có semantics theo metric/policy. Không chạy lại đến khi xanh hoặc hạ policy trong candidate mà thiếu review. CLI cụ thể chọn khi triển khai, nhưng input/output/exit semantics của serve/build KB/evaluate/gate/descriptor/smoke phải thống nhất.
 
-python ci/quality_gate.py \
-  --report reports/evaluation.json \
-  --baseline evaluation/baseline.json \
-  --policy evaluation/quality-policy.json \
-  --dataset evaluation/datasets/regression.jsonl \
-  --expected-commit "$GITHUB_SHA"
-```
+## 5. Secrets, OIDC và approval
 
-Evaluator cần thực thi budget trước/trong lúc gọi model, không chỉ ghi cost
-sau khi đã chi tiền. CLI giới hạn không được coi là đã triển khai cho tới khi
-module evaluation.run của Phú có kiểm thử budget/timeout/retry.
+| Scope | Quyền / owner |
+|---|---|
+| PR | Không secrets; pin/review Actions/dependencies; Vân |
+| Registry | OIDC role ECR đúng repo, không Terraform/admin; Lân + Vân |
+| Evaluation | Read dữ liệu được duyệt, invoke model/judge đã chọn, write evidence; không GitOps admin; Phú + Lân + Vân |
+| Promotion bot | Chỉ mở/cập nhật PR đúng paths; không bypass main/production; Vân + Phúc |
+| Argo | Ba AppProjects với source/destination/resource kinds giới hạn; guard thuộc platform app; Phúc |
+| Runtime/ingestion | SA/Secret/data credentials riêng theo env/nhiệm vụ; workload IAM self-managed còn deep dive; Lân + Phú |
 
-Báo cáo JSON bắt buộc:
+GitHub job Environments `evaluation`, `registry` là scope phụ trợ, không phải app env thứ tư/thứ năm. OIDC trust phải kiểm audience và repo/ref/environment claim đúng; `id-token: write` không tự cấp IAM. Không checkout/chạy code PR bằng `pull_request_target` kèm secrets.
 
-```json
-{
-  "status": "completed",
-  "commit_sha": "<40 hex>",
-  "dataset_sha256": "<SHA256 của bytes dataset đã chạy>",
-  "judge_id": "<model evaluator và phiên bản>",
-  "configuration_id": "<hash model prompt chunking retriever>",
-  "cases": [
-    {
-      "id": "case-001",
-      "status": "ok",
-      "faithfulness": 0.90,
-      "answer_relevance": 0.85,
-      "context_precision": 0.80,
-      "context_recall": 0.80,
-      "latency_ms": 1500,
-      "cost_usd": 0.002
-    }
-  ]
-}
-```
+Baseline **PR production được duyệt trước merge**, Argo auto-sync sau merge đó. GitHub Environment reviewer chỉ chặn Actions job tương ứng, không tự chặn Argo watch Git. Nếu không enforce PR/ruleset được trên repo thật, dùng manual production sync giới hạn người có quyền trong lúc thiết kế biện pháp thay thế và ghi rõ giới hạn. [GitHub environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments), [Argo automated sync](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/).
 
-Số trong ví dụ chỉ minh họa schema, không là kết quả RAG thật. Không đưa answer,
-question, context có thông tin nhạy cảm vào báo cáo CI này.
+PR bot ưu tiên GitHub App token ngắn hạn khi nhóm cấu hình được; kiểm thử required checks thực chạy và bot không bypass. Task docs này không tạo token/secrets. IAM theo Pod chưa có sẵn trên self-managed Kubernetes; không dùng node admin role cho cả ba env rồi tuyên bố isolation.
 
-Policy ban đầu: ít nhất 30 case; mean Faithfulness >= 0.85, Answer Relevance >=
-0.80, Context Precision/Recall >= 0.70; p95 latency <= 5000 ms; tổng cost <=
-1 USD/run. Giảm tuyệt đối mỗi mean không quá 0.03 so với baseline.
+## 6. Path filters, concurrency và rollback
 
-Gate tự tính từ case thay vì tin summary. NaN, null, duplicate ID, metric ngoài
-[0,1], case lỗi, thiếu baseline hoặc khác dataset/judge đều làm gate thất bại.
-So sánh baseline yêu cầu cùng tập case ID. Baseline được Phú tạo và nhóm review
-trước lần release đầu; thay baseline cần PR và giải thích, không tự thay sau
-mỗi lần chạy vì sẽ che suy giảm chất lượng.
+- Source/dependency/Dockerfile/prompt/recipe/model/KB: candidate/evaluate theo impact; không bỏ sót vì path ngoài `src/`.
+- Chỉ GitOps overlay: validate render/descriptor/binding/evidence/policy/env scope; không rebuild, tránh vòng lặp deploy PR → build.
+- Platform/IaC/policy: reviewer đúng ownership, plan/render/phạm vi rủi ro riêng; không để app promotion sửa cả cluster.
+- Chỉ docs: kiểm tra docs, không tự gọi model/cloud.
 
-Dataset regression cho mẫu này gồm đúng 30 case có ID duy nhất. Gate đối chiếu
-toàn bộ ID trong JSONL với cả report và baseline, không cho bỏ case khó. Nếu
-tăng dataset, phải tăng budget/max-cases và review policy cùng một PR.
-Artifact chỉ lưu summary do gate tính, không upload report evaluator thô.
+Serialize promotion theo env; compare expected current Git revision, revalidate trước merge. Run cũ không ghi đè release mới; cancel không là PASS. Giữ staging release window ổn định lúc acceptance; evidence candidate khác không duyệt production hiện tại.
 
-Nondeterminism: cố định dataset, cấu hình model/judge và tham số sampling khi
-provider hỗ trợ; báo cáo nêu các giới hạn tái lập. Không chỉ chạy lại đến khi
-đạt. GĐ6 bổ sung benchmark lặp, khoảng biến thiên và experiment tracking.
+Rollback qua Git về bộ image/config/KB tốt của env đích, không rebuild; dữ liệu/migration/retention phải tương thích. Verify query/version/trace/SLI theo env và timeline. Revert manifest không tự restore PVC/etcd; self-heal không sửa hallucination/data corruption.
 
-## 6. Environments variables và secrets
+## 7. Bàn giao và nghiệm thu
 
-| Phạm vi | Tên | Người cung cấp |
-| --- | --- | --- |
-| Repository variable | TRIVY_IMAGE | Vân; image scanner đã duyệt, ghim @sha256 |
-| Environment evaluation secret | LLM_API_KEY | Phú/maintainer; khóa riêng cho evaluation, giới hạn quota |
-| Environment registry variable | AWS_ROLE_ARN, AWS_REGION, AWS_ACCOUNT_ID, ECR_REPOSITORY | Lân |
-| Environment staging secret | GITOPS_PR_TOKEN: fine-grained PAT của bot, chỉ repo đích, Contents/PR write, có hạn dùng | Vân và Phúc |
-| staging settings | CODEOWNERS, approvers và branch restriction main | Vân và Phúc |
-| production settings | Reviewers và branch restriction main | Phúc/maintainer |
+| Owner | Bàn giao | Acceptance |
+|---|---|---|
+| Vân | Workflow/permissions/gate/promotion checks/concurrency | PASS/FAIL/ERROR, wrong/stale identity đều được kiểm |
+| Phú | Runtime/KB/candidate/evaluation schema/policy/baseline | Gate đọc đúng, cùng semantic content được deploy/rollback |
+| Lân | Registry/OIDC/IAM/foundation shared state/storage | Push/pull đúng role; data/identity scope riêng |
+| Phúc | Ba Apps/Projects/overlays, data prep/smoke/approval/rollback | Cùng candidate qua ba env, production review không bị bypass |
+| Kiệt | Env/release labels, reports/dashboard/alerts/cost | Filter đúng env, user/synthetic/evaluation; không trộn lỗi staging |
 
-Environments phải chỉ cho nhánh main triển khai; evaluation có required reviewer
-nếu ngân sách API chưa được cấp. Khả năng protection rules phụ thuộc gói GitHub
-và visibility repository, cần kiểm tra trên repo thật. Nếu tính năng không có,
-không tuyên bố đã có approval gate: dùng PR được review và quyền IAM/Argo thực tế.
+GĐ4: foundation và ba app env; GĐ5: gate/staging/production approval; GĐ6: recovery/fault đúng env. Lịch ở [execution plan](../../project/execution-plan.md). Nghiệm thu bằng [ENV-01–ENV-12](../../architecture/environments.md#11-acceptance-matrix-bằng-chứng-để-báo-cáo-với-thầy); chưa có evidence thì chưa đạt. Mở PR, echo workflow xanh hoặc Argo Healthy riêng lẻ không đủ chứng minh release thành công.
 
-Mẫu dùng GITOPS_PR_TOKEN để PR bot tự kích hoạt CI. Theo tài liệu GitHub hiện tại,
-PR tạo/cập nhật bằng GITHUB_TOKEN có thể cần người có quyền write bấm phê duyệt
-workflow trước khi chạy; không giả định required checks đã tự chạy. Token bot
-không được bypass ruleset, không có quyền quản trị hay đọc secrets. Ưu tiên đổi
-sang GitHub App installation token ngắn hạn khi nhóm có App và bước cấp token.
-Không lưu installation token cố định vì token đó hết hạn nhanh.
-
-AWS role chỉ có quyền ECR cần thiết trên repository RAG; GetAuthorizationToken
-có resource `*` theo API nhưng quyền upload/get image giới hạn repo ARN. Trust
-OIDC kiểm tra audience sts.amazonaws.com và subject đúng
-`repo:OWNER/REPO:environment:registry`. Không dùng wildcard mọi repository.
-Runner ngoài registry job không có AWS credentials.
-
-Actions trong mẫu ghim full commit SHA. Dependabot tạo PR cập nhật, không tự
-merge. Mẫu dùng các commit đã xác minh từ upstream, không tuyên bố đây là bản
-release mới nhất. Review cả dependency/action lồng nhau khi nâng phiên bản.
-TRIVY_IMAGE phải là digest được kiểm tra từ registry của nhà phát hành; không
-dùng tag latest hoặc Dockerfile base image thay đổi không kiểm soát.
-
-## 7. Image GitOps rollout và rollback
-
-CI trên main build một image, scan image đó và lưu artifact. Publish job tải
-artifact trong **cùng workflow run**, không tải artifact của PR khác hoặc build
-lại. ECR bật immutable tags. Manifest dùng `repository@sha256:...`, không latest.
-Mỗi release lưu commit SHA, image ID/digest, run ID và evaluation artifact.
-
-Mẫu chưa tự xử lý rerun khi tag SHA đã tồn tại trong ECR immutable: publish sẽ
-thất bại thay vì ghi đè image. Khi tích hợp, cần đối chiếu digest đã lưu để
-resume promotion có kiểm soát; không tắt immutable tags để chạy lại cho qua.
-Concurrency không phải hàng đợi đảm bảo giữ mọi commit; GitHub có thể thay thế
-run đang pending. Nhóm ưu tiên release trạng thái main mới nhất và kiểm tra
-run/SHA cụ thể khi nghiệm thu.
-
-Mẫu CD mở PR cập nhật container `rag-api` trong manifest JSON staging. Argo CD
-theo dõi thư mục `gitops/environments/staging`. Thay đổi chỉ gitops/docs không
-kích hoạt release mới, tránh vòng lặp deploy PR -> build -> deploy PR.
-
-Production: chỉ promote digest đã qua staging; PR production cần người độc lập
-duyệt, Argo RBAC giới hạn người sync. Phúc bổ sung kiểm tra rollout/readiness,
-smoke test truy vấn RAG và quan sát SLO trước khi đánh dấu deployment thành công.
-
-Rollback: revert commit manifest về digest trước đã biết tốt, merge PR khẩn có
-review, để Argo sync rồi xác nhận health và chất lượng. Không rebuild phiên bản
-cũ. Backup/migration tương thích là điều kiện trước rollback database/vector
-index; rollback image không tự khôi phục dữ liệu. Ghi sự cố, nguyên nhân, phiên
-bản và kết quả phục hồi vào issue.
-
-## 8. Bàn giao theo nhóm và giai đoạn
-
-| Người | GĐ1 bàn giao cho CI CD | Giai đoạn tích hợp |
-| --- | --- | --- |
-| Tường Vân | Workflow, gate, PR/ruleset, security policy | GĐ2 build/test; GĐ3 SAST/SCA; GĐ4 Trivy; GĐ5 CI/CD; GĐ6 gate; GĐ7-8 báo cáo |
-| Lân | Docker interface, ECR repo, AWS OIDC/IAM, compute architecture | GĐ3-4 docker/hạ tầng; GĐ5 backup |
-| Trần Phú | evaluator CLI/schema, metric definitions, dataset/baseline | GĐ4 RAGAS/dataset; GĐ5 automated evaluation; GĐ6 benchmark |
-| Kiệt | Trace/version tags, dashboard metrics và cost signals | GĐ2 Phoenix; GĐ3-4 metrics; GĐ5-6 token/cost |
-| Phúc Phan | Health endpoints, Argo paths/RBAC, rollout và rollback | GĐ2 health; GĐ4 SLO; GĐ5 GitOps; GĐ6 chaos |
-
-Không tự đổi ngày deadline: Excel có các ngày bị diễn giải tháng/ngày khác
-nhau. Nhóm cần xác nhận lại lịch, nhất là GĐ1/GĐ2/GĐ5/GĐ6.
-
-## 9. Tiêu chí nghiệm thu thiết kế GĐ1
-
-1. Nhóm thống nhất nhánh, review, merge và rollback policy.
-2. Có workflow mẫu với CI không bí mật và release/evaluation được tách quyền.
-3. Có hợp đồng evaluator, gate chạy được và test các ca lỗi quan trọng.
-4. Có danh sách cấu hình GitHub/AWS và owner chịu trách nhiệm.
-5. Thể hiện rõ CI pass, evaluation pass, image publish và deployment healthy là
-   các kết quả khác nhau. Chưa có app/cloud thì không ghi hoàn thành CI/CD online.
-
-## 10. Nguồn kỹ thuật
-
-- GitHub Flow: https://docs.github.com/en/get-started/using-github/github-flow
-- Reusable workflows: https://docs.github.com/en/actions/sharing-automations/reusing-workflows
-- Trigger bằng token: https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow
-- GitHub environments: https://docs.github.com/en/actions/deployment/targeting-different-environments/using-environments-for-deployment
-- AWS OIDC: https://docs.github.com/en/actions/security-for-github-actions/security-hardening-your-deployments/configuring-openid-connect-in-amazon-web-services
-- Action hardening: https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions
-- Argo CD automated sync: https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/
-- RAGAS metrics: https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/
-- Scanner upstream: https://github.com/aquasecurity/trivy
-- Action commit refs: https://github.com/actions/checkout/commit/11bd71901bbe5b1630ceea73d27597364c9af683
+Nguồn và tài liệu: [GitHub flow](https://docs.github.com/en/get-started/using-github/github-flow), [AWS OIDC](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws), [Argo projects](https://argo-cd.readthedocs.io/en/stable/user-guide/projects/), [sync waves](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-waves/), [LLMOps lifecycle](../llmops/llmops-lifecycle.md).

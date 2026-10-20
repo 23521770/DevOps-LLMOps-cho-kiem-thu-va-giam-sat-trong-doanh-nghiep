@@ -1,5 +1,7 @@
 # Observability và FinOps
 
+**Bàn giao ba môi trường:** theo [environments.md](../../architecture/environments.md), thêm nhãn `environment=dev|staging|production` từ config/scrape tin cậy và `traffic_class` cho metrics; env/release identity cho logs/traces/usage. Dashboard/SLI/alerts tách từng env, không gộp lỗi inject staging thành production. Shared backend cần quyền đọc nội dung phù hợp, không chỉ nhãn. Kiệt cùng Phú/Phúc nghiệm thu ENV-09 và theo dõi production khi fault staging.
+
 **Phụ trách:** Dương Gia Kiệt; phối hợp Phú về instrumentation, Phúc về SLI/alert/recovery và Lân về tài nguyên/chi phí AWS.
 
 Đây là nơi đặt tài liệu tracing, logs, metrics, dashboards/alerts và cost tracking khi triển khai. Bắt đầu từ:

@@ -1,12 +1,14 @@
 # Thiết kế và triển khai từng phần
 
+Cả năm phần phải tuân theo [thiết kế ba môi trường](../architecture/environments.md): dev tích hợp, staging kiểm thử phát hành, production bản được duyệt; một foundation ba EC2, app/data/config/quyền riêng.
+
 Phần này trả lời: **Từng phần được thiết kế và triển khai thế nào?** Năm thư mục chuyên môn được giữ nguyên tên, tài liệu, ảnh và các thư mục con; chỉ chuyển xuống dưới `engineering/`.
 
 | Thư mục | Phụ trách | Phạm vi |
 |---|---|---|
 | [devsecops/](devsecops/README.md) | Tường Vân | Git workflow, CI/CD, security, artifact và promotion |
 | [gitops/](gitops/README.md) | Phúc | GitOps/Argo CD, SRE, health, SLI/SLO và recovery |
-| [infrastucture/](infrastucture/README.md) | Lân | IaC, Docker/runtime, AWS/EKS/IAM/network/storage và backup |
+| [infrastucture/](infrastucture/README.md) | Lân | IaC, Docker/runtime, AWS/Kubernetes trên EC2/IAM/network/storage và backup |
 | [llmops/](llmops/README.md) | Phú | RAG, KB, dữ liệu, evaluator, baseline và quality gate |
 | [observability/](observability/README.md) | Kiệt | Traces/logs/metrics, dashboards/alerts, usage và cost |
 

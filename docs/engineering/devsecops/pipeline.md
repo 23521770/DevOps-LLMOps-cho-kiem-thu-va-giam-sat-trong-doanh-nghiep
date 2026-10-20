@@ -1,5 +1,7 @@
 # Thiết kế luồng CI/CD
 
+**Flow triển khai hiện hành:** candidate → dev smoke → evaluation/gate → staging acceptance → production PR được duyệt → Argo verify. Ba env là bắt buộc; xem [CI/CD chi tiết](ci-cd-design.md) và [contract môi trường](../../architecture/environments.md). Các bước CI cơ bản bên dưới chưa triển khai CD.
+
 > Đây là luồng dự kiến. Workflow hiện tại chưa cài package hoặc build; root tests còn lỗi import. Xem [bằng chứng ngày 16/10](../../evidence/reports/project-audit-2026-10-16.md) và [thiết kế tích hợp](ci-cd-design.md) trước khi dùng danh sách bước bên dưới như checklist triển khai.
 
 ## 1. Mục tiêu

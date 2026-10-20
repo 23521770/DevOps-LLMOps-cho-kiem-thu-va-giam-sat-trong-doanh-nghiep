@@ -7,7 +7,7 @@ flowchart TB
         direction TB
         GIT["GIT / GITHUB<br/>Code · prompt/config · KB manifest<br/>Issue · PR · review"]
         CI["CI / BUILD<br/>GitHub Actions · test · security<br/>Docker: build một lần"]
-        CAND["CANDIDATE BẤT BIẾN<br/>ECR image digest + release descriptor<br/>Prompt/config · model · KB/index version"]
+        CAND["CANDIDATE BẤT BIẾN<br/>ECR digest · descriptor · dev smoke nội bộ<br/>Prompt/config · model · KB/index version"]
         GIT --> CI --> CAND
     end
 
@@ -17,7 +17,7 @@ flowchart TB
         EVAL["CONTINUOUS EVALUATION<br/>Evaluator / Ragas: Phú chốt<br/>Quality · latency · cost · case outputs"]
         GATE{"QUALITY GATE<br/>Identity · evidence · policy<br/>PASS / FAIL / ERROR"}
         EXP["EXPERIMENT TRACKING<br/>MLflow: so sánh các cấu hình<br/>Params · metrics · report references"]
-        HOLD["FAIL / ERROR: KHÔNG PROMOTION<br/>Giữ release hiện tại<br/>Trả lý do và case lỗi về issue"]
+        HOLD["FAIL / ERROR: KHÔNG PROMOTION<br/>Giữ staging và production<br/>Trả lý do và case lỗi về issue"]
         ASSETS --> EVAL --> GATE
         EVAL -. "Run metadata / kết quả" .-> EXP
         GATE -->|FAIL / ERROR| HOLD
@@ -25,8 +25,8 @@ flowchart TB
 
     subgraph DELIVERY["03 · TRIỂN KHAI VÀ PHỤC VỤ"]
         direction TB
-        DESIRED["PROMOTION QUA GIT<br/>PR review · desired state<br/>Pin đúng image/config/KB đã đạt gate"]
-        DEPLOY["GITOPS / AWS EKS LAB<br/>Argo CD reconcile · deploy · smoke<br/>Rollback app + config + KB tương thích"]
+        DESIRED["PROMOTION QUA GIT<br/>PR staging → PR production được duyệt<br/>Pin đúng image/config/KB đã đạt gate"]
+        DEPLOY["GITOPS / AWS EC2 LAB<br/>Một cluster · 3 EC2 · 3 app env<br/>Argo CD · smoke · rollback bộ tương thích"]
         RAG["RAG APPLICATION<br/>API · health · release metadata<br/>Chi tiết / model / provider: Phú quyết định"]
         DESIRED --> DEPLOY --> RAG
     end

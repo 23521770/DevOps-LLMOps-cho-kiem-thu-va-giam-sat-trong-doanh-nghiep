@@ -6,6 +6,9 @@ Phần này trả lời: **Phần nào đã chạy, bằng chứng và kết qu�
 
 | Báo cáo | Cách đọc |
 |---|---|
+| [Audit ba môi trường ngày 20/10/2026](reports/three-environments-audit-2026-10-20.md) | Đối chiếu 49 Markdown và HTML trước sửa; thiết kế dev/staging/production, bảo toàn tài liệu và kiểm tra link/diagram/Terraform; chưa deploy AWS |
+| [Kiểm tra ví dụ Terraform ngày 20/10/2026](reports/terraform-guide-validation-2026-10-20.md) | Hai root modules trong tài liệu được validate trên WSL; phân biệt kiểm tra schema với triển khai AWS |
+| [Quyết định platform ngày 20/10/2026](reports/platform-decision-2026-10-20.md) | Chuyển EKS sang ba EC2 tự dựng Kubernetes; phạm vi docs/sơ đồ, bản cũ được giữ và giới hạn xác minh |
 | [Kiểm tra bảo toàn tài liệu trước merge ngày 17/10/2026](reports/docs-merge-audit-2026-10-17.md) | Đối chiếu toàn bộ file gốc trên main, phân biệt dời thư mục với xóa và bảng đường dẫn cũ → mới |
 | [Rà soát repository ngày 16/10/2026](reports/project-audit-2026-10-16.md) | Phạm vi đã đọc, kết quả test/đối soát, giới hạn môi trường và khoảng trống triển khai tại thời điểm audit |
 | [Review RAG prototype GĐ2](reports/rag-prototype-gd2.md) | Nhận xét thiết kế/prototype, phần còn thiếu và tiêu chí cần kiểm tra; phân biệt nhận xét với kết quả thực chạy |

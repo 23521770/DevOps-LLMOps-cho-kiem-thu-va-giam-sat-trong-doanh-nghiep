@@ -1,4 +1,6 @@
-﻿# RAG Prototype — Giai đoạn 2
+# RAG Prototype — Giai đoạn 2
+
+**Phạm vi triển khai:** lệnh prototype/local ở đây chưa tạo dev/staging/production. Xem [thiết kế ba môi trường](../../docs/architecture/environments.md) cho namespace/data/credentials/release bindings và promotion; mock/CLI local không thay thế bằng chứng ba môi trường trên cluster.
 
 > **Đọc [GUIDE.md](GUIDE.md) để cài đặt, cấu hình AWS/Docker và thực hiện từng bước đúng thứ tự.** README này giới thiệu kiến thức prototype và các lệnh cơ bản để tra cứu nhanh.
 

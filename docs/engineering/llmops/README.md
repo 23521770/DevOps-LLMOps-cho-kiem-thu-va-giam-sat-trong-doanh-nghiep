@@ -1,5 +1,7 @@
 # RAG, LLMOps và evaluation
 
+Đọc [contract ba môi trường](../../architecture/environments.md) để tách app env khỏi split Dev/CI/Holdout, version/verify KB content và promote cùng semantic candidate. Bản HTML là export lịch sử, không chứa thiết kế ba môi trường mới.
+
 **Phụ trách:** Trần Gia Phú; phối hợp Vân về report/gate, Kiệt về tracing/cost và Lân/Phúc về runtime/KB.
 
 | Tài liệu | Nội dung |

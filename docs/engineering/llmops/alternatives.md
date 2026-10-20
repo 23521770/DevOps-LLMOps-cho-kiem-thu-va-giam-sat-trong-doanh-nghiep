@@ -1,3 +1,7 @@
+> **Platform update 20/10/2026:** nhóm chốt Kubernetes tự quản lý trên ba EC2, bỏ EKS; xem [baseline hạ tầng](../infrastucture/kubernetes-on-ec2.md). Nội dung/ngưỡng/dự toán RAG cũ bên dưới là tham khảo theo thời điểm; model/provider và implementation RAG do Phú quyết định, không suy thành lựa chọn mới đã chốt.
+
+**Phạm vi môi trường hiện hành:** các lựa chọn RAG do Phú quyết định; dù chọn engine/provider nào vẫn phải đáp ứng [contract ba môi trường](../../architecture/environments.md): dữ liệu/quyền riêng, immutable candidate và promotion qua gate. Split dataset Dev không đồng nghĩa namespace dev.
+
 > Các phương án kỹ thuật thay thế được giữ để cân nhắc; không hàm ý runtime đã có fallback tự động. Đối chiếu [kiến trúc tổng thể](../../architecture/overview.md) trước khi đổi baseline.
 
 > **Giới hạn sử dụng:** số latency/RAM/giá, thời gian chuyển đổi và các khẳng định tuyệt đối trong bản ngày 04/10 chưa phải kết quả đo. Hybrid không bảo đảm sửa mọi lỗi số hiệu; prompt không bảo đảm mọi câu trả lời đúng. Các tên `rag_config.py`, `USE_OPENAI_FALLBACK`, `ingest.py` trong kịch bản là ví dụ thiết kế, không phải runbook của source hiện tại. GPU/RDS/PrivateLink và provider ngoài AWS không mặc định nằm trong [Free plan/$200](../../architecture/aws-account-constraints.md). Kiểm tra [audit repo](../../evidence/reports/project-audit-2026-10-16.md) trước khi áp dụng.

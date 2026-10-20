@@ -1,6 +1,10 @@
 # Tài liệu đồ án nhóm 5
 
+**Yêu cầu ba môi trường — 20/10/2026:** đọc [dev, staging, production](architecture/environments.md) trước khi triển khai. Đây là nguồn thống nhất về topology, dữ liệu/quyền, state, promotion, capacity, owner và ENV-01–ENV-12. Các báo cáo/archive/HTML export giữ bối cảnh lịch sử; không dùng làm baseline hiện hành.
+
 Cấu trúc cập nhật ngày 17/10/2026: `docs/` có đúng sáu thư mục cấp đầu. Các thư mục chuyên môn giữ nguyên tên và nội dung bên trong `engineering/`; báo cáo giữ trong `evidence/reports/`. Hướng dẫn chạy module vẫn ở cạnh code.
+
+Quyết định platform ngày 20/10/2026: **ba EC2 tự dựng Kubernetes (1 control plane + 2 worker), bỏ EKS**, giữ Argo CD. Đọc [baseline hạ tầng](engineering/infrastucture/kubernetes-on-ec2.md) và [thiết kế mạng](engineering/infrastucture/network-design.md); version/sizing/network còn review, chưa xác nhận triển khai AWS.
 
 ## Tìm tài liệu theo câu hỏi
 
@@ -78,4 +82,4 @@ docs/
 5. Hướng dẫn chạy giữ cạnh code. Ảnh ở `assets/` của phần liên quan; dùng đường dẫn tương đối và cập nhật link khi chuyển tài liệu.
 6. Khi schema/ngưỡng/budget giữa các phần chưa khớp, ghi quyết định cần chốt và review cùng bên nhận. Xem [những điểm đang lệch](evidence/reports/project-audit-2026-10-16.md#6-docs-hiện-đã-hợp-lý-chưa).
 
-Hiện chưa có policy evaluation thực thi thống nhất. Mục lục, sơ đồ, tên thư mục và tên workflow không phải bằng chứng triển khai thành công.
+Hiện chưa có policy evaluation thực thi thống nhất. Mục lục, sơ đồ, tên thư mục và tên workflow không phải bằng chứng triển khai thành công. Kết quả đồng bộ thiết kế ba môi trường và giới hạn ở [audit 20/10](evidence/reports/three-environments-audit-2026-10-20.md).

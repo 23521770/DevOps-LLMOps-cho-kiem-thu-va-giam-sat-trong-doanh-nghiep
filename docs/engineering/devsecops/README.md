@@ -1,5 +1,7 @@
 # DevSecOps và CI/CD
 
+Luồng hiện hành: [dev → staging → production](../../architecture/environments.md). CI tạo candidate một lần, quality gate trước staging/production, reviewer độc lập trước production; workflow trong source vẫn chưa triển khai luồng này.
+
 **Phụ trách:** Tường Vân; phối hợp Phú về evaluator, Lân về image/identity và Phúc về promotion/GitOps.
 
 | Tài liệu | Nội dung |

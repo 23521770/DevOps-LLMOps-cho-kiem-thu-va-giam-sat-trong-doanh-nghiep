@@ -1,6 +1,8 @@
 # Health Check Design — Enterprise RAG Platform
 
-> **Cập nhật bối cảnh 16/10/2026:** hướng hiện tại là AWS/EKS/Argo CD theo xác nhận của nhóm; ví dụ platform khác bên dưới giữ để tham khảo. Code hiện chưa có HTTP health endpoints; cấu hình YAML là thiết kế. Áp dụng [ràng buộc AWS Free plan/$200](../../architecture/aws-account-constraints.md), không suy replica count trong ví dụ thành cấu hình đã đủ ngân sách hoặc HA. Xem [audit hiện trạng](../../evidence/reports/project-audit-2026-10-16.md).
+**Environment contract — 20/10/2026:** deploy app probes in each of `rag-dev`, `rag-staging`, `rag-production`; use [three-environment design](../../architecture/environments.md) for data/identity/promotion/acceptance. Synthetic checks carry trusted environment/traffic-class identity and are cost-limited. The YAML below illustrates staging only, not all three environments or a capacity commitment.
+
+> **Cập nhật quyết định 20/10/2026:** người dùng chốt Kubernetes tự quản lý trên ba EC2 (1 control plane + 2 worker) và Argo CD; bỏ EKS. Các ví dụ/platform alternatives cũ bên dưới giữ bối cảnh lịch sử, không mở lại lựa chọn nền tảng. Baseline chưa có HA control plane; cấu hình/replica và SLO chưa được nghiệm thu. Đọc [baseline ba EC2](../infrastucture/kubernetes-on-ec2.md) và [AWS constraints](../../architecture/aws-account-constraints.md).
 
 > **Status:** Draft / Proposed Contract (not yet implemented or approved)  
 > **Owner:** Phan Dinh Phuc — GitOps, SRE & Chaos Engineering  
@@ -22,7 +24,7 @@ The primary workload is the **RAG Query API** (`/ask` is a working assumption; a
 2. Prevent failure of an external LLM provider or Vector DB from causing a mass restart of otherwise healthy API containers.
 3. Make the runtime response to unhealthy instances predictable and testable.
 4. Provide independent signals for monitoring and service-level objectives (SLOs).
-5. Support Kubernetes-first examples **without assuming that EKS/Kubernetes is already chosen**.
+5. Apply Kubernetes health contracts to the selected self-managed EC2 cluster; validate the example values against actual capacity.
 
 ### Non-goals
 
@@ -174,7 +176,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: rag-api
-  namespace: rag
+  namespace: rag-staging
 spec:
   replicas: 2 # Example only; adjust to capacity and availability requirements
   selector:
@@ -188,7 +190,7 @@ spec:
       terminationGracePeriodSeconds: 30
       containers:
         - name: rag-api
-          image: ghcr.io/your-org/rag-api:REPLACE_WITH_IMMUTABLE_VERSION
+          image: ACCOUNT.dkr.ecr.REGION.amazonaws.com/rag-api@sha256:REPLACE_WITH_64_HEX_DIGEST
           ports:
             - name: http
               containerPort: 8000
@@ -218,7 +220,7 @@ spec:
 
 **Configuration notes:**
 
-- `image`, namespace `rag`, replicas and port are **placeholders**, not final deployment values. The GitOps/runtime owner should store the real manifest in the deployment directory, not inside `docs/`.
+- `image`, namespace `rag-staging`, replicas and port are **placeholders**, not final deployment values. The GitOps/runtime owner should store the real manifest in the deployment directory, not inside `docs/`.
 - Startup probe is enabled only if `/health/startup` is implemented. Otherwise **remove `startupProbe`** and tune initial startup behavior for the application.
 - If a startup probe is present, Kubernetes postpones liveness/readiness until startup succeeds. Repeated startup failures eventually trigger a container restart; the configured budget is an *approximation*, not a guaranteed exact restart timestamp.
 - `readinessProbe.failureThreshold: 2` after periodic failing checks marks the Pod not ready; it **does not restart** the container.
@@ -363,7 +365,7 @@ More detailed incident runbooks will be added under `docs/engineering/gitops/run
 
 | Decision / question | Owner | Status |
 |---|---|---|
-| Runtime: EKS/other Kubernetes, ECS, or EC2? | Lan + team | **Open** |
+| Runtime: self-managed Kubernetes on 3 EC2 | Lan + Phuc | **Selected 20/10/2026; implementation pending** |
 | Application framework, internal listening port, actual route prefix? | Tran Phu | **Open** |
 | Can the app distinguish an unrecoverable local failure from a transient slow request? | Tran Phu + Phuc | **Open** |
 | Does application startup require a dedicated startup probe? | Tran Phu + Lan | **Open** |

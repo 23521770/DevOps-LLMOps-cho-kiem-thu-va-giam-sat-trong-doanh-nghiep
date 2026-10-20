@@ -1,4 +1,6 @@
-﻿# Hướng dẫn test RAG Prototype — GĐ2
+# Hướng dẫn test RAG Prototype — GĐ2
+
+**Phạm vi triển khai:** lệnh prototype/local ở đây chưa tạo dev/staging/production. Xem [thiết kế ba môi trường](../../docs/architecture/environments.md) cho namespace/data/credentials/release bindings và promotion; mock/CLI local không thay thế bằng chứng ba môi trường trên cluster.
 
 Làm theo thứ tự 6 bước. Sau mỗi bước, kiểm tra kết quả rồi mới tiếp tục.
 

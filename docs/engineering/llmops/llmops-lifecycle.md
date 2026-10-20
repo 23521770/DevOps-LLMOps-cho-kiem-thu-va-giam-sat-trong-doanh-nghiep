@@ -1,9 +1,11 @@
 # LLMOps: từ một thay đổi đến chất lượng vận hành có thể kiểm chứng
 
+**Ba môi trường — 20/10:** [flow hiện hành](../../architecture/environments.md) là candidate → dev smoke → evaluation/gate → staging acceptance → production được duyệt, cùng image/semantic fingerprint/KB content, deployment bindings riêng. Split Dev/CI/Holdout là dữ liệu đánh giá, không phải app environments. DB/data/Secret/quyền tách; Phú vẫn quyết định RAG/provider/model.
+
 **Đối tượng:** nhóm 5, NT548.R11; sinh viên xây đồ án và chuẩn bị hồ sơ intern năm 2027.\
 **Ngày nghiên cứu:** 17/10/2026. **Trạng thái:** brainstorm và thiết kế quy trình đề xuất, chưa phải hệ thống đã triển khai.\
 **Phạm vi:** vòng đời ứng dụng LLM/RAG, con người, đầu vào/đầu ra, kiểm soát phát hành, quan sát và cải tiến. Chi tiết thuật toán, model, chunking, retrieval và code RAG sẽ deep dive sau.\
-**Bối cảnh giữ nguyên:** nền Python/RAG hiện có, AWS/EKS/Argo CD, năm vai trò của nhóm; AWS Free account plan và $200 credit theo thông tin người dùng. Không tự đổi stack, đề tài hoặc policy đang chờ nhóm review.
+**Bối cảnh cập nhật 20/10/2026:** nền Python/RAG hiện có, AWS/Kubernetes trên EC2/Argo CD, năm vai trò của nhóm; AWS Free account plan và $200 credit theo thông tin người dùng. Platform đã đổi theo quyết định của người dùng; giữ đề tài, năm vai trò và các policy còn chờ review.
 
 Tài liệu này bổ sung phần **LLMOps cần vận hành như thế nào** cho [hướng dẫn DevOps của đồ án](../../project/devops-project-guide.md). Nó không thay [kiến trúc tổng thể](../../architecture/overview.md), [ràng buộc AWS](../../architecture/aws-account-constraints.md), [kế hoạch nhóm](../../project/execution-plan.md) hoặc các bằng chứng đã chạy. Khi có khác biệt, ghi quyết định vào sổ quyết định của kiến trúc; không âm thầm lấy một ngưỡng trong bản brainstorm làm policy thực thi.
 
@@ -50,7 +52,7 @@ Nguồn đầu vào là bản ghi chú bắt đầu bằng “Nếu mình xây m
 | Ingestion phục hồi được, index có version | Giữ và bổ sung quy tắc kích hoạt index, tương thích embedding và rollback đồng bộ |
 | Release manifest chứa nhiều hơn code | Giữ; bổ sung identity của evaluator/policy, kết quả gate và liên kết đến phiên bản thực chạy |
 | Java/Spring AI, chatbot học vụ, tên KnowledgeOps | Là phương án của bản tham khảo. Tiếp tục dùng nền Python và tài liệu đấu thầu trong repo; không phát sinh dự án rewrite |
-| Không dùng Kubernetes ở phiên bản đầu | Không áp dụng nguyên xi: nhóm đã chọn EKS/Argo CD. Chứng minh flow local trước, rồi đưa đúng artifact lên EKS lab theo budget |
+| Không dùng Kubernetes ở phiên bản đầu | Không áp dụng nguyên xi: nhóm đã chọn Kubernetes/EC2 và Argo CD. Chứng minh flow local trước, rồi đưa đúng artifact lên Kubernetes lab trên EC2 theo budget |
 | Langfuse trong stack đề xuất | Học cách tổ chức experiments; không tự thêm một backend bên cạnh Phoenix/MLflow đã nêu trong kiến trúc |
 | 100–150 case và các ngưỡng 0.85/0.90 | Là ví dụ mục tiêu, chưa phải chuẩn ngành. Nhóm cần dữ liệu đã review, baseline, pilot chi phí và policy có version |
 | Lộ trình 12 tuần, nhóm bốn người | Không thay lịch đầu tháng 12/2026 hoặc năm vai trò hiện có; dùng các mốc nghiệm thu ở mục 13 |
@@ -71,7 +73,7 @@ Phần cần đào sâu nhất so với ghi chú là **sự gắn kết giữa c
 | Evaluation/deploy workflows có bước `echo` placeholder | Có vị trí để nối công việc | Chưa chạy evaluator hoặc deployment thực |
 | Nhiều tài liệu kiến trúc, CI/CD và SRE | Đã có định hướng | Cần một đường đi có đầu ra đủ cho phần sau và bằng chứng thực thi |
 
-Kết quả 18 test prototype, 17 test verify, 4 test chunking và lỗi root CI nằm trong [audit ngày 16/10](../../evidence/reports/project-audit-2026-10-16.md); không gắn các kết quả lịch sử đó thành kết quả test mới của tài liệu này. EKS đã dùng được là thông tin người dùng xác nhận; chưa kiểm kê hạ tầng live trong đợt viết này.
+Kết quả 18 test prototype, 17 test verify, 4 test chunking và lỗi root CI nằm trong [audit ngày 16/10](../../evidence/reports/project-audit-2026-10-16.md); không gắn các kết quả lịch sử đó thành kết quả test mới của tài liệu này. Thông tin EKS từng dùng được thuộc bối cảnh cũ; ngày 20/10 đã chốt bỏ EKS, chưa kiểm kê hạ tầng live.
 
 ## 4. Hình dung hệ thống bằng bốn vòng vận hành
 
@@ -107,11 +109,12 @@ flowchart TB
     D -->|Đạt và review| E["Candidate có version: image, prompt, model, config"]
     K["Thay đổi tài liệu hoặc ingestion"] --> J["Build và validate KB/index candidate"]
     J --> E
-    E --> F["Evaluation cùng baseline, dataset và evaluator"]
+    E --> DV["Dev nội bộ: PR / Argo / smoke"]
+    DV --> F["Evaluation cùng baseline, dataset và evaluator"]
     F --> G{"Gate và review"}
     G -->|FAIL, ERROR hoặc cần review| B
-    G -->|PASS và được phê duyệt| H["Promotion: desired state gắn đúng release"]
-    H --> I["Argo CD reconcile EKS lab"]
+    G -->|PASS và được phê duyệt| H["PR staging và acceptance → PR production được duyệt"]
+    H --> I["Argo CD: staging / production trên cluster EC2 chung"]
     I --> V{"Smoke, identity và query đạt?"}
     V -->|Đạt| O["Phục vụ; đo quality, latency, lỗi và cost"]
     V -->|Không đạt| R["Mitigation hoặc rollback bộ tương thích"]
@@ -277,7 +280,7 @@ Output cần có: hypothesis, identities, case-level diff, quality/latency/cost,
 |---|---|---|
 | PR nhanh | Lint/test/contract, deterministic checks, mock, scan phù hợp | PR không tin cậy không có cloud/model credentials; feedback nhanh |
 | Trusted candidate | Build/scan, validate artifacts, real evaluation đã duyệt | Workflow từ code được review; quota, deadline, giới hạn calls/tokens |
-| Promotion/deployment | Kiểm đúng decision; review desired state; Argo reconcile và smoke | Chỉ được promote artifact đạt; lưu người duyệt và deployment evidence |
+| Promotion/deployment | Dev sau test/security; staging sau gate; production sau staging acceptance và review độc lập | Lưu decision/approval/deployment bindings theo env, cùng digest/fingerprint/KB content |
 | Vận hành theo đợt | Review mẫu, provider compatibility, recovery rehearsal | Lịch/budget rõ, không chạy judge trên mọi request theo mặc định |
 
 Job cloud dùng danh tính tạm và quyền tối thiểu; OIDC với AWS là một lựa chọn để tránh giữ access key dài hạn trong GitHub. Cần kiểm trust policy theo repo/ref/environment thực tế khi triển khai, không sao chép một wildcard rộng. [GitHub: OIDC in AWS](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws).
@@ -401,7 +404,7 @@ Baseline đề xuất là hỏi đáp có căn cứ, không có quyền thực h
 
 Tách chi phí thành serving generation, evaluation generation, judge, embedding/index build, compute/storage/network và telemetry. Cost/query phải nói có bao gồm judge/infra không; cost/release phải tính cả các lần thử bị lỗi. Ghi nguồn đơn giá/ngày nếu dùng estimate, đối soát với billing trong giới hạn dữ liệu available; AWS credits không được mặc định áp cho mọi provider API.
 
-Với Free plan/$200: PR dùng mock; real eval cần quota/cap trước khi chạy; index theo đợt; EKS bật trong các phiên tích hợp đã dự toán; hạn giữ telemetry/artifacts theo nhu cầu. Cảnh báo billing có độ trễ và không phải hard spending cap; giới hạn calls/tokens/concurrency và deadline trong ứng dụng/job mới là lớp điều khiển trực tiếp. [Ràng buộc tài khoản của nhóm](../../architecture/aws-account-constraints.md).
+Với Free plan/$200: PR dùng mock; real eval cần quota/cap trước khi chạy; index theo đợt; ba EC2 chạy theo các phiên tích hợp đã dự toán; hạn giữ telemetry/artifacts theo nhu cầu. Cảnh báo billing có độ trễ và không phải hard spending cap; giới hạn calls/tokens/concurrency và deadline trong ứng dụng/job mới là lớp điều khiển trực tiếp. [Ràng buộc tài khoản của nhóm](../../architecture/aws-account-constraints.md).
 
 Không cần triển khai ngay đồng thời Phoenix, MLflow, Prometheus và Grafana chỉ để đủ biểu tượng. Đầu tiên phải có metadata/report/trace đúng; chọn backend cho khả năng còn thiếu và đo tài nguyên thực tế. Langfuse trong nguồn nghiên cứu là ví dụ workflow, không phát sinh một yêu cầu hạ tầng mới.
 
@@ -429,7 +432,7 @@ Hệ thống xuất sắc trong phạm vi đồ án là hệ thống **đưa ra 
 
 | Mức | Cam kết đề xuất |
 |---|---|
-| Bắt buộc | Một task; một luồng RAG; dataset nhỏ đã review; release manifest; baseline/candidate diff; gate thực; image + EKS/Argo CD; query có release/trace; một rehearsal recovery; feedback thành regression |
+| Bắt buộc | Một task; một luồng RAG; dataset nhỏ đã review; release manifest; baseline/candidate diff; gate thực; image + Kubernetes/EC2 và Argo CD; query có release/trace; một rehearsal recovery; feedback thành regression |
 | Tạo chiều sâu | Safe KB update; pilot calibration judge; experiment có đối chứng; kiểm cost/retry; người khác vận hành lại |
 | Sau khi core đạt | Canary/shadow thực, hybrid/reranker, dashboard nâng cao, tự động hóa rộng hơn |
 
@@ -442,7 +445,7 @@ Không đưa fine-tuning, GPU serving, multi-agent, multi-cluster, model gateway
 | M0 — Thống nhất | Một use case, vocabulary, identities, source of truth, budget và các quyết định còn mở | Năm người giải thích được cùng một flow |
 | M1 — Nối từ source tới report | Sửa phạm vi/root CI; thống nhất nền app; test đủ suite; report schema và mock contract | Trusted CI chạy thật; mock không được hiểu là quality pass |
 | M2 — Evaluation và gate | Review pilot cases; đo real baseline/candidate trong budget; gate đúng identities | Có cả bản bị chặn và lý do; đủ case outputs cho reviewer |
-| M3 — Release có thể truy vết | Image bất biến, desired state, EKS lab, query/trace chứa release và KB | Artifact được đo trùng artifact được phục vụ; có smoke record |
+| M3 — Release có thể truy vết | Image bất biến, desired state, Kubernetes lab trên EC2, query/trace chứa release và KB | Artifact được đo trùng artifact được phục vụ; có smoke record |
 | M4 — Tri thức và recovery | KB update có validation; bounded provider failure; rollback/restore có query verify | Tình huống lỗi được dựng và phục hồi với timeline |
 | M5 — Học hỏi và bàn giao | Feedback đã review → regression → bản sửa; so sánh trade-off; đồng đội chạy lại | Đóng gói case study, video, limitations và ownership |
 
@@ -485,7 +488,7 @@ Evidence: cấu hình fault, request/trace, measurements có N và môi trườn
 
 | Mẫu diễn đạt sau nghiệm thu | Cần có trước khi dùng |
 |---|---|
-| “Implemented version-aware evaluation and GitOps promotion for a RAG application on EKS.” | Gate/manifest thực; trusted CI; deployment trùng artifact; nêu đúng phần cá nhân |
+| “Implemented version-aware evaluation and GitOps promotion for a RAG application on self-managed Kubernetes on AWS EC2.” | Gate/manifest thực; trusted CI; deployment trùng artifact; nêu đúng phần cá nhân |
 | “Evaluated release candidates on N reviewed cases, reporting quality, latency, and inference-cost trade-offs.” | N thật, nguồn/split/rubric, raw outputs, đo cost có định nghĩa |
 | “Validated application–index rollback in controlled failure scenarios.” | Recovery rehearsal hoàn tất; query verify và bộ version tương thích |
 | “Converted reviewed user feedback into regression tests and verified subsequent fixes.” | Feedback/triage/case/PR/report nối được với nhau |

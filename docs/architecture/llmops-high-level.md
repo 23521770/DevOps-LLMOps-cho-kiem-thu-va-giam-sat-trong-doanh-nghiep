@@ -1,6 +1,8 @@
 # High-level architecture: vòng vận hành LLMOps
 
-**Nhóm:** 5 — NT548.R11. **Ngày:** 17/10/2026.\
+**Bổ sung ba môi trường 20/10:** xem [sơ đồ topology và flow chi tiết](environments.md). Candidate dev tích hợp nội bộ được smoke trước evaluation; gate kiểm soát promotion staging/production. Sơ đồ tổng quát bên dưới gom ba môi trường thành một khối runtime; không thể hiện ba cluster hoặc ba lần build.
+
+**Nhóm:** 5 — NT548.R11. **Ngày cập nhật:** 20/10/2026.\
 **Trạng thái:** kiến trúc đích đề xuất; không phải sơ đồ xác nhận hạ tầng đã chạy.\
 **Phạm vi:** quản lý thay đổi, evaluation, quality gate, GitOps, vận hành và học từ phản hồi. RAG được giữ là một khối ứng dụng; Phú quyết định implementation, model/provider sau.
 
@@ -29,7 +31,7 @@ flowchart TB
         direction TB
         GIT["GIT / GITHUB<br/>Code · prompt/config · KB manifest<br/>Issue · PR · review"]
         CI["CI / BUILD<br/>GitHub Actions · test · security<br/>Docker: build một lần"]
-        CAND["CANDIDATE BẤT BIẾN<br/>ECR image digest + release descriptor<br/>Prompt/config · model · KB/index version"]
+        CAND["CANDIDATE BẤT BIẾN<br/>ECR digest · descriptor · dev smoke nội bộ<br/>Prompt/config · model · KB/index version"]
         GIT --> CI --> CAND
     end
 
@@ -39,7 +41,7 @@ flowchart TB
         EVAL["CONTINUOUS EVALUATION<br/>Evaluator / Ragas: Phú chốt<br/>Quality · latency · cost · case outputs"]
         GATE{"QUALITY GATE<br/>Identity · evidence · policy<br/>PASS / FAIL / ERROR"}
         EXP["EXPERIMENT TRACKING<br/>MLflow: so sánh các cấu hình<br/>Params · metrics · report references"]
-        HOLD["FAIL / ERROR: KHÔNG PROMOTION<br/>Giữ release hiện tại<br/>Trả lý do và case lỗi về issue"]
+        HOLD["FAIL / ERROR: KHÔNG PROMOTION<br/>Giữ staging và production<br/>Trả lý do và case lỗi về issue"]
         ASSETS --> EVAL --> GATE
         EVAL -. "Run metadata / kết quả" .-> EXP
         GATE -->|FAIL / ERROR| HOLD
@@ -47,8 +49,8 @@ flowchart TB
 
     subgraph DELIVERY["03 · TRIỂN KHAI VÀ PHỤC VỤ"]
         direction TB
-        DESIRED["PROMOTION QUA GIT<br/>PR review · desired state<br/>Pin đúng image/config/KB đã đạt gate"]
-        DEPLOY["GITOPS / AWS EKS LAB<br/>Argo CD reconcile · deploy · smoke<br/>Rollback app + config + KB tương thích"]
+        DESIRED["PROMOTION QUA GIT<br/>PR staging → PR production được duyệt<br/>Pin đúng image/config/KB đã đạt gate"]
+        DEPLOY["GITOPS / AWS EC2 LAB<br/>Một cluster · 3 EC2 · 3 app env<br/>Argo CD · smoke · rollback bộ tương thích"]
         RAG["RAG APPLICATION<br/>API · health · release metadata<br/>Chi tiết / model / provider: Phú quyết định"]
         DESIRED --> DEPLOY --> RAG
     end
@@ -85,10 +87,10 @@ flowchart TB
 
 ## 3. Cách đọc sơ đồ
 
-1. **Thay đổi có version:** Git giữ code/prompt/config và manifests. CI kiểm thử, scan và build candidate; image digest và release descriptor xác định chính xác bộ chuẩn bị đánh giá.
+1. **Thay đổi có version:** Git giữ code/prompt/config và manifests. CI kiểm thử, scan và build candidate; image digest và candidate descriptor xác định bộ chuẩn bị đánh giá. Dev nội bộ nhận candidate qua PR/Argo và smoke trước evaluation, được gom trong ô candidate của sơ đồ.
 2. **Đánh giá trước phát hành:** evaluator chạy đúng candidate, dataset/baseline và thước đo đã định danh. Report giữ kết quả từng case; MLflow là hướng tracking để so sánh experiments.
-3. **Gate và promotion:** chỉ PASS kèm phê duyệt mới đi tới PR desired state. FAIL/ERROR giữ release hiện tại và đưa lý do/case lỗi về issue. Image có trong ECR chưa đồng nghĩa đã được phép phục vụ.
-4. **GitOps và runtime:** Argo CD reconcile bộ đã duyệt trên EKS lab. Smoke/query/version phải được xác minh; khi cần phục hồi phải khớp cả ứng dụng, config và KB/index.
+3. **Gate và promotion:** chỉ PASS kèm phê duyệt mới đi tới PR desired state. FAIL/ERROR giữ release staging/production hiện tại và đưa lý do/case lỗi về issue. Image trong ECR/dev chưa đồng nghĩa được phục vụ ở staging/production.
+4. **GitOps và runtime:** Argo reconcile staging rồi production sau evidence và PR approval; một cluster/ba EC2, ba app env/data/binding riêng. Smoke/query/version phải được xác minh; khi cần phục hồi phải khớp cả ứng dụng, config và KB/index.
 5. **Quan sát và học:** request tạo telemetry có release/trace identity. Feedback/sự cố được triage; con người review nhãn trước khi tạo case hồi quy hoặc dataset version mới. Một vòng tiếp theo bắt đầu từ issue/giả thuyết có căn cứ.
 
 Nét liền biểu diễn chuyển bước hoặc phục vụ. Nét đứt biểu diễn metadata, telemetry hoặc phản hồi. Sơ đồ mô tả quan hệ logic; không yêu cầu mỗi khối là một microservice hoặc mọi đường nối là lời gọi đồng bộ.

@@ -1,6 +1,8 @@
 # Nền tảng LLMOps cho kiểm thử và giám sát ứng dụng RAG
 
-Đồ án nhóm 5, NT548.R11, năm học 2026–2027. Hướng triển khai: AWS, EKS và Argo CD.
+**Ba môi trường bắt buộc:** [thiết kế dev/staging/production](docs/architecture/environments.md) — một cluster/ba EC2 đề xuất, ba app env tách dữ liệu/cấu hình/quyền, cùng artifact được promote qua gate và approval. Thiết kế chưa được triển khai AWS.
+
+Đồ án nhóm 5, NT548.R11, năm học 2026–2027. Hướng đã chốt ngày 20/10/2026: AWS, Kubernetes tự quản lý trên ba EC2 (1 control plane + 2 worker) và Argo CD; bỏ EKS.
 
 Nhóm xây dựng quy trình phát triển, đánh giá, triển khai và quan sát RAG có thể truy ngược từ thay đổi code/prompt/KB đến kết quả vận hành.
 
@@ -32,7 +34,7 @@ llmops-model-eval-db-design/
 
 Kiến trúc tổng thể và kế hoạch là bản đề xuất đang được nhóm rà soát. Tài liệu mô tả thiết kế không đồng nghĩa mọi thành phần đã triển khai; xem phần hiện trạng và bằng chứng trong từng tài liệu.
 
-Repo hiện có RAG prototype/CLI và công cụ dữ liệu. HTTP API, evaluator/gate đầy đủ, Dockerfile ứng dụng, IaC/GitOps và telemetry chưa được tích hợp trong source hiện tại. Root CI còn lỗi import; security/evaluation/deploy workflows đang là khung. Người dùng xác nhận đã dùng được EKS trên Free account plan và còn $200 credit; hạ tầng live chưa được kiểm kê trong lần audit này.
+Repo hiện có RAG prototype/CLI và công cụ dữ liệu. HTTP API, evaluator/gate đầy đủ, Dockerfile ứng dụng, IaC/GitOps và telemetry chưa được tích hợp trong source hiện tại. Root CI còn lỗi import; security/evaluation/deploy workflows đang là khung. Người dùng báo Free account plan và $200 credit ngày 16/10; ngày 20/10 đã chốt bỏ EKS. Hạ tầng live, credit/expiry hiện tại chưa được kiểm kê. Xem [baseline ba EC2](docs/engineering/infrastucture/kubernetes-on-ec2.md).
 
 - [Quy trình Git](docs/engineering/devsecops/git-workflow.md).
 - [Luồng CI/CD cơ bản](docs/engineering/devsecops/pipeline.md).

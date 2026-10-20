@@ -1,6 +1,8 @@
 # Reliability Strategy — Enterprise RAG Platform
 
-> **Cập nhật bối cảnh 16/10/2026:** nhóm đã xác nhận AWS/EKS/Argo CD. Các dòng để mở nền tảng trong nội dung ngày 11/10 là trạng thái lịch sử. Free account plan/$200 yêu cầu profile lab và thời gian đo thực tế; không suy mục tiêu 28 ngày thành yêu cầu bật full stack liên tục. Xem [AWS constraints](../../architecture/aws-account-constraints.md) và [audit hiện trạng](../../evidence/reports/project-audit-2026-10-16.md).
+**Environment contract — 20/10/2026:** use [three-environment acceptance matrix](../../architecture/environments.md). Keep production on its approved release while dev/staging change; all SLI ratios and alert windows are evaluated for one environment/traffic class. Scope faults to staging resources and monitor production; node/SG/CNI/etcd failures share the cluster failure domain.
+
+> **Cập nhật quyết định 20/10/2026:** người dùng chốt Kubernetes tự quản lý trên ba EC2 (1 control plane + 2 worker) và Argo CD; bỏ EKS. Các ví dụ/platform alternatives cũ bên dưới giữ bối cảnh lịch sử, không mở lại lựa chọn nền tảng. Baseline chưa có HA control plane; cấu hình/replica và SLO chưa được nghiệm thu. Đọc [baseline ba EC2](../infrastucture/kubernetes-on-ec2.md) và [AWS constraints](../../architecture/aws-account-constraints.md).
 
 > **Status:** Draft / Proposed design — not yet approved or implemented  
 > **Owner:** Phan Dinh Phuc — GitOps, SRE & Chaos Engineering  
@@ -30,7 +32,7 @@ Reliability in this project means that a user can complete a critical task succe
 - Treating HTTP success as proof of factual accuracy, grounding, or faithfulness of LLM answers.
 - Requiring microservices, a queue, a service mesh, or multi-region failover without a demonstrated need.
 
-> **Decision gate:** The deployment platform (Kubernetes/EKS versus ECS/EC2 or another platform) is **not yet confirmed**. Runtime-specific controls below are conditional. The reliability objectives and health API contracts remain useful whichever option the team selects.
+> **Platform decision — 20/10/2026:** self-managed Kubernetes on three EC2 instances and Argo CD are selected. One control plane plus two workers is a lab topology; control-plane recovery is part of the plan, not an HA claim.
 
 ---
 
@@ -477,7 +479,7 @@ Deadlines come from the team plan. A document being created does **not** mean th
 
 | Item | Why it matters | Owner | Current state |
 |---|---|---|---|
-| Kubernetes/EKS vs ECS/EC2 | Controls probe implementation, Argo CD feasibility, chaos mechanism. | Lan + team | **Open** |
+| Self-managed Kubernetes on 3 EC2 | Probe/GitOps controls apply; bootstrap/PKI/etcd recovery must be added. | Lan + Phuc | **Selected 20/10/2026; validation pending** |
 | `/ask` exact path and streaming behavior | Defines eligibility, completion time, and safe test contract. | Tran Phu | **Open** |
 | Good/bad request contract | Determines whether API 200 with invalid payload is counted bad. | Tran Phu + Phuc | **Open** |
 | Ingestion model and job deadline | Determines optional pipeline SLI and idempotent retry design. | Tran Phu + Lan | **Open** |

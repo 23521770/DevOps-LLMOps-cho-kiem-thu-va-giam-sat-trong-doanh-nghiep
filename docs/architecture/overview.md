@@ -1,13 +1,15 @@
 # Kiến trúc tổng thể nền tảng LLMOps cho RAG doanh nghiệp
 
+**Cập nhật môi trường 20/10/2026:** yêu cầu ba môi trường là bắt buộc; người dùng xác nhận giảng viên chưa quy định cách tách. Nhóm đề xuất một cluster/ba EC2 và ba namespace `rag-dev`, `rag-staging`, `rag-production`, có app/data/config/quyền riêng. Đọc [thiết kế môi trường](environments.md) để xem topology, promotion, identity và ENV-01–ENV-12. Chưa triển khai ba môi trường trong lần viết này.
+
 Nhóm 5 — NT548.R11 — Năm học 2026–2027
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Phiên bản tài liệu | 0.2 — bổ sung audit repo và ràng buộc AWS Free plan/$200 |
-| Ngày nghiên cứu và cập nhật | 16/10/2026 |
-| Định hướng đã xác nhận | AWS, Amazon EKS, Argo CD; giữ năm vai trò hiện tại |
-| Tài khoản / kinh phí | Người dùng xác nhận Free account plan, đã dùng EKS và còn $200 credit; expiry/region/model access chưa kiểm tra live |
+| Phiên bản tài liệu | 0.4 — ba môi trường dev/staging/production trên nền ba EC2 dùng chung |
+| Ngày cập nhật platform | 20/10/2026; nghiên cứu ban đầu 16/10 |
+| Định hướng đã xác nhận | AWS, Kubernetes tự quản lý trên ba EC2 (1 control plane + 2 worker), Argo CD; bỏ EKS, giữ năm vai trò |
+| Tài khoản / kinh phí | Người dùng báo Free account plan/$200 ngày 16/10; credit/expiry/region/model access hiện tại chưa kiểm tra live |
 | Đối tượng đọc | Cả năm thành viên, người review và giảng viên |
 | Mốc dự kiến | Tổng duyệt 29/11/2026; nộp đầu tháng 12, ngày chính xác chưa chốt |
 | Bằng chứng hiện trạng | Source local tại commit `f1757ae`; không phải kết quả kiểm tra AWS đang chạy |
@@ -15,7 +17,7 @@ Nhóm 5 — NT548.R11 — Năm học 2026–2027
 
 ## Cách đọc và sử dụng
 
-Đọc [báo cáo hiện trạng 16/10](../evidence/reports/project-audit-2026-10-16.md) và [ràng buộc AWS](aws-account-constraints.md) trước. Deployment view đầy đủ trong mục 12 là kiến trúc tham chiếu để deep dive; **không yêu cầu bật ngay ALB, NAT, CloudWatch hoặc toàn bộ observability**. Profile lab ban đầu ưu tiên port-forward, các đợt EKS tích hợp có dự toán và triển khai từng thành phần. Dịch vụ/tính năng chưa xác minh tài khoản tiếp tục có điều kiện.
+Đọc [báo cáo hiện trạng 16/10](../evidence/reports/project-audit-2026-10-16.md) và [ràng buộc AWS](aws-account-constraints.md) trước. Deployment view đầy đủ trong mục 12 là kiến trúc tham chiếu để deep dive; **không yêu cầu bật ngay ALB, NAT, CloudWatch hoặc toàn bộ observability**. Profile lab ban đầu ưu tiên port-forward, các đợt tích hợp trên EC2 có dự toán và triển khai từng thành phần. Dịch vụ/tính năng chưa xác minh tài khoản tiếp tục có điều kiện.
 
 Đọc mục 1–6 để hiểu hệ thống làm gì và các phần phối hợp thế nào. Đọc mục 7–11 để hiểu ba luồng query, dữ liệu và phát hành. Mục 12–18 mô tả các ràng buộc vận hành và hợp đồng cần cho việc triển khai. Mục 19–21 giúp chuyển kiến trúc thành các phần deep dive có thể nghiệm thu.
 
@@ -25,7 +27,7 @@ Nhóm 5 — NT548.R11 — Năm học 2026–2027
 | Context và thành phần | [5. Ranh giới](#5-bối-cảnh-và-ranh-giới-hệ-thống), [6. Thành phần](#6-thành-phần-và-trách-nhiệm) |
 | Query và KB | [7. Query](#7-luồng-query-trực-tuyến), [8. Dữ liệu](#8-dữ-liệu-ingestion-và-version-của-kb) |
 | Evaluation và release | [9. Evaluation](#9-evaluation-baseline-và-quality-gate), [10. CI/CD](#10-cicd-và-tính-toàn-vẹn-của-release), [11. GitOps](#11-gitops-rollout-và-rollback) |
-| Cloud và bảo mật | [12. AWS/EKS](#12-topology-aws-và-triển-khai-trên-eks), [13. Identity](#13-identity-secrets-và-bảo-vệ-dữ-liệu) |
+| Cloud và bảo mật | [12. AWS/EC2/Kubernetes](#12-topology-aws-và-kubernetes-tự-quản-lý-trên-ec2), [13. Identity](#13-identity-secrets-và-bảo-vệ-dữ-liệu) |
 | Quan sát và reliability | [14. Observability](#14-observability-và-experiment-tracking), [15. SRE](#15-reliability-health-và-slo) |
 | Capacity và recovery | [16. Capacity/cost](#16-capacity-scaling-và-chi-phí), [17. Recovery](#17-failure-model-backup-và-khôi-phục) |
 | Triển khai từng phần | [18. Contracts](#18-hợp-đồng-tích-hợp-chi-tiết), [19. Repo](#19-cấu-trúc-repository-đích-và-lộ-trình-chuyển-từ-prototype), [20. Quyết định](#20-sổ-quyết-định-kiến-trúc-và-phần-còn-mở), [21. Deep dive](#21-nghiệm-thu-kiến-trúc-và-thứ-tự-deep-dive) |
@@ -42,7 +44,7 @@ Tài liệu đi cùng:
 - [Thiết kế SRE](../engineering/gitops/sre-architecture.md), [health checks](../engineering/gitops/health-checks.md), [reliability](../engineering/gitops/reliability-strategy.md).
 - [Prototype RAG hiện có](../../llmops-model-eval-db-design/rag_prototype/README.md).
 
-Khi một lựa chọn mới được nhóm chốt, cập nhật mục 20 và sửa phần tương ứng ở tài liệu chuyên môn. Những chỗ cũ còn ghi EKS/ECS đang để mở là trạng thái lịch sử; hướng dùng để thiết kế bản này là EKS theo xác nhận ngày 16/10.
+Ngày 20/10/2026 người dùng chốt bỏ EKS, dùng ba EC2 tự dựng Kubernetes. A01 bên dưới thay quyết định nền tảng ngày 16/10; các báo cáo/archive trước đó giữ bối cảnh lịch sử. Đọc [baseline ba EC2](../engineering/infrastucture/kubernetes-on-ec2.md) trước khi triển khai; distro/version, network/egress, sizing và workload identity còn cần thiết kế.
 
 ## 1. Bài toán, giá trị và kết quả cần chứng minh
 
@@ -72,7 +74,7 @@ Nhóm xây dựng một quy trình có thể đo chất lượng, kiểm soát p
 
 ### 1.4. Phạm vi để hoàn thành trong kỳ học
 
-Baseline gồm một API RAG, một đường ingestion có kiểm soát, một evaluator offline, một pipeline phát hành, một EKS cluster dùng chung và hệ thống telemetry. Retrieval, embedding và generator là module trong cùng ứng dụng, chưa cần tách thành ba microservice.
+Baseline gồm một API RAG, một đường ingestion có kiểm soát, một evaluator offline, một pipeline phát hành, một cluster Kubernetes tự quản lý trên ba EC2 và hệ thống telemetry. Retrieval, embedding và generator là module trong cùng ứng dụng, chưa cần tách thành ba microservice.
 
 Redis, queue ingestion thường trực, upload tài liệu tùy ý, frontend lớn, service mesh, multi-region, canary và bộ điều khiển tự sửa lỗi là các mở rộng. Chỉ thêm khi một nhu cầu được đo hoặc một tiêu chí đồ án yêu cầu. HPA là bước mở rộng có điều kiện sau khi ứng dụng và tài nguyên được đo.
 
@@ -85,9 +87,9 @@ Sơ đồ gốc có bảy phần hợp lý: Development; CI/CD; Registry; Kubern
 | Evaluation trước Build & Push image | Code được đánh giá có thể khác image cuối cùng | Build/scan candidate trước, evaluate theo digest, promote đúng digest |
 | Registry có `latest` và version tags | Tag có thể thay đổi; chưa xác định artifact được gate | Tag SHA để tra cứu, digest để deploy và rollback |
 | Update manifests ghi image tag | Chưa có điều kiện promotion và version của KB/config | Release descriptor ràng buộc image, config, KB, dataset/evaluator và report |
-| GHCR/ECR; EKS/GKE/AKS; Qdrant/Pinecone | Là danh sách lựa chọn, chưa phải một kiến trúc để triển khai | Baseline dùng AWS/ECR/EKS, Qdrant và Bedrock |
+| GHCR/ECR; EKS/GKE/AKS; Qdrant/Pinecone | Là danh sách lựa chọn, chưa phải một kiến trúc để triển khai | Baseline dùng AWS/ECR/Kubernetes trên EC2, Qdrant và Bedrock |
 | LLM & Embedding chung một ô | Dễ tưởng cả hai đều gọi dịch vụ bên ngoài | BKAI CPU trong API/ingestion; generator Bedrock; judge là dependency offline riêng |
-| Ingestion/indexing worker | Chưa rõ ai kích hoạt, nạp vào đâu, xử lý lỗi thế nào | CLI ở local, Kubernetes Job trên EKS; build KB mới, kiểm tra rồi mới cho release dùng |
+| Ingestion/indexing worker | Chưa rõ ai kích hoạt, nạp vào đâu, xử lý lỗi thế nào | CLI ở local, Kubernetes Job trên Kubernetes/EC2; build KB mới, kiểm tra rồi mới cho release dùng |
 | Phoenix và MLflow ở nhiều phần | Có khả năng lưu trùng dữ liệu, trách nhiệm không rõ | Phoenix là nơi xem trace RAG; MLflow là nơi so experiment; report gốc lưu có phiên bản |
 | Logs/Traces/Metrics cùng một mũi tên | Chưa chỉ rõ bên phát, bên thu và nơi lưu | Log stdout → CloudWatch; OTLP → Phoenix; Prometheus scrape metrics |
 | Health Checks và HPA | Cài công cụ chưa chứng minh recovery hoặc capacity | Probe có semantics riêng; HPA cần metrics/resources và load test |
@@ -123,7 +125,7 @@ Các thông số RAG trên là mô tả code hiện có, chưa phải cấu hìn
 - Chưa thấy Terraform, GitOps manifests hoặc instrumentation Phoenix/Prometheus trong main.
 - Python của CI và phiên bản được ghi đã kiểm thử cho prototype chưa thống nhất.
 
-Phần này tóm tắt source local. Kết quả kiểm tra mới và giới hạn được ghi tại [audit 16/10](../evidence/reports/project-audit-2026-10-16.md), gồm tests/đối soát dữ liệu và root CI lỗi import. Không chạy model thật hoặc kiểm tra cluster live; EKS đã dùng được là thông tin người dùng xác nhận.
+Phần này tóm tắt source local. Kết quả kiểm tra mới và giới hạn được ghi tại [audit 16/10](../evidence/reports/project-audit-2026-10-16.md), gồm tests/đối soát dữ liệu và root CI lỗi import. Không chạy model thật hoặc kiểm tra cluster live; EKS từng dùng được là thông tin lịch sử; hướng mới đã bỏ EKS.
 
 ## 4. Các nguyên tắc kiến trúc
 
@@ -206,7 +208,7 @@ flowchart TB
   API -.->|"stdout JSON qua log collector"| CW["CloudWatch Logs"]
 ```
 
-Sơ đồ mô tả trách nhiệm, không có nghĩa mọi ô là một microservice riêng. Evaluator và candidate kiểm tra chạy ở runner tin cậy với dữ liệu tạm; không truy cập DB private của EKS. Phần MLflow/Phoenix nằm ngoài critical path query.
+Sơ đồ mô tả trách nhiệm, không có nghĩa mọi ô là một microservice riêng. Evaluator và candidate kiểm tra chạy ở runner tin cậy với dữ liệu tạm; không truy cập DB private của cluster. Phần MLflow/Phoenix nằm ngoài critical path query.
 
 ### 6.2. Bảng thành phần
 
@@ -348,11 +350,13 @@ Giữ `doc_id`, `chunk_id`, provenance, span và thứ tự contexts. Không dù
 - Giữ KB cũ trong cửa sổ rollback; xóa collection là công việc retention riêng sau khi xác minh không có release còn tham chiếu.
 - Thay KB mà không thay image vẫn là một release cần evaluation và quan sát sau triển khai.
 
-### 8.5. Tương đương giữa evaluation và staging
+<a id="85-tương-đương-giữa-evaluation-và-staging"></a>
 
-Runner evaluation dựng Qdrant tạm và dùng cùng corpus/recipe/image để tạo tập contexts. Sau gate, Job tại EKS chuẩn bị collection mục tiêu và xác nhận manifest/count/schema/retrieval smoke trước rollout API. Đây là hai nơi lưu khác nhau, không được bỏ qua bước đối soát chỉ vì cùng đặt tên KB version.
+### 8.5. Tương đương giữa evaluation, staging và production
 
-Phải ghi rõ phần benchmark chạy trên runner và phần smoke/latency chạy trên EKS. Điểm chất lượng trên dữ liệu cùng phiên bản có thể là bằng chứng cho release; độ trễ runner không tự chứng minh SLO của endpoint EKS.
+Runner evaluation dựng Qdrant tạm và dùng cùng corpus/recipe/image để tạo tập contexts. Sau gate, Job tại cluster chuẩn bị collection mục tiêu và xác nhận manifest/count/schema/retrieval smoke trước rollout API. Staging và production có DB/PVC/binding riêng và prepare-data riêng theo cùng KB content artifact; evaluator tạm là đích thứ ba. Đây là các nơi lưu khác nhau, không được bỏ qua bước đối soát chỉ vì cùng đặt tên KB version.
+
+Phải ghi rõ phần benchmark chạy trên runner và phần smoke/latency chạy trên Kubernetes/EC2. Điểm chất lượng trên dữ liệu cùng phiên bản có thể là bằng chứng cho release; độ trễ runner không tự chứng minh SLO của endpoint ứng dụng trên EC2.
 
 ## 9. Evaluation, baseline và quality gate
 
@@ -362,7 +366,7 @@ Phải ghi rõ phần benchmark chạy trên runner và phần smoke/latency ch�
 |---|---|---|
 | Unit/contract bằng fixtures | Không cần Bedrock thật | Logic parser/retrieval adapter/schema/gate, lỗi và policy |
 | Offline evaluation thật | Candidate API, KB cố định, generator/judge thật | Chất lượng và regression theo dataset/evaluator đã chọn |
-| Smoke/load/recovery trên staging | EKS runtime và dependency thật/được inject lỗi | Khả năng phục vụ, latency tại môi trường triển khai, rollout và recovery |
+| Smoke trên cả ba; load/recovery giới hạn staging | Cluster EC2 và dependency đúng env; production không nhận fault staging | Khả năng phục vụ/latency ở từng env, rollout/rollback và recovery; không dùng runner latency thay production SLO |
 
 Không dùng một job mock xanh để thay báo cáo chất lượng thật. Cũng không bắt mọi PR tài liệu gọi judge trả phí.
 
@@ -456,13 +460,15 @@ flowchart LR
   MERGE --> BUILD["Build một image candidate"]
   BUILD --> SCAN["Test image và scan"]
   SCAN --> REG["ECR candidate theo digest"]
-  REG --> EV["Evaluate chính digest đó"]
+  REG --> DEV["PR dev / Argo / smoke nội bộ"]
+  DEV --> EV["Evaluate chính digest đó với dữ liệu tạm"]
   EV --> G{"Gate"}
-  G -->|"FAIL hoặc ERROR"| HOLD["Không cập nhật GitOps"]
+  G -->|"FAIL hoặc ERROR"| HOLD["Không promote staging/production"]
   G -->|"PASS"| DESC["Release descriptor + evidence"]
   DESC --> MPR["PR GitOps"]
-  MPR --> ARGO["Argo sync, chuẩn bị KB, rollout"]
-  ARGO --> VALID["Smoke và observation window"]
+  MPR --> ARGO["Argo staging: KB riêng, rollout, smoke/acceptance"]
+  ARGO --> PRODPR["PR production: staging evidence + reviewer độc lập"]
+  PRODPR --> VALID["Argo production: KB riêng, verify và observation window"]
 ```
 
 **ECR chứa candidate không có nghĩa candidate đã được phép phục vụ.** Promotion xảy ra ở release descriptor/manifest đã qua checks. Không gọi toàn bộ image trong registry là bản đạt chất lượng. Baseline không cần hai registry riêng; phải giới hạn ai được sửa GitOps và nhận diện được trạng thái candidate/released.
@@ -483,7 +489,7 @@ Path filter là tối ưu sau khi đã lập bản đồ ảnh hưởng, không 
 
 ### 10.3. Evaluation chạy ở đâu
 
-Đề xuất đầu tiên: GitHub-hosted runner tin cậy pull candidate theo digest, dựng Qdrant tạm, nạp corpus/recipe cố định và khởi động candidate API trong network test riêng. Evaluator gọi HTTP vào API đó. Mỗi lần chạy dùng dữ liệu tạm, không ghi staging KB.
+Đề xuất đầu tiên: GitHub-hosted runner tin cậy pull candidate theo digest, dựng Qdrant tạm, nạp corpus/recipe cố định và khởi động candidate API trong network test riêng. Evaluator gọi HTTP vào API đó. Mỗi lần chạy dùng dữ liệu tạm, không ghi KB dev/staging/production. Dev là môi trường tích hợp nội bộ; chỉ candidate real đã quality gate PASS mới được promote staging, rồi production sau staging acceptance và PR approval.
 
 Runner dùng GitHub OIDC với role giới hạn để đọc dữ liệu/evidence, pull/push artifact phù hợp và gọi Bedrock. Không cần mở private Qdrant ra Internet hay cấp kubeconfig cho CI chỉ để evaluation. Cần đo RAM/disk của runner với Torch/BKAI; nếu không đủ, deep dive chọn runner có tài nguyên phù hợp. Dữ liệu nhạy cảm không được đưa lên hosted runner chỉ vì pipeline này tiện; khi đổi loại dữ liệu phải xét lại nơi chạy evaluator.
 
@@ -509,11 +515,14 @@ runtime_configuration_sha256
 prompt_version
 embedding_model_revision
 generator_model_or_inference_profile và generation parameters
-kb_version + physical_collection + logical_snapshot_id
+kb_version + KB content manifest hash + logical_snapshot_id
+physical_collection trong deployment binding theo môi trường
 evaluation_run_id + evaluation_report_sha256
 dataset_manifest_sha256 + evaluator_id + gate_policy_sha256
 created_at
 ```
+
+Candidate descriptor dùng ở dev có thể chưa có evaluation PASS. Approved release descriptor chỉ tạo khi gate PASS; deployment binding chứa environment/namespace/target collection/URLs/Secret references/config checksum và GitOps revision. Cùng semantic candidate fingerprint/image digest/KB content được promote qua ba môi trường, bindings có thể khác. Các field là contract đích, chưa có schema thực; chi tiết ở [thiết kế môi trường](environments.md#52-identity-nào-đi-qua-các-môi-trường).
 
 Manifest/config được render từ descriptor và verify trước sync. API `/version` trả phần metadata không nhạy cảm để so với descriptor. Đổi một environment variable ảnh hưởng prompt/model/KB mà không đổi identity sẽ làm mất quan hệ với evaluation; cần tạo release mới.
 
@@ -529,12 +538,12 @@ Job chỉ sửa GitOps không nên kích hoạt lại toàn bộ build/evaluatio
 
 ### 11.2. Thứ tự triển khai
 
-1. Lân bootstrap AWS/EKS/add-ons cần thiết; Phúc bootstrap Argo CD và root application có quyền giới hạn.
-2. Platform apps dựng Qdrant/PVC, telemetry, Secrets tham chiếu ngoài Git và network policy cần dùng.
-3. Sau gate, data preparation Job tạo hoặc xác nhận collection mới theo release descriptor. Nếu đã có đúng manifest thì validate và bỏ qua ghi lại; nếu khác thì fail.
-4. Sau data preparation thành công, rollout API pin image/config/KB mới.
-5. Smoke query theo descriptor, kiểm tra version, trace và lỗi; theo dõi một observation window được công bố.
-6. Ghi deployment outcome. `Synced` và `Healthy` là tín hiệu controller, chưa thay truy vấn nghiệp vụ.
+1. Lân bootstrap foundation AWS/ba EC2 và cluster; Phúc bootstrap Argo/platform, ba namespaces và guard policies.
+2. Tách API/data/PVC/config/Secrets/SA cho dev, staging, production; platform telemetry dùng chung có nhãn môi trường.
+3. Candidate sau code/security checks vào dev qua PR/Argo và smoke. Trusted evaluator dùng dữ liệu tạm riêng; FAIL/ERROR không promote staging/production.
+4. Gate PASS cho phép PR staging; prepare-data Job xác nhận KB content manifest/binding trước rollout. Verify query/version, smoke/tải và observation window đã chốt.
+5. Evidence staging hợp lệ cho phép PR production với reviewer độc lập; Argo sync sau merge đã duyệt, không rebuild image hoặc đổi semantic config. Prepare dữ liệu production vào DB/PVC riêng.
+6. Verify production query/version/KB/telemetry và ghi deployment outcome. `Synced`/`Healthy` chưa thay truy vấn nghiệp vụ; mỗi env giữ release tốt cũ để rollback.
 
 Argo sync phases/waves có thể dùng sắp thứ tự resource/Job; không tự tạo transaction cho cả hệ thống. Job và bước smoke phải có timeout/idempotence và kết quả failure rõ ràng. [Argo sync waves](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-waves/).
 
@@ -556,81 +565,68 @@ Rollback không tự khôi phục PVC bị xóa, dữ liệu hỏng, DB migratio
 
 Self-heal chỉ đưa resource về desired state; không sửa hallucination hoặc hỏng corpus. Prune cần giới hạn cẩn thận với PVC/stateful resources; không áp dụng xóa dữ liệu tự động như một phần dọn application. Lệnh khẩn cấp ngoài Git phải được ghi lại và đưa desired state về trạng thái thống nhất sau xử lý.
 
-## 12. Topology AWS và triển khai trên EKS
+<a id="12-topology-aws-và-triển-khai-trên-eks"></a>
+
+## 12. Topology AWS và Kubernetes tự quản lý trên EC2
 
 ### 12.1. Deployment view
 
-Sơ đồ sau thể hiện **phương án mở rộng** khi dịch vụ, tài nguyên và ngân sách đã được xác minh. Với Free plan/$200, chưa coi ALB/private workers/NAT/CloudWatch và mọi backend quan sát là mặc định triển khai đồng thời; đọc [profile lab và dự trù credit](aws-account-constraints.md) trước khi chốt cấu hình Terraform.
+Ngày 20/10/2026 người dùng chốt bỏ EKS. Baseline là **ba EC2 tổng cộng: 1 control plane + 2 worker**, một cluster lab dùng chung và Argo CD. Đây là quyết định kiến trúc, chưa phải bằng chứng cluster đã dựng. Distro/version/CNI, sizing và placement theo AZ còn cần review. [Baseline và bàn giao](../engineering/infrastucture/kubernetes-on-ec2.md).
 
 ```mermaid
 flowchart TB
-  CLIENT["Client"]
-  ADMIN["Thành viên có quyền EKS"]
-  subgraph AWS["Một AWS account / một region đã xác nhận"]
-    CP["EKS API endpoint, control plane managed"]
-    subgraph VPC["VPC, subnets ở ít nhất hai AZ"]
-      ALB["ALB trong public subnets"] --> API["API Pods trong private worker subnets"]
-      CP --> NODES["Managed node group + add-ons"]
-      API --> Q["Qdrant StatefulSet + EBS PVC"]
-      API --> PH["Phoenix"]
-      ING["Ingestion/data-preparation Job"] --> Q
-      ML["MLflow"] --> PG["PostgreSQL DB riêng + EBS PVC"]
+  ADMIN["Người vận hành có kubeconfig và RBAC"]
+  CLIENT["Client demo"]
+  GH["GitHub: desired state"]
+  subgraph AWS["AWS account / region cần kiểm tra"]
+    subgraph VPC["VPC: subnet/AZ/egress chờ chốt"]
+      CP["EC2 số 1: control plane + etcd"]
+      W["EC2 số 2 và 3: hai worker"]
+      CP -->|"Điều phối"| W
+      ARGO["Argo CD trên worker"] -->|"Kubernetes API"| CP
+      W --> API["API riêng cho dev / staging / production"]
+      API --> Q["DB/PVC riêng từng env, storage cần tích hợp"]
+      API -.-> PH["Phoenix, bổ sung theo tài nguyên"]
+      ING["Ingestion Job riêng từng env"] --> Q
+      ML["MLflow khi cần"] --> PG["PostgreSQL lab + PVC"]
       PH --> PG
-      ARGO["Argo CD"] --> NODES
-      MON["Prometheus / Grafana / Alertmanager"] --> API
-      OUT["NAT hoặc đường egress được thiết kế"]
+      MON["Prometheus / Grafana theo từng mốc"] --> API
+      EDGE["Public ingress: bổ sung sau"] --> API
+      OUT["Đường egress đã dự toán"]
       API --> OUT
+      ARGO --> OUT
       ING --> OUT
     end
-    OUT --> BR["Bedrock regional endpoint/profile"]
-    OUT --> S3["S3 private"]
-    ECR["ECR"] -->|"Node pull image"| NODES
-    ML <-->|"Artifact store"| S3
-    LOG["CloudWatch Logs"]
-    NODES -.->|"Log collector"| LOG
+    ECR["ECR"] -->|"Kubelet xác thực và pull image"| W
+    OUT --> MODEL["Model/provider do Phú quyết định"]
+    OUT --> S3["S3 artifacts/backup theo quyền"]
+    ML <-->|"Artifacts"| S3
   end
-  CLIENT -->|"HTTPS khi có domain/cert và auth"| ALB
-  ADMIN -->|"Đường quản trị được cho phép"| CP
-  GH["GitHub: desired state"] -->|"Argo pull"| ARGO
+  ADMIN -->|"Đường quản trị và TCP 6443 được phép"| CP
+  CLIENT -->|"Khi đã có TLS/auth"| EDGE
+  OUT -->|"HTTPS"| GH
 ```
 
-Đây là target topology, không phải ảnh chụp hạ tầng hiện tại. Các đường ra GitHub/ECR/model artifact/Bedrock/S3 và đường DNS phải được kiểm thử; không vẽ private subnet rồi giả định mọi dịch vụ Internet vẫn truy cập được.
+Workload được schedule trên hai worker theo requests/limits; không chia cứng mỗi dịch vụ một EC2. Control plane có tài nguyên và backup riêng; một control plane không phải HA. Khi control plane lỗi, workload đang chạy có thể tiếp tục nhưng các thao tác điều phối/reconcile bị ảnh hưởng. Phải thử khôi phục etcd/PKI và thử recovery ứng dụng riêng. [Kubernetes HA topology](https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/ha-topology/).
 
 ### 12.2. Network và ingress
 
-EKS cluster được cấu hình subnets thuộc ít nhất hai Availability Zones. Đề xuất private worker subnets, public subnets cho ALB/NAT khi cần. EKS control plane và vị trí worker/data là những failure domains khác nhau; control plane managed không làm dữ liệu của Qdrant tự multi-AZ. [AWS EKS network requirements](https://docs.aws.amazon.com/eks/latest/userguide/network-reqs.html).
+Tự dựng Kubernetes không còn chịu yêu cầu subnet tối thiểu hai AZ của EKS. Một VPC vẫn là baseline; số AZ, public/private subnet và đường quản trị phải được chọn cùng dự toán. Sơ đồ hai public + hai private subnet trước đây là phương án để tham khảo, không phải topology đã chốt cho ba EC2. Xem [thiết kế mạng hiện hành](../engineering/infrastucture/network-design.md).
 
-Chọn AWS Load Balancer Controller để quản lý ALB từ Ingress. Ingress là resource khai báo routing, không phải mặc định một dịch vụ Amazon API Gateway. Không cần thêm NGINX controller trong baseline chỉ vì hình có biểu tượng Ingress. [AWS ALB ingress](https://docs.aws.amazon.com/eks/latest/userguide/alb-ingress.html).
+- **Lab nội bộ:** ClusterIP + port-forward từ máy có quyền Kubernetes API; API, database và giao diện quản trị chưa public.
+- **Demo public:** chọn ingress controller/đường vào, TLS/auth, domain và dự toán sau khi luồng nội bộ chạy được. Không giả định Service LoadBalancer hoặc ALB tự xuất hiện trên cluster kubeadm.
+- **Kubernetes API:** endpoint của control-plane EC2, mặc định kubeadm TCP 6443; cấu hình bind/advertise address, certificate SAN, đường mạng và source SG tương ứng. Không dùng EKS endpoint toggle hoặc EKS access entries.
+- **Kết nối nội bộ:** node-to-node và CNI dùng private IP. Chọn CNI/version rồi lập port matrix; không sao chép rules của EKS hoặc mở toàn bộ port ra Internet.
 
-Hai cách truy cập theo tiến độ:
-
-- **Lab nội bộ trước:** ClusterIP và port-forward từ máy có quyền EKS; chưa mở endpoint ứng dụng public khi chưa có auth/TLS.
-- **Demo qua URL:** ALB HTTPS với certificate/domain đã xác nhận; `/ask` có kiểm soát truy cập và hạn mức. Chỉ public API cần demo, không public Qdrant/PostgreSQL/Phoenix/MLflow/Argo/Grafana.
-
-Truy cập EKS API đề xuất private trong VPC, public endpoint chỉ khi có nhu cầu quản trị với allowlist phù hợp. Nếu chỉ bật private thì phải có đường quản trị vào VPC; không giả định laptop hoặc hosted runner tự gọi được. CI evaluation baseline không cần EKS API; nhóm triển khai/bootstrap xử lý quyền quản trị riêng.
-
-Ma trận network ban đầu để chuyển thành security groups/policy:
-
-| Bên gọi → bên nhận | Giao thức/port | Phạm vi |
-|---|---|---|
-| Client → ALB | HTTPS 443 | Public chỉ khi profile demo đã có TLS/auth |
-| ALB → API Service/targets | HTTP port ứng dụng đề xuất 8000 | Chỉ nguồn/routing được controller cấu hình |
-| API/ingestion → Qdrant | HTTP REST 6333 | Nội bộ namespace/cluster; chưa cần mở gRPC nếu không dùng |
-| API/evaluator → Bedrock | HTTPS 443 | Egress theo endpoint/profile được cho phép |
-| API → Phoenix collector | OTLP, port/transport theo chart đã pin | Nội bộ; phải đối chiếu exporter với collector |
-| Prometheus → API | HTTP `/metrics` trên port ứng dụng | Chỉ scraper được phép |
-| Phoenix/MLflow → PostgreSQL | PostgreSQL 5432 | DB/user riêng, nội bộ |
-| Jobs/MLflow → S3; collector → CloudWatch | HTTPS 443 | IAM theo bucket/prefix/log group |
-| Argo CD → GitHub | HTTPS 443 | Read desired-state repo theo quyền |
-| Quản trị → EKS API | HTTPS 443 | Network access + IAM/EKS access + RBAC |
-
-Security group và Kubernetes NetworkPolicy có vai trò khác nhau. NetworkPolicy chỉ có hiệu lực khi CNI/enforcement tương ứng được cấu hình; cần test allow/deny thật. Baseline cần cho phép DNS và các endpoint thiết yếu trước khi áp dụng default deny để tránh vô tình làm mọi Pod mất kết nối.
+Nếu cả ba EC2 ở public subnet để lab, giới hạn inbound theo nguồn/quyền đã chốt và giữ Services nội bộ. Nếu chọn private nodes, phải có đường egress và quản trị thực sự hoạt động. Cả hai là phương án còn review, không tự áp dụng khi chưa có plan. [Kubeadm cluster setup](https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/create-cluster-kubeadm/).
 
 ### 12.3. Egress và chi phí topology
 
-Private nodes cần đường ra để pull image, gọi API và tải artifact cần thiết. NAT là một phương án có điều kiện; S3 gateway endpoint hoặc interface endpoints chỉ chọn sau khi so chi phí và yêu cầu mạng. Không mặc định bật NAT trong profile $200, cũng không bỏ NAT mà chưa có đường egress thay thế được kiểm thử.
+Liệt kê trước các đích cần dùng: GitHub cho Argo CD, ECR và đường tải image, S3/artifacts, registry của platform images, package/model artifacts và model/provider do Phú chọn. DNS/TLS và IAM là các lớp kiểm tra riêng.
 
-Một NAT dùng chung cho lab có thể giảm số gateway nhưng tạo phụ thuộc vào một AZ và phát sinh traffic liên AZ; không mô tả nó là thiết kế egress HA. Hai NAT theo AZ cải thiện ranh giới lỗi nhưng tăng phí. Đây là quyết định cần ngân sách, không có phương án luôn rẻ nhất cho mọi thời lượng lab. [AWS EKS networking cost](https://docs.aws.amazon.com/eks/latest/best-practices/cost-opt-networking.html).
+Private nodes cần NAT hoặc thiết kế endpoints/egress phù hợp; endpoints AWS không thay thế đường GitHub/provider ngoài AWS. Một NAT instance EC2 riêng làm tổng hạ tầng thành **bốn EC2**, ngoài baseline ba máy Kubernetes. NAT Gateway hoặc ALB cũng là tài nguyên tính phí riêng; chưa tự thêm thành baseline. Không ghép vai trò NAT vào control plane chỉ để giữ con số ba máy. [AWS NAT instances](https://docs.aws.amazon.com/vpc/latest/userguide/VPC_NAT_Instance.html).
+
+Thứ tự tiết kiệm: đo nhu cầu Pod, hạn chế backend bật đồng thời, dự toán số giờ của cả ba máy và disk/IP/network, rồi chọn network profile. Kiểm tra khả năng dùng dịch vụ theo Free account plan; giữ budget và backup/restore trong [AWS constraints](aws-account-constraints.md).
 
 ### 12.4. Kubernetes namespaces và ownership
 
@@ -639,10 +635,11 @@ Một NAT dùng chung cho lab có thể giảm số gateway nhưng tạo phụ t
 | `argocd` | Argo CD, AppProjects, Applications |
 | `monitoring` | Prometheus, Grafana, Alertmanager, exporters/probers |
 | `llmops` | Phoenix, MLflow, metadata PostgreSQL, report importer |
-| `rag-staging` | API, Qdrant, ingestion Jobs, config và service accounts của staging |
-| `rag-demo` — giai đoạn sau | Bản demo ổn định nếu cần tách khỏi staging lỗi; có quota và dữ liệu phù hợp riêng |
+| `rag-dev` | API, data/PVC, ingestion Jobs, config/Secrets/SA riêng cho tích hợp |
+| `rag-staging` | Bộ ứng viên đã PASS gate; API/data/PVC/config/Secrets/SA riêng để kiểm thử phát hành |
+| `rag-production` | Bản được duyệt từ staging; API/data/PVC/config/Secrets/SA riêng cho demo ổn định |
 
-Namespace là phân vùng quản lý và policy, không tương đương cluster/account tách biệt. Một cluster dùng chung vẫn có failure domain, admin và capacity chung. Giai đoạn đầu ưu tiên staging chạy đủ luồng; không dựng thêm môi trường trước khi tính đủ tài nguyên.
+Namespace là phân vùng quản lý và policy, không tương đương cluster/account tách biệt. Một cluster dùng chung vẫn có failure domain, admin và capacity chung. Ba môi trường ứng dụng là yêu cầu mới bắt buộc; capacity phải tính cho cả ba trước triển khai. Giảng viên chưa quy định cách tách; shared cluster là phương án nhóm đề xuất theo ràng buộc ba EC2. Không dùng namespace trống hoặc local laptop thay môi trường dev đã triển khai. Chi tiết [environments.md](environments.md).
 
 ### 12.5. Workload và storage
 
@@ -650,14 +647,14 @@ Namespace là phân vùng quản lý và policy, không tương đương cluster
 |---|---|---|
 | API | Deployment + ClusterIP Service | Image/config/KB pin; readiness/startup/liveness; requests/limits; graceful shutdown |
 | Ingestion | Job có timeout/retry policy | Đọc S3, ghi collection mới; cùng embedding/recipe với release |
-| Qdrant | StatefulSet một replica cho baseline | PVC gp3/EBS; stateful retention; backup S3; không public |
+| Qdrant | Mỗi app env một StatefulSet một replica theo baseline đề xuất | Ba DB/Services/credentials/PVC riêng; storage class theo quyết định đã review; KB retention/backup/restore riêng |
 | PostgreSQL lab | StatefulSet một replica | PVC EBS; DB/users riêng; dump/restore; không public |
 | Phoenix/MLflow | Deployment + ClusterIP | Kết nối metadata store; MLflow artifacts qua S3 |
 | Prometheus | Operator/chart được pin, PVC | Retention theo thời gian và dung lượng, scrape config |
 | Grafana/Alertmanager | Chart/config có version | Dashboard/rules/contact routes; credentials ngoài Git |
 | Log collector | Add-on/DaemonSet đã chọn | Tên log group, retention, quyền write theo phạm vi |
 
-EBS CSI driver quản lý persistent volumes EBS; StorageClass/topology phải phù hợp AZ và worker. PVC bền vững khi thay Pod không đồng nghĩa volume được gắn tùy ý sang mọi AZ. StatefulSet giúp quản lý identity/storage ổn định, không phải replication database tự động. [AWS EBS CSI](https://docs.aws.amazon.com/eks/latest/userguide/ebs-csi.html), [Kubernetes StatefulSets](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/).
+EBS CSI là phương án storage cần tích hợp thủ công qua manifests/Helm và IAM/cloud topology tương thích Kubernetes tự quản lý; không dùng EKS managed add-on. StorageClass/topology phải phù hợp AZ và worker. PVC bền vững khi thay Pod không đồng nghĩa volume được gắn tùy ý sang mọi AZ. StatefulSet giúp quản lý identity/storage ổn định, không phải replication database tự động. [AWS EBS CSI driver](https://github.com/kubernetes-sigs/aws-ebs-csi-driver/blob/master/docs/install.md), [Kubernetes StatefulSets](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/).
 
 Chọn version Kubernetes/add-ons/charts còn tương thích tại lúc triển khai và lưu vào lock/config; tài liệu này không đóng đinh một version chưa thử. Tránh dựa vào `latest`, kể cả image observability.
 
@@ -665,7 +662,7 @@ Chọn version Kubernetes/add-ons/charts còn tương thích tại lúc triển 
 
 Terraform chia ít nhất hai vòng đời: backend bootstrap; infrastructure chính. Backend S3 có versioning, encryption, IAM giới hạn và state lock. Native S3 lockfile là lựa chọn hiện có; DynamoDB locking đã được HashiCorp đánh dấu deprecated trong tài liệu S3 backend tại thời điểm nghiên cứu. Pin Terraform version hỗ trợ cách lock đã chọn. [Terraform S3 backend](https://developer.hashicorp.com/terraform/language/backend/s3).
 
-Infra chính quản lý VPC, subnet/route/security group, EKS/node group, ECR, S3 buckets/prefix policy, IAM và add-ons/bootstrap đã phân ranh giới. Argo quản lý workload sau bootstrap. Backend bucket không được phụ thuộc vào chính state chưa khởi tạo; ghi quy trình tạo/import ban đầu và khôi phục state.
+Infra chính quản lý VPC/subnet/route/security group, ba EC2/EBS/instance profiles, ECR, S3/IAM và bootstrap được phân công. Bootstrap cài container runtime, Kubernetes, CNI/CoreDNS và quản lý PKI/etcd; phương án tự động hóa/idempotency phải được review. Argo quản lý workload sau bootstrap. Backend bucket không được phụ thuộc vào chính state chưa khởi tạo; ghi quy trình tạo/import ban đầu và khôi phục state.
 
 State/plan có thể chứa thông tin nhạy cảm. `sensitive=true` không có nghĩa giá trị không được lưu trong state. Không commit state, plan có secrets, kubeconfig hoặc private key vào Git. Quyền đọc state được quản lý riêng với quyền đọc source. [Terraform state backend](https://developer.hashicorp.com/terraform/language/state/backends).
 
@@ -676,11 +673,11 @@ State/plan có thể chứa thông tin nhạy cảm. `sensitive=true` không có
 | Danh tính | Cơ chế | Không được nhầm với |
 |---|---|---|
 | Workflow GitHub | GitHub OIDC → AWS role tạm thời | Kubernetes service account hoặc token đăng nhập ứng dụng |
-| Workload EKS | EKS Pod Identity + service account, SDK credential chain | Quyền AWS rộng của node hoặc GitHub OIDC |
-| Người vận hành | AWS/EKS access và Kubernetes RBAC theo vai trò | Người dùng `/ask` |
+| Workload Kubernetes/EC2 | Cơ chế identity AWS phải thiết kế riêng; service account chỉ có quyền Kubernetes cho tới khi có tích hợp tương ứng | Mặc định dùng EKS Pod Identity, role rộng của node hoặc GitHub OIDC |
+| Người vận hành | Quyền AWS quản trị EC2; kubeconfig/PKI hoặc IdP đã cấu hình và Kubernetes RBAC | EKS access entries hoặc người dùng `/ask` |
 | Người dùng demo | Auth ở API/edge theo profile truy cập | Quyền đọc collection/S3 tùy ý |
 
-Baseline ưu tiên EKS Pod Identity cho workload khi add-on/SDK phù hợp; IRSA là phương án tương thích nếu nhóm đã có cấu hình và quyết định dùng. Một workload chọn một cách rõ ràng. EKS Pod Identity cần agent/association và SDK hỗ trợ, không chỉ thêm tên service account. [AWS workload identity](https://docs.aws.amazon.com/eks/latest/userguide/service-accounts.html), [Pod Identity](https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html).
+Bỏ baseline EKS Pod Identity. Trên Kubernetes tự quản lý, Lân/Vân/Phú phải chốt cơ chế credentials tạm và cách cô lập quyền từng workload trước khi gọi AWS thật. Service account/RBAC không tự cấp IAM. Nếu dùng federation với service-account token thì phải thiết kế issuer/JWKS/trust và SDK; nếu dùng EC2 instance profile cho integration lab thì ghi rõ quyền là cấp node, kiểm soát truy cập metadata và không tuyên bố đã có isolation theo Pod. Đây là mục Open, không triển khai bằng cách gán role admin cho cả node.
 
 GitHub OIDC trust giới hạn repo/ref hoặc environment đúng claim; `id-token: write` chỉ cho phép xin OIDC token, không tự cấp quyền ECR/Bedrock. Chính IAM role policy quyết định tài nguyên được truy cập. [GitHub OIDC AWS](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws).
 
@@ -695,7 +692,7 @@ GitHub OIDC trust giới hạn repo/ref hoặc environment đúng claim; `id-tok
 | MLflow/report importer | Đọc report prefix, ghi metadata/artifacts đúng scope | Đổi runtime release, truy cập cloud admin |
 | Argo CD | Đọc Git/desired state, reconcile namespaces/resources được phép | IAM admin hoặc quyền generator/judge |
 | Log collector | Ghi log groups được chỉ định | Đọc corpus, secrets hoặc experiment reference |
-| Node role | Bootstrap/join EKS và pull image theo cơ chế đã chọn | Generator/judge hoặc quyền quản trị dữ liệu ứng dụng |
+| Node role | Quyền AWS cấp node theo nhiệm vụ; pull ECR cần cơ chế xác thực kubelet đã kiểm thử | Generator/judge hoặc quyền quản trị dữ liệu ứng dụng |
 | EBS CSI / Load Balancer Controller | Role riêng cho quản lý volume / load balancer theo nhiệm vụ | Dùng chung quyền admin của người dựng cluster |
 
 IAM không phân quyền trực tiếp từng point trong Qdrant. Quyền AWS, Kubernetes RBAC, network policy và quyền ứng dụng/DB là các lớp khác nhau, cần cấu hình đồng thời.
@@ -716,9 +713,9 @@ Baseline không cho model tự gọi tool có tác dụng phụ. Chọn contexts
 
 ### 13.5. Region và luồng dữ liệu ra provider
 
-EKS/S3 private không có nghĩa prompt không rời VPC. Bedrock nhận question/contexts theo cấu hình gọi model. Code hiện có dùng model ID dạng `us.anthropic...`, là điều cần kiểm tra như inference profile khi chốt vùng.
+Cluster/S3 private không có nghĩa prompt không rời VPC. Bedrock nhận question/contexts theo cấu hình gọi model. Code hiện có dùng model ID dạng `us.anthropic...`, là điều cần kiểm tra như inference profile khi chốt vùng.
 
-Cross-region profile có thể route request đến destination regions được profile hỗ trợ. Lưu model/profile, source region và phạm vi routing vào quyết định dữ liệu; không kết luận nơi xử lý chỉ từ tên prefix hoặc nơi đặt EKS. Baseline dùng dữ liệu công khai/mô phỏng, nhưng tài liệu vẫn phải mô tả đúng data flow. [AWS inference profiles](https://docs.aws.amazon.com/bedrock/latest/userguide/inference-profiles-support.html).
+Cross-region profile có thể route request đến destination regions được profile hỗ trợ. Lưu model/profile, source region và phạm vi routing vào quyết định dữ liệu; không kết luận nơi xử lý chỉ từ tên prefix hoặc nơi đặt cluster EC2. Baseline dùng dữ liệu công khai/mô phỏng, nhưng tài liệu vẫn phải mô tả đúng data flow. [AWS inference profiles](https://docs.aws.amazon.com/bedrock/latest/userguide/inference-profiles-support.html).
 
 ## 14. Observability và experiment tracking
 
@@ -765,6 +762,8 @@ Log JSON tối thiểu: timestamp UTC, level, event, service, environment, reque
 | `rag_inflight_requests` | Gauge | `route` |
 | `rag_build_info` | Info-style gauge | Commit/release/config version trong tập giữ hữu hạn |
 | `synthetic_rag_check_success` | Gauge | `scenario`, `environment` |
+
+Tất cả metric app có `environment` hữu hạn `dev|staging|production` từ instrumentation hoặc trusted scrape labels. SLI/dashboard/alert filter theo môi trường và traffic class; không gộp cluster thành production SLO.
 
 Các metric names này chưa tồn tại trong code. Kiệt và Phú cần thống nhất prefix/schema trước triển khai; Phúc xác nhận mẫu số SLI. `traffic_class` tách `user`, `synthetic`, `evaluation` theo nguồn đáng tin; client bên ngoài không được tự đặt nhãn để tránh bị tính lỗi.
 
@@ -853,7 +852,7 @@ Baseline dùng CPU cho BKAI và Bedrock cho generation, chưa có yêu cầu GPU
 
 Pin embedding revision và dependency; tránh mỗi Pod tự tải một model mới từ Internet lúc restart. Hai phương án cần thử: đóng gói model đã pin vào runtime image hoặc mount artifact đã kiểm tra hash từ S3/cache. Đóng gói tăng image size nhưng giảm phụ thuộc startup; tải từ S3 cần IAM, thời gian và xác minh artifact.
 
-Chọn một phương án trước benchmark release đầu; candidate/evaluator/EKS phải dùng cùng revision và preprocessing. Cache là tối ưu, không là nguồn chuẩn không có version. Cache miss cần có hành vi rõ, không tự rơi sang mock.
+Chọn một phương án trước benchmark release đầu; candidate/evaluator/cluster phải dùng cùng revision và preprocessing. Cache là tối ưu, không là nguồn chuẩn không có version. Cache miss cần có hành vi rõ, không tự rơi sang mock.
 
 ### 16.3. HPA có điều kiện
 
@@ -863,16 +862,16 @@ Mốc đầu có thể dùng replica cố định để đo. Chỉ nghiệm thu 
 
 ### 16.4. Hai loại chi phí
 
-Ràng buộc hiện tại là **Free account plan với $200 credit còn lại theo người dùng**, không phải ngân sách AWS chưa biết. Xem [phân bổ đề xuất và các điều kiện phải xác minh](aws-account-constraints.md). Phương án EC2 ~$60 trong thiết kế RAG cũ không bao gồm toàn bộ EKS stack.
+Ràng buộc hiện tại là **Free account plan với $200 credit còn lại theo người dùng**, không phải ngân sách AWS chưa biết. Xem [phân bổ đề xuất và các điều kiện phải xác minh](aws-account-constraints.md). Phương án EC2 ~$60 trong thiết kế RAG cũ không bao gồm toàn bộ stack ba EC2, storage và network.
 
 | Loại | Cách theo dõi |
 |---|---|
 | Chi phí AI | Token input/output của generator, judge và các call đánh giá khác; model/region/pricing version; retry/unknown usage |
-| Chi phí hạ tầng | EKS cluster giờ, EC2 nodes, EBS/S3, ALB/NAT, logs, data transfer và các dịch vụ thật đã bật |
+| Chi phí hạ tầng | Giờ EC2 của control plane và workers, EBS/S3, ALB/NAT, logs, data transfer và các dịch vụ thật đã bật |
 
 Ước tính token cost dùng usage thực khi biết, đơn giá có ngày/vùng/model và đơn vị rõ. Không cộng giá giả định cho usage chưa biết; ghi `unknown` và đối chiếu billing/provider. Không gọi tổng token cost là hóa đơn AWS toàn hệ thống.
 
-EKS tính phí cluster theo giờ, ngoài worker/storage/network; scale worker về 0 không loại phí cluster. Lân và Kiệt cần bảng dự toán theo lịch bật lab, ngân sách tổng và budget mỗi eval run trước khi tạo tài nguyên. Phương án tiết kiệm phải kèm cách bảo toàn/khôi phục dữ liệu. [AWS EKS Pricing](https://aws.amazon.com/eks/pricing/), [EKS cost optimization](https://docs.aws.amazon.com/eks/latest/best-practices/cost-opt.html).
+Bỏ EKS loại khoản phí managed control plane trong thiết kế mới; control-plane EC2 vẫn tiêu compute/disk. Lân và Kiệt dự toán cả ba máy theo giờ thực dùng, storage/IP/egress và budget mỗi eval run. Dừng compute không tự xóa phí EBS/IP hoặc dịch vụ khác; backup/restore và kiểm kê tài nguyên phải đi cùng lịch lab.
 
 ## 17. Failure model, backup và khôi phục
 
@@ -913,7 +912,7 @@ Recovery test ghi: release/KB, lỗi inject, thời điểm bắt đầu, thời
 
 ### 17.4. Thử lỗi có phạm vi
 
-Chạy trên staging/dataset demo. Kịch bản có mục tiêu, phạm vi resource, tín hiệu mong đợi, điều kiện dừng và cách trở về trạng thái tốt. Bắt đầu bằng thay Pod API, gián đoạn Qdrant và inject timeout qua adapter đã kiểm soát. Chưa cần Chaos Mesh chỉ để thực hiện ba phép thử này.
+Chạy trên resource được chỉ rõ trong `rag-staging` và dữ liệu thử riêng; theo dõi production trong khi thử. Mất EC2, sửa CNI/SG hoặc restore etcd ảnh hưởng cluster chung, phải có lịch bảo trì và backup riêng của cả nhóm; không coi là fault staging được cô lập. Kịch bản có mục tiêu, phạm vi resource, tín hiệu mong đợi, điều kiện dừng và cách trở về trạng thái tốt. Bắt đầu bằng thay Pod API, gián đoạn Qdrant và inject timeout qua adapter đã kiểm soát. Chưa cần Chaos Mesh chỉ để thực hiện ba phép thử này.
 
 Không xóa PVC hoặc chạy lỗi lên môi trường đang giữ dữ liệu duy nhất như phép thử đầu tiên. Thử lỗi nên kiểm tra giả thuyết recovery cụ thể, không chỉ tạo ảnh Pod đỏ cho báo cáo.
 
@@ -972,7 +971,7 @@ Các trường nội bộ như đầy đủ retrieved contexts/reference chỉ e
 
 Định nghĩa rõ precedence local CLI/env/file. Cloud runtime chỉ có một effective configuration sau resolve; tính hash từ phần không có secret ảnh hưởng semantics và report qua `/version`. Secret value không tham gia output hash công khai; thay đổi secret/provider account cần audit phù hợp.
 
-Tách semantic RAG configuration khỏi cấu hình triển khai theo môi trường. Candidate runner và EKS có thể khác Qdrant/OTLP URLs, nhưng phải khớp prompt, model/profile, embedding, retrieval, KB và các tham số mà report tuyên bố đã kiểm tra. Descriptor lưu thêm checksum cấu hình deployment; liệt kê các khác biệt được phép thay vì coi mọi config khác nhau đều tương đương. Region, deadline hoặc concurrency thay đổi ảnh hưởng phép đo cần được ghi lại và kiểm chứng ở staging.
+Tách semantic RAG configuration khỏi cấu hình triển khai theo môi trường. Candidate runner và cluster có thể khác Qdrant/OTLP URLs, nhưng phải khớp prompt, model/profile, embedding, retrieval, KB và các tham số mà report tuyên bố đã kiểm tra. Descriptor lưu thêm checksum cấu hình deployment; liệt kê các khác biệt được phép thay vì coi mọi config khác nhau đều tương đương. Region, deadline hoặc concurrency thay đổi ảnh hưởng phép đo cần được ghi lại và kiểm chứng ở staging.
 
 ### 18.3. Lệnh bàn giao giữa các phần
 
@@ -1017,10 +1016,12 @@ contracts/                  # schemas, examples không chứa secrets
 tests/                      # unit, contract, integration có phân nhóm
 datasets/                   # manifest/subsets nhỏ; artifact lớn tham chiếu S3
 deployment/                 # Dockerfile và local Compose
-infra/                      # Terraform bootstrap và AWS environment
+infra/                      # bootstrap/ và environments/shared/: một foundation state
 gitops/
   platform/                 # Argo/platform apps và dependencies
-  environments/staging/     # release descriptor và workload config
+  environments/dev/         # candidate + binding; ứng dụng tích hợp nội bộ
+  environments/staging/     # release/binding; kiểm thử phát hành
+  environments/production/  # release/binding đã duyệt từ staging
 observability/              # dashboards, alerts, collector config có version
 docs/                       # architecture, decisions, guides, runbooks, reports
 ```
@@ -1034,7 +1035,7 @@ docs/                       # architecture, decisions, guides, runbooks, reports
 3. Tách `build KB` và `open KB for serving`; kiểm tra restart và query không cần nạp lại corpus.
 4. Đóng gói image và local Compose, chốt release/config/KB identity.
 5. Đưa module đã ổn định vào package đích; giữ prototype làm tài liệu/reference có ghi trạng thái, không duy trì hai bản production logic khác nhau.
-6. Nối evaluator/gate, EKS/GitOps và telemetry theo giao diện đã nghiệm thu.
+6. Nối evaluator/gate, Kubernetes/GitOps và telemetry theo giao diện đã nghiệm thu.
 
 Tests của prototype hiện nằm ngoài `tests/` gốc; CI phải gọi đúng các bộ cần chạy hoặc chuyển tests cùng code trong PR rõ phạm vi. Không giả định `pytest` gốc đã cover toàn RAG chỉ vì có một test chunking đơn giản.
 
@@ -1042,7 +1043,7 @@ Tests của prototype hiện nằm ngoài `tests/` gốc; CI phải gọi đúng
 
 | ID | Quyết định / hướng đề xuất | Lý do và hệ quả | Trạng thái, owner |
 |---|---|---|---|
-| A01 | AWS + EKS + Argo CD | Khớp hướng nhóm; cần năng lực vận hành Kubernetes và ngân sách | Đã xác nhận hướng; Lân + Phúc |
+| A01 | AWS + ba EC2 tự dựng Kubernetes + Argo CD | 1 control plane + 2 worker; bỏ EKS, tự chịu trách nhiệm PKI/etcd/upgrade/recovery | Đã chốt bởi người dùng 20/10/2026; Lân + Phúc triển khai, chưa nghiệm thu |
 | A02 | Một API có module, ingestion chạy Job riêng | Tách vòng đời xử lý mà chưa tăng nhiều service/queue | Đề xuất; Phú + Phúc |
 | A03 | Qdrant + BKAI + Bedrock baseline | Tận dụng prototype; phải đo CPU/RAM, model access và quality | Đề xuất giữ; Phú |
 | A04 | Build/scan candidate trước, evaluate theo digest | Gắn evidence với đúng runtime artifact; registry có thể có candidate chưa được promote | Đề xuất; Vân + Phú |
@@ -1052,16 +1053,17 @@ Tests của prototype hiện nằm ngoài `tests/` gốc; CI phải gọi đúng
 | A08 | Import report từ S3 vào MLflow trong cluster | Hosted runner không cần gọi private tracking endpoint; thêm Job idempotent nhỏ | Đề xuất; Phú + Kiệt |
 | A09 | Phoenix traces, MLflow experiments, Prometheus metrics, CloudWatch logs | Mỗi dữ liệu có nơi sở hữu; tránh lưu lặp cùng trace | Đề xuất; Kiệt |
 | A10 | Một PostgreSQL lab, DB/users riêng | Giảm thành phần nhưng có điểm lỗi chung và cần backup; managed DB là phương án sau | Đề xuất; Kiệt + Lân |
-| A11 | Pod Identity cho EKS, OIDC cho GitHub | Credentials tạm và quyền theo nhiệm vụ; cần agent/SDK/trust policies | Đề xuất; Lân + Vân |
+| A11 | OIDC cho GitHub; AWS identity cho workload tự quản lý cần thiết kế lại | EKS Pod Identity không còn baseline; tách node identity với workload identity | Open phần workload; Lân + Vân + Phú |
 | A12 | SLO 99% / 95% trong 15s để hiệu chỉnh | Có nguồn từ thiết kế SRE; chưa được baseline hoặc đủ cửa sổ đo | Proposed targets; Phúc + Kiệt + Phú |
 | A13 | Redis/queue/HPA/service mesh bổ sung có điều kiện | Tránh thêm dependency trước khi có số đo; có thể mở rộng sau | Deferred; cả nhóm |
 | A14 | Python chung local/CI/Docker | Hiện CI 3.12, prototype ghi kiểm tra 3.11; phải thử compatibility | Open; Phú + Vân |
 | A15 | Region, generator/judge profiles và data routing | Ảnh hưởng quyền, độ trễ, dữ liệu và giá | Open; Phú + Lân |
-| A16 | Free account plan, $200 credit; node size/egress/lịch lab cần chốt | Người dùng xác nhận đã dùng EKS; expiry/region, tổng cost và sizing chưa đo. Áp dụng profile AWS constraints | Ràng buộc đã xác nhận; cấu hình còn Open; Lân + Kiệt + nhóm |
+| A16 | Free account plan, $200 credit; node size/egress/lịch lab cần chốt | Ba EC2 gồm control plane; expiry/region, tổng cost và sizing chưa đo. Áp dụng AWS constraints cập nhật | Ràng buộc đã xác nhận; cấu hình còn Open; Lân + Kiệt + nhóm |
 | A17 | Public domain/TLS và auth demo | Chọn port-forward trước, URL sau khi đủ điều kiện; không tuyên bố enterprise ACL | Open; Lân + Phúc |
 | A18 | KB use case, corpus coverage, dataset cuối | Cần khớp đăng ký “doanh nghiệp” và dữ liệu đấu thầu hiện có | Open; Phú + nhóm |
 | A19 | Model artifact packaging | Image chứa weights hay S3 artifact ảnh hưởng startup/size/network | Open; Phú + Lân |
 | A20 | Thresholds, sample sizes cuối, latency/budget gate | Cần baseline thật và judge calibration; không mượn số làm bằng chứng đạt | Open; Phú + Vân + Phúc |
+| A21 | Ba app environments trên một cluster/ba EC2 | Dev/staging/production tách namespace/data/config/quyền; cùng digest được promote qua gate và approval; foundation dùng chung một state | Yêu cầu ba env đã xác nhận 20/10; giảng viên chưa quy định cách tách; phương án logic là đề xuất để nhóm review và nghiệm thu; cả nhóm |
 
 Khi chốt một dòng, ghi ngày, người review, lựa chọn thay thế đã cân nhắc, bằng chứng và điều kiện cần xem lại. Không cần tạo 20 file ADR ngay; có thể tách file khi quyết định đủ phức tạp hoặc có thay đổi đáng kể.
 
@@ -1102,7 +1104,7 @@ Khi chốt một dòng, ghi ngày, người review, lựa chọn thay thế đã
 | 1 | Use case, KB, query/ingestion contract, Python | Phú + cả nhóm | Một request mẫu, một KB manifest, API/config contract thống nhất |
 | 2 | API serving, health, lỗi/deadline và mock CI | Phú + Phúc + Vân | Query/health tests và lệnh chạy đúng môi trường |
 | 3 | Docker, model packaging, data persistence | Lân + Phú | Candidate image và local integration có restart test |
-| 4 | AWS/EKS/IAM/network/storage | Lân + Phúc + Kiệt | Staging, quyền và dữ liệu bền vững, dự toán được rà |
+| 4 | AWS/EC2/Kubernetes/IAM/network/storage | Lân + Phúc + Kiệt | Foundation ba EC2; ba app env tách quyền/data, capacity và dự toán được rà |
 | 5 | Instrumentation, trace, metrics, logs | Kiệt + Phú + Phúc | Một request xuyên telemetry, counters đúng, capture policy |
 | 6 | Dataset, judge calibration, evaluator và baseline | Phú + Vân | Report thật, baseline và policy rõ; tương đương candidate/staging |
 | 7 | CI security + evaluation gate + GitOps | Vân + Phúc + Lân | PASS/FAIL/ERROR và promotion đúng digest/config/KB |

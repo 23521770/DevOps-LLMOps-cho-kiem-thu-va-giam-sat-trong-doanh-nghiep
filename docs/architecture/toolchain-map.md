@@ -1,9 +1,11 @@
 # Bản đồ công cụ theo flow của đồ án LLMOps
 
-**Nhóm:** 5 — NT548.R11. **Ngày đối chiếu:** 17/10/2026.\
+**Ba môi trường:** xem [environments.md](environments.md). Terraform tạo một foundation ba EC2; Argo có ba Applications/AppProjects cho dev/staging/production. Dev smoke trước real evaluation; quality gate PASS mới cho PR staging; staging đạt mới cho PR production được duyệt. Telemetry/data/quyền/binding tách theo env; tool trong bảng vẫn là thiết kế, chưa chứng minh chạy.
+
+**Nhóm:** 5 — NT548.R11. **Ngày cập nhật platform:** 20/10/2026.\
 **Mục đích:** giúp mỗi thành viên biết công cụ nào dùng ở bước nào, tạo đầu ra gì và ai nhận bàn giao.\
 **Trạng thái:** bản đồ theo code và thiết kế hiện có; không phải danh sách các dịch vụ đã triển khai thành công.\
-**Phạm vi lựa chọn:** giữ hướng AWS/EKS/Argo CD; Phú quyết định model/provider và chi tiết RAG sau, đồng thời thống nhất giao diện với các phần còn lại.
+**Phạm vi lựa chọn:** giữ hướng AWS/Kubernetes trên EC2/Argo CD; Phú quyết định model/provider và chi tiết RAG sau, đồng thời thống nhất giao diện với các phần còn lại.
 
 Đọc cùng [kiến trúc tổng thể](overview.md), [vòng đời LLMOps](../engineering/llmops/llmops-lifecycle.md), [kế hoạch nhóm](../project/execution-plan.md) và [ràng buộc AWS Free plan/$200](aws-account-constraints.md). Bản này giải thích vai trò công cụ, không thay policy/ngưỡng hoặc hướng dẫn triển khai chuyên môn.
 
@@ -14,12 +16,12 @@ Xem [sơ đồ high-level architecture LLMOps](llmops-high-level.md) để thấ
 | Trạng thái | Ý nghĩa |
 |---|---|
 | **Có trong repo** | Đã thấy code, test, dependency hoặc cấu hình. Không tự xác nhận công cụ đã được chạy hoặc tích hợp đầy đủ |
-| **Định hướng đã xác nhận** | Nhóm giữ AWS, EKS và Argo CD. Người dùng xác nhận đã dùng được EKS; lần viết này không kiểm kê cloud live |
+| **Định hướng đã xác nhận** | Ngày 20/10 nhóm chốt AWS, ba EC2 tự dựng Kubernetes và Argo CD; chưa kiểm kê hoặc triển khai cloud live |
 | **Đề xuất triển khai** | Có trong thiết kế nhưng chưa thấy phần tích hợp tương ứng ở snapshot source đang xem |
 | **Có điều kiện** | Cần xác minh account, quyền, tài nguyên và chi phí trước khi đưa vào lab |
 | **Phú quyết định** | Lựa chọn thuộc phần RAG/model; bảng công cụ không chốt thay Phú |
 
-Snapshot đối chiếu là nhánh docs tại commit `528357f`, cùng lần đọc lại source sau đó. Các số liệu test lịch sử nằm trong [audit 16/10](../evidence/reports/project-audit-2026-10-16.md); không được hiểu là kết quả chạy lại trong tài liệu này.
+Snapshot source ban đầu là nhánh docs tại commit `528357f`; cập nhật platform ngày 20/10 là quyết định thiết kế, chưa phải kiểm thử source mới. Xem [baseline ba EC2](../engineering/infrastucture/kubernetes-on-ec2.md). Các số liệu test lịch sử nằm trong [audit 16/10](../evidence/reports/project-audit-2026-10-16.md); không được hiểu là kết quả chạy lại trong tài liệu này.
 
 ## 2. Flow phát triển và phát hành
 
@@ -28,12 +30,13 @@ flowchart TB
     A["Issue, code và PR: Git/GitHub"] --> B["CI: GitHub Actions chạy tests và security"]
     B --> C["Build Docker image, scan bằng Trivy"]
     C --> D["Candidate registry: Amazon ECR, định danh bằng digest"]
-    D --> E["Evaluation: evaluator/Ragas, dataset và baseline"]
+    D --> DV["PR dev / Argo dev / smoke nội bộ"]
+    DV --> E["Evaluation: evaluator/Ragas, dataset và baseline"]
     E --> F{"Quality gate"}
     F -->|FAIL hoặc ERROR| X["Giữ release hiện tại; sửa issue/candidate"]
     X --> A
-    F -->|PASS và review| G["Promotion PR: manifests và release descriptor"]
-    G --> H["Argo CD reconcile workload trên EKS"]
+    F -->|PASS và review| G["PR staging rồi PR production có evidence/review"]
+    G --> H["Argo staging acceptance → production được duyệt"]
     H --> I["Smoke, query, version và telemetry"]
     I --> J["Quan sát và feedback; tạo việc cải tiến"]
     J --> A
@@ -53,8 +56,8 @@ flowchart TB
 | 7. Lưu candidate | Amazon ECR | Lưu image bất biến theo digest cho evaluation và deployment | Vân + Lân | Hướng thiết kế; quyền/account và repository thực tế cần xác minh |
 | 8. Đánh giá hành vi | Evaluator Python; Ragas theo hướng hiện có | Dataset + candidate + baseline → outputs/scores/errors/usage từng case | Phú; Vân nối CI | Chưa có evaluator tích hợp. Phú chốt implementation, metrics và judge |
 | 9. Quyết định phát hành | Quality gate do nhóm triển khai | Kiểm identity, coverage, report, baseline và policy → PASS/FAIL/ERROR có lý do | Vân + Phú | Có test tham chiếu `ci.quality_gate`, chưa có module đó trong source |
-| 10. Promotion | GitHub PR, Kubernetes manifests, release descriptor | Đề xuất đúng image/config/KB đã đạt sang môi trường đích | Vân → Phúc review/nhận | Đề xuất; chưa thấy manifests/release implementation |
-| 11. Reconcile và chạy workload | Argo CD, Kubernetes trên Amazon EKS | Desired state trong Git → workload; ghi revision và release thực chạy | Phúc + Lân | Định hướng đã xác nhận; EKS theo thông tin người dùng; chưa nghiệm thu Argo/workload từ repo |
+| 10. Promotion | GitHub PR, Kubernetes manifests, release descriptor | Dev nhận candidate đã test/security; PASS → staging acceptance → production approval; cùng digest/semantic config/KB content | Vân → Phúc review/nhận | Đề xuất; chưa thấy manifests/release implementation |
+| 11. Reconcile và chạy workload | Argo CD, Kubernetes tự quản lý trên ba EC2 | Desired state trong Git → workload; ghi revision và release thực chạy | Phúc + Lân | Định hướng đã xác nhận; ba EC2 theo quyết định 20/10; chưa nghiệm thu cluster/Argo/workload |
 | 12. Xác minh và phục hồi | Smoke tests Python/HTTP, kubectl, Git revert phù hợp | Kiểm health/query/version; khôi phục bộ release tương thích khi cần | Phúc; phối hợp Phú/Lân/Kiệt | Thiết kế SRE đã có; chưa có API/smoke/GitOps tích hợp |
 
 GitHub Actions là nền tảng tự động hóa workflows; Argo CD là công cụ GitOps CD cho Kubernetes. Trong flow nhóm, CI tạo artifacts/evidence và đề xuất promotion; Argo CD lấy desired state đã được duyệt từ Git để reconcile. [GitHub Actions](https://docs.github.com/en/actions/get-started/understand-github-actions), [Argo CD](https://argo-cd.readthedocs.io/en/stable/).
@@ -128,7 +131,7 @@ Ragas có nhiều metric cho các khía cạnh khác nhau; Phú cần chốt inp
 | Công cụ/dịch vụ | Phần của flow | Đầu ra và ranh giới | Chủ trì / điều kiện |
 |---|---|---|---|
 | Terraform | Chuẩn bị/thay đổi hạ tầng | IaC, state, plan và outputs; tách quyền sở hữu với GitOps workload | Lân; chưa có Terraform trong repo |
-| Amazon VPC, EC2 node group, EKS | Nền chạy workload | Network, compute, cluster và capacity profile | Lân; kiểm kê tài nguyên đang có trước khi tạo thêm |
+| Amazon VPC, ba EC2 và Kubernetes tự quản lý | Nền chạy workload | 1 control plane + 2 worker; runtime/CNI, bootstrap, etcd backup và capacity profile | Lân; kiểm kê tài nguyên đang có trước khi tạo thêm |
 | AWS IAM | Quyền của CI/workload/người dùng | Roles/policies theo nhiệm vụ; tách push registry với quyền invoke model | Lân, phối hợp Vân/Phú |
 | GitHub OIDC → AWS | Trusted CI cần truy cập AWS | Credentials tạm theo trust policy; không hard-code access key vào workflow | Lân + Vân; cần xác minh cấu hình/account |
 | Kubernetes manifests và kubectl | Khai báo/kiểm tra workload | Deployment/Service/config/probes/resources; Argo quản lý desired state ứng dụng | Phúc; chưa có manifests tích hợp |
@@ -149,14 +152,14 @@ Không mặc định thêm Helm, service mesh, Redis, GPU, nhiều cluster hoặ
 | Mốc | Công cụ ưu tiên | Điều kiện để đi tiếp |
 |---|---|---|
 | 1. Một flow local | Python, pytest, GitHub Actions, Docker/Compose, mock/fixture và Qdrant hiện có | App contract, health/query, tests và report chạy được; mock có nhãn rõ |
-| 2. Một đường phát hành lab | Security tools, ECR, Terraform phần cần thiết, EKS, Argo CD | Quyền/cost đã xác minh; đúng artifact đi tới query sau deploy |
+| 2. Ba app env trong một lab chung | Security tools, ECR, Terraform, bootstrap Kubernetes trên EC2, Argo CD | Quyền/cost/capacity cho cả ba đã xác minh; data/config/quyền riêng và query/version từng env |
 | 3. Đánh giá chất lượng thật | Evaluator/Ragas và provider/judge do Phú chọn | Dataset/rubric, baseline, identity và budget trước khi chạy |
 | 4. Quan sát và phục hồi | Instrumentation/Phoenix, Prometheus/Grafana, alerts và backup phù hợp | Trace/metrics có dữ liệu thật; có owner/runbook và query sau recovery |
 | 5. So sánh và lưu trữ rộng hơn | MLflow, PostgreSQL/backend, S3 hoặc CloudWatch theo nhu cầu | Có giá trị sử dụng rõ, tài nguyên/retention và chi phí đã đo |
 
-Thứ tự xây các năng lực có thể đan xen: có thể đưa mock lên EKS để thử deployment, nhưng **release RAG thật vẫn phải qua evaluation/gate trước promotion**. Bảng ưu tiên không cho phép bỏ gate trong flow mục 2.
+Thứ tự xây các năng lực có thể đan xen: có thể đưa mock lên Kubernetes/EC2 để thử deployment, nhưng **release RAG thật vẫn phải qua evaluation/gate trước promotion staging/production**. Bảng ưu tiên không cho phép bỏ gate trong flow mục 2.
 
-$200 credit và Free account plan là thông tin người dùng cung cấp; Billing/expiry chưa được đối chiếu live. ECR, S3, Bedrock, loại EC2 và các tính năng khác phải được xác minh riêng; không suy từ EKS đã dùng được. Không tự chuyển Paid plan. Xem [ràng buộc tài khoản của nhóm](aws-account-constraints.md) và [AWS: Choosing a plan](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html).
+$200 credit và Free account plan là thông tin người dùng cung cấp; Billing/expiry chưa được đối chiếu live. ECR, S3, Bedrock, loại EC2 và các tính năng khác phải được xác minh riêng; xác minh trực tiếp, không suy từ thông tin account trước đây. Không tự chuyển Paid plan. Xem [ràng buộc tài khoản của nhóm](aws-account-constraints.md) và [AWS: Choosing a plan](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html).
 
 Không bật toàn bộ stack thường trực chỉ để có đủ dashboard. Instrument app và lưu reports đúng trước; bổ sung từng backend khi đã biết nhu cầu. Quyền model/provider của Phú cũng phải đi cùng budget thực, không giả định credits AWS thanh toán mọi API bên ngoài.
 
@@ -164,7 +167,7 @@ Không bật toàn bộ stack thường trực chỉ để có đủ dashboard. 
 
 | Thành viên | Công cụ cần làm sâu | Đầu ra cho đồng đội |
 |---|---|---|
-| **Lân** | Docker/Compose, Terraform, AWS/EKS/IAM/ECR/storage | Build/runtime contract; hạ tầng và quyền phù hợp; storage/backup; cost record |
+| **Lân** | Docker/Compose, Terraform, AWS/Kubernetes trên EC2/IAM/ECR/storage | Build/runtime contract; hạ tầng và quyền phù hợp; storage/backup; cost record |
 | **Vân** | GitHub Actions, pytest/Ruff, Bandit/pip-audit/Trivy, gate và registry workflow | Checks/report thật; image digest; quyết định gate và promotion PR |
 | **Phú** | RAG/data/model do mình chọn, evaluator/Ragas theo quyết định, experiments | API/ingestion/evaluation contract; KB/config/model identities; outputs/baseline; report dùng được |
 | **Kiệt** | OpenTelemetry/OpenInference, Phoenix, Prometheus/Grafana/Alertmanager; tracking backend khi cần | Instrumentation, trace lookup, metric/dashboard/alert và usage/cost |

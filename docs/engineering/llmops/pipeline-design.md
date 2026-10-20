@@ -1,3 +1,7 @@
+> **Platform update 20/10/2026:** nhóm chốt Kubernetes tự quản lý trên ba EC2, bỏ EKS; xem [baseline hạ tầng](../infrastucture/kubernetes-on-ec2.md). Nội dung/ngưỡng/dự toán RAG cũ bên dưới là tham khảo theo thời điểm; model/provider và implementation RAG do Phú quyết định, không suy thành lựa chọn mới đã chốt.
+
+**Đồng bộ môi trường 20/10/2026:** [environments.md](../../architecture/environments.md) là contract cho ba app env dev/staging/production, DB/PVC/credentials riêng và KB promotion theo artifact đã duyệt. Split Dev/CI/Holdout trong tài liệu này là split đánh giá, không phải môi trường triển khai. Các model/metrics/ngưỡng/RAG dưới đây vẫn là baseline đề xuất để Phú xác minh; ngân sách hiện hành theo [AWS constraints](../../architecture/aws-account-constraints.md).
+
 > Thiết kế chuyên môn RAG v2.7 ngày 04/10/2026. Đối chiếu các lựa chọn, ngưỡng và hạ tầng với [kiến trúc tổng thể](../../architecture/overview.md) trước khi chốt triển khai.
 
 > **Rà soát 16/10:** dự toán ~$60 ở mục 7 là phương án EC2 cũ, không bao gồm toàn bộ EKS stack. Hiện nhóm dùng Free account plan, còn $200 theo người dùng; áp dụng [ràng buộc AWS](../../architecture/aws-account-constraints.md). Bộ ngưỡng, cỡ mẫu, budget/run và schema bên dưới còn khác CI/CD; chưa có policy thực thi thống nhất. Xem [bảng chênh lệch](../../evidence/reports/project-audit-2026-10-16.md#6-docs-hiện-đã-hợp-lý-chưa). Markdown này là nguồn sửa; HTML/ảnh cạnh nó là bản xuất theo thời điểm.
@@ -506,6 +510,6 @@ Nguồn: [Bảng giá Anthropic trên Bedrock, 27/05/2026](https://www-cdn.anthr
 | **Smoke test** | 10 QA Dev | Đo số request, token và chi phí thực của 4 metrics; dùng để dự toán các run sau. |
 | **CI / Holdout** | CI **100 QA** (rút gọn: 50); Holdout **100 QA**; thêm ca hành vi | $C_{run}\approx nC_{QA}+C_{behavior}$; cap **$5/run**, vượt cap trả `ERROR`. |
 | **EC2 + EBS, 2 tháng** | Dự trù **~$35**, EC2 176h/tháng | Dừng EC2 khi không dùng; đo RAM, CPU credit và dung lượng để điều chỉnh. |
-| **Bedrock toàn đồ án** | Phân bổ **$20** | Gồm Dev/CI/Holdout, demo, hiệu chỉnh Judge và retry; điều chỉnh tần suất CI theo chi phí smoke test. |
+| **Model generator/judge toàn đồ án** | Theo trần lập kế hoạch trong [AWS constraints](../../architecture/aws-account-constraints.md), chưa phải phân bổ đã duyệt | Gồm ba app env, evaluation Dev/CI/Holdout, demo, calibration và retry; Phú/Kiệt dự toán lại theo provider và smoke thực. Không cộng riêng $20 từ bản thiết kế cũ. |
 | **Dự phòng khác** | **$5** | Mạng, log và phát sinh hạ tầng; giảm số lượt chạy nếu gần hết ngân sách. |
 | **Ngân sách mục tiêu** | **$60** (~1.500.000 VNĐ) | Là kế hoạch chi tiêu, chưa cam kết đủ một số lượt evaluation cố định. |

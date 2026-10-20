@@ -1,10 +1,14 @@
 # Ghi chép nghiên cứu và rà soát kiến trúc
 
+**Bổ sung nghiên cứu 20/10 — ba môi trường:** [environments.md](environments.md) tổng hợp quyết định shared cluster, namespace/RBAC/NetworkPolicy/quota, AppProjects, promotion và Terraform state với nguồn Kubernetes/Argo/HashiCorp/GitHub chính thức. Các ghi chép ngày 16/10 bên dưới là cơ sở nghiên cứu theo thời điểm; baseline môi trường hiện hành đọc tài liệu mới.
+
 Ngày đối chiếu: 16/10/2026. Áp dụng cho [kiến trúc tổng thể](overview.md); v0.2 bổ sung [audit repo](../evidence/reports/project-audit-2026-10-16.md) và [ràng buộc AWS Free plan/$200](aws-account-constraints.md). Các lựa chọn dịch vụ bên dưới cần đọc cùng profile lab, không phải danh sách dịch vụ đã được tài khoản cấp quyền.
+
+> **Cập nhật 20/10/2026:** các nguồn EKS trong bản nghiên cứu gốc giữ để đối chiếu, không còn là hướng dẫn cấu hình hiện hành. Baseline hiện tại và các ràng buộc cloud integration được ghi ở [Kubernetes trên ba EC2](../engineering/infrastucture/kubernetes-on-ec2.md).
 
 ## 1. Phạm vi và cách phân biệt bằng chứng
 
-Đầu vào gồm sơ đồ bảy khối gửi trong cuộc trao đổi, source local tại `f1757ae`, thiết kế CI/CD/SRE/RAG và kế hoạch nhóm. Hướng AWS/EKS/Argo CD đã được xác nhận. Các tài liệu bên ngoài dưới đây là nguồn chính thức của tổ chức/công cụ; không dùng bài tổng hợp bên thứ ba làm căn cứ cho đặc tính kỹ thuật.
+Đầu vào gồm sơ đồ bảy khối gửi trong cuộc trao đổi, source local tại `f1757ae`, thiết kế CI/CD/SRE/RAG và kế hoạch nhóm. Hướng AWS/EKS/Argo CD thuộc nghiên cứu ban đầu; ngày 20/10/2026 người dùng chốt thay EKS bằng ba EC2 tự dựng Kubernetes. Các tài liệu bên ngoài dưới đây là nguồn chính thức của tổ chức/công cụ; không dùng bài tổng hợp bên thứ ba làm căn cứ cho đặc tính kỹ thuật.
 
 Có ba mức thông tin:
 
@@ -124,3 +128,13 @@ Các URL dưới đây được đọc/đối chiếu trong ngày 16/10/2026. T�
 - Các mục tiêu, retention và topology chi phí cần được chốt bằng dữ liệu của nhóm, không thể xác nhận chỉ bằng việc đọc tài liệu nhà cung cấp.
 
 Những giới hạn này được đưa thành decision/deep dive trong tài liệu chính. Bản kiến trúc có thể dùng ngay để học và thống nhất giao diện; kết quả triển khai phải được bổ sung bằng bằng chứng thực chạy ở các bước sau.
+
+
+## Bổ sung nghiên cứu platform ngày 20/10/2026
+
+- Quyết định mới: ba EC2 tự dựng Kubernetes, baseline 1 control plane + 2 worker và Argo CD; loại EKS khỏi triển khai mới.
+- [Kubeadm: tạo cluster](https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/create-cluster-kubeadm/): bootstrap/CNI, quản trị và phạm vi đội tự vận hành.
+- [Kubernetes HA topology](https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/ha-topology/): baseline một control plane không phải HA.
+- [AWS EBS CSI installation](https://github.com/kubernetes-sigs/aws-ebs-csi-driver/blob/master/docs/install.md): tích hợp storage ngoài EKS managed add-on.
+- [AWS NAT instances](https://docs.aws.amazon.com/vpc/latest/userguide/VPC_NAT_Instance.html): NAT EC2 riêng là tài nguyên bổ sung ngoài ba máy Kubernetes, nếu được chọn.
+- Cấu hình public/private, số AZ, egress, workload identity và Kubernetes/CNI version vẫn Open; nghiên cứu này không xác nhận triển khai AWS hoặc phép đo mới.

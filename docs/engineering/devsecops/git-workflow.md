@@ -1,5 +1,7 @@
 # Quy trình làm việc với Git
 
+**Ba môi trường:** dùng cùng `main` và PR sửa `gitops/environments/dev|staging|production`, không cần ba nhánh code dài hạn. Staging chỉ nhận candidate PASS; production phải có staging evidence và reviewer độc lập. Xem [CI/CD hiện hành](ci-cd-design.md).
+
 ## 1. Nhánh chính
 - main chứa code đã được review và kiểm tra.
 - Các thay đổi được đưa vào main thông qua Pull Request.

@@ -1,6 +1,8 @@
 # SRE Architecture — Enterprise RAG Platform
 
-> **Cập nhật bối cảnh 16/10/2026:** nhóm đã xác nhận AWS + EKS + Argo CD; người dùng báo đã dùng được EKS trên Free account plan và còn $200 credit. Các đoạn bên dưới để mở EKS/ECS/EC2 ghi lại bối cảnh thiết kế ngày 11/10; không dùng để mở lại quyết định nền tảng. Topology, capacity và phép đo vẫn chưa nghiệm thu. Đọc [hiện trạng](../../evidence/reports/project-audit-2026-10-16.md) và [ràng buộc AWS](../../architecture/aws-account-constraints.md) trước khi triển khai.
+**Environment contract — 20/10/2026:** [dev/staging/production design](../../architecture/environments.md) proposes three app namespaces on the shared three-EC2 cluster. Environment-scoped RBAC/data/network/quota and production PR approval are required; SLI/alerts use trusted environment + traffic-class labels. Staging Pod/dependency faults are scoped; node/CNI/etcd drills affect the whole cluster and need a maintenance window. No independent-cluster or HA claim.
+
+> **Cập nhật quyết định 20/10/2026:** người dùng chốt Kubernetes tự quản lý trên ba EC2 (1 control plane + 2 worker) và Argo CD; bỏ EKS. Các ví dụ/platform alternatives cũ bên dưới giữ bối cảnh lịch sử, không mở lại lựa chọn nền tảng. Baseline chưa có HA control plane; cấu hình/replica và SLO chưa được nghiệm thu. Đọc [baseline ba EC2](../infrastucture/kubernetes-on-ec2.md) và [AWS constraints](../../architecture/aws-account-constraints.md).
 
 > **Status:** Draft / Proposed Design (not yet implemented or approved)  
 > **Owner:** Phan Dinh Phuc — GitOps, SRE & Chaos Engineering  
@@ -92,7 +94,7 @@ flowchart LR
     AM --> Owner["Responder / Runbook"]
 ```
 
-**Deployment decision gate:** Argo CD requires Kubernetes. If Lan selects **ECS or plain EC2** instead of EKS or another Kubernetes platform, retain the SRE concepts but replace the Kubernetes-specific health management and GitOps delivery design with supported alternatives. Do **not** introduce Kubernetes solely to meet the tool list.
+**Deployment decision — updated 20/10/2026:** Kubernetes on three self-managed EC2 instances and Argo CD are selected. This is Kubernetes on EC2, not plain EC2 without Kubernetes. Initial topology is one control plane and two workers; no control-plane HA claim. Bootstrap, etcd/PKI recovery and AWS integration must be validated.
 
 ## 4. Reliability Components and Ownership
 
@@ -274,7 +276,7 @@ Dates are taken from the current team plan; this file does **not** indicate that
 
 | Decision | Owner(s) | Needed by | Status |
 |---|---|---|---|
-| Compute platform: EKS/Kubernetes vs ECS/EC2 | Lan + team | Before probe/GitOps manifests | **Open** |
+| Compute platform: self-managed Kubernetes on 3 EC2 | Lan + Phuc | 1 control plane + 2 workers; size/network/bootstrap details pending | **Selected 20/10/2026; not deployed** |
 | Public `/ask` route, HTTP error schema, streaming mode | Tran Phu | GD2–3 | **Open** |
 | Is ingestion async? Queue and worker runtime? | Tran Phu + Lan | Before ingestion SLI | **Open** |
 | SLO thresholds and what counts as good/bad | Phuc + Tran Phu + team | GD4 | **Proposed** |

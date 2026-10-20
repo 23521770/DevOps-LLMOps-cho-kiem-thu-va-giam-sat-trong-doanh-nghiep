@@ -1,5 +1,7 @@
 # Document Title
 
+Khi viết thiết kế cho đồ án này, dùng [contract dev/staging/production](../architecture/environments.md): ghi tài nguyên dùng chung/tách riêng, quyền/data/budget/promotion và acceptance theo môi trường. Không coi ba file cấu hình là bằng chứng ba môi trường đã chạy.
+
 **Owner:** <người chịu trách nhiệm>
 **Reviewers:** <người nhận bàn giao / reviewer>
 **Status:** <Draft / Accepted / Implemented / Verified / Historical>

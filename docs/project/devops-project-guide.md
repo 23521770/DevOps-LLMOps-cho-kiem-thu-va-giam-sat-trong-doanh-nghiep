@@ -1,9 +1,11 @@
 # Làm đồ án DevOps có ý nghĩa: từ một thay đổi đến bằng chứng vận hành
 
+**Thiết kế môi trường cập nhật 20/10:** [dev → staging → production](../architecture/environments.md) là ba app env bắt buộc trên một cluster/ba EC2 đề xuất. Local/CI không thay dev triển khai; production nhận cùng candidate đã được đánh giá và staging acceptance, qua PR review độc lập. Demo/các kịch bản dưới đây đọc cùng acceptance matrix ENV-01–ENV-12.
+
 **Đối tượng:** nhóm 5, NT548.R11; thành viên mới học DevOps và người review đồ án.\
 **Ngày nghiên cứu:** 16/10/2026. **Trạng thái:** hướng dẫn và rubric đề xuất, chưa phải kết quả nghiệm thu.\
 **Owner đề xuất:** cả nhóm; người điều phối do nhóm thống nhất. Mỗi phần cần người nhận bàn giao review.\
-**Bối cảnh:** RAG prototype hiện có; hướng AWS/EKS/Argo CD; Free account plan, còn $200 credit theo xác nhận của người dùng.
+**Bối cảnh:** RAG prototype hiện có; hướng AWS/Kubernetes trên EC2/Argo CD; Free account plan, còn $200 credit theo xác nhận của người dùng.
 
 Tài liệu này trả lời **đồ án cần chứng minh điều gì và cách thể hiện**. Chi tiết triển khai nằm trong [kiến trúc](../architecture/overview.md), [kế hoạch tuần](execution-plan.md) và thiết kế chuyên môn. Hiện trạng có bằng chứng nằm ở [audit 16/10](../evidence/reports/project-audit-2026-10-16.md); không suy từ các flow bên dưới rằng nhóm đã triển khai xong.
 
@@ -39,7 +41,7 @@ Vì vậy, nhóm thực hành triết lý ngay khi thống nhất giao diện, r
 
 ### 1.2. Đầu ra cuối kỳ có thể phát biểu thế nào?
 
-> Nhóm xây dựng và thực nghiệm một quy trình phát hành ứng dụng RAG trên AWS/EKS: truy vết từ commit đến release, đánh giá trước promotion, quan sát sau triển khai, kiểm chứng phục hồi và đo chi phí. Nhóm báo cáo kết quả trong phạm vi lab và dữ liệu thực đã kiểm tra.
+> Nhóm xây dựng và thực nghiệm một quy trình phát hành ứng dụng RAG trên AWS/Kubernetes trên EC2: truy vết từ commit đến release, đánh giá trước promotion, quan sát sau triển khai, kiểm chứng phục hồi và đo chi phí. Nhóm báo cáo kết quả trong phạm vi lab và dữ liệu thực đã kiểm tra.
 
 Đây là mục tiêu. Chỉ chuyển thành lời khẳng định đã hoàn thành khi có bằng chứng tương ứng.
 
@@ -84,7 +86,7 @@ Một lần sửa được pipeline hỏng có chẩn đoán rõ là bằng ch�
 | Hạ tầng và dữ liệu | IaC, identity/network/storage, KB version, backup/restore | Người vận hành và người dựng lại môi trường |
 | Cách làm việc | Issue, review, tiêu chí bàn giao, incident review | Cả nhóm |
 
-Nhóm tích hợp GitHub Actions, EKS, Argo CD, Qdrant và các công cụ quan sát để tạo khả năng trên; không cần tự viết lại những sản phẩm đó. Một API RAG có module rõ và một đường triển khai đủ kiểm chứng phù hợp hơn việc mở rộng kiến trúc trước khi các phần nối được với nhau.
+Nhóm tích hợp GitHub Actions, Kubernetes tự quản lý trên ba EC2, Argo CD, Qdrant và các công cụ quan sát để tạo khả năng trên; không cần tự viết lại những sản phẩm đó. Một API RAG có module rõ và một đường triển khai đủ kiểm chứng phù hợp hơn việc mở rộng kiến trúc trước khi các phần nối được với nhau.
 
 DORA nhấn mạnh khả năng test/deploy độc lập và contract rõ; lựa chọn công nghệ mới không tự tạo ra những khả năng này. Áp dụng ở quy mô nhóm là mỗi người có thể kiểm tra phần mình qua contract/mock, đồng thời thường xuyên tích hợp vào một kết quả chung. [Nguồn: Loosely coupled teams](https://dora.dev/capabilities/loosely-coupled-teams/).
 
@@ -112,14 +114,15 @@ flowchart TB
     D -->|Chưa đạt| C
     D -->|Đạt| E["Merge trusted source vào main"]
     E --> F["Build và scan image candidate; lưu digest"]
-    F -->|Build và security đạt| G["Evaluation đúng image, KB và config"]
+    F -->|Build và security đạt| DV["Dev: promotion PR / Argo / smoke"]
+    DV --> G["Evaluation đúng image, KB và config"]
     F -->|Lỗi hoặc policy không đạt| X
     G --> H{"Quality gate"}
-    H -->|FAIL hoặc ERROR| X["Giữ release hiện tại; đưa lỗi về issue"]
+    H -->|FAIL hoặc ERROR| X["Giữ staging/production; đưa lỗi về issue"]
     X --> B
-    H -->|PASS| I["PR promotion theo digest và release descriptor"]
+    H -->|PASS| I["PR staging → acceptance → PR production được duyệt"]
     I --> J["Review rồi merge desired state"]
-    J --> K["Argo CD reconcile EKS lab"]
+    J --> K["Argo staging/production trên cluster EC2 chung"]
     K --> L{"Rollout và query smoke đạt?"}
     L -->|Đạt| M["Quan sát request, quality, latency và cost"]
     L -->|Không đạt| N["Điều tra, rollback hoặc mitigation phù hợp"]
@@ -141,7 +144,7 @@ flowchart TB
 | 6. Candidate | Build một image, test/scan image đó; đưa registry candidate nếu cần | Image digest + nguồn commit + scan/build report |
 | 7. Evaluation | Trusted job chạy đúng candidate với KB/config/dataset đã pin; generator/judge thật trong budget | Case outputs, evaluator identity, counts, cost và gate reason |
 | 8. Promotion | Gate PASS cho phép đề xuất desired state mới; người review chốt | PR manifest/release descriptor; không rebuild image |
-| 9. Reconcile | Argo CD lấy desired state đã merge và áp dụng vào EKS | Git revision, image digest, config/KB version đang dùng |
+| 9. Reconcile | Argo CD lấy desired state đã merge và áp dụng vào Kubernetes tự quản lý trên EC2 | Git revision, image digest, config/KB version đang dùng |
 | 10. Verify | Kiểm tra rollout/probes và gọi query thực qua đường truy cập lab | Response đúng contract, citation/source phù hợp, request/trace ID |
 | 11. Observe | Theo dõi service và phản hồi người sử dụng | Lỗi/latency, trace, token/cost, release context |
 | 12. Improve | Tạo issue cải tiến từ sự cố, đánh giá hoặc nút thắt | Có owner, thay đổi/test tiếp theo và phép đo lại |
@@ -236,7 +239,7 @@ Nhóm nên tách số đo quy trình phát hành, số đo phục vụ người 
 
 ### 6.1. Dòng thay đổi — tham khảo DORA
 
-Hướng dẫn DORA hiện trình bày **năm** metric. Bảng dưới tóm tắt; số đo trên EKS lab của nhóm phải ghi là proxy trong lab, vì định nghĩa DORA gốc nói tới production. [Nguồn: DORA metrics](https://dora.dev/guides/dora-metrics/).
+Hướng dẫn DORA hiện trình bày **năm** metric. Bảng dưới tóm tắt; số đo trên Kubernetes lab trên EC2 của nhóm phải ghi là proxy trong lab, vì định nghĩa DORA gốc nói tới production. [Nguồn: DORA metrics](https://dora.dev/guides/dora-metrics/).
 
 | Metric | Ý nghĩa |
 |---|---|
@@ -321,13 +324,13 @@ Theo [audit 16/10](../evidence/reports/project-audit-2026-10-16.md), nhóm có p
 |---|---|---|
 | 0. Khôi phục nền đáng tin | Xử lý vấn đề private key đã ghi trong audit; thống nhất package/Python/dependencies; CI chạy đúng suite và có ca fail thật | Fresh setup + root CI có bằng chứng; phân loại rõ mock và real |
 | 1. Một luồng local đủ tích hợp | API query, health, image, Qdrant, config/KB có phiên bản; instrumentation ban đầu | Thành viên khác chạy được query và tìm lỗi theo ID |
-| 2. Một release EKS lab | Kiểm kê hạ tầng đã có; dựng/đối chiếu IaC; Argo nhận desired state; đúng digest; query/storage check | Chuỗi commit → workload và thao tác quay về release cũ có kiểm tra |
+| 2. Một release Kubernetes lab trên EC2 | Kiểm kê hạ tầng đã có; dựng/đối chiếu IaC; Argo nhận desired state; đúng digest; query/storage check | Chuỗi commit → workload và thao tác quay về release cũ có kiểm tra |
 | 3. Gate chất lượng RAG thật | Dataset có căn cứ, model access, cost pilot, baseline/policy/schema thống nhất; PASS/FAIL/ERROR đều được thử | Kịch bản regression bị chặn; release tốt được promotion |
 | 4. Đo và cải thiện | Kịch bản phục hồi, cost ledger, đo trước/sau một cải tiến và người khác chạy lại | Báo cáo thực nghiệm, runbook và bộ demo có evidence |
 
 Các chặng có thể chồng lấn phần độc lập. Chặng 2 có thể dùng mock để tích hợp hạ tầng, nhưng **chưa được gọi là release đã đạt quality RAG thật** cho tới khi chặng 3 hoàn tất.
 
-Với Free plan/$200, giữ một EKS lab dùng chung và lịch sử dụng có dự toán. Instrument ứng dụng trước, đưa backend quan sát lên dần theo tài nguyên đo. Port-forward là đường truy cập đủ cho demo kỹ thuật nội bộ khi nhóm có quyền; URL public, ALB/NAT, GPU hoặc managed stack cần quyết định riêng. Không tăng số dịch vụ chỉ để làm sơ đồ lớn hơn. Áp dụng [AWS constraints](../architecture/aws-account-constraints.md), bao gồm expiry và chi phí khi cluster chờ giữa các buổi.
+Với Free plan/$200, giữ một cluster Kubernetes trên ba EC2 dùng chung với ba app env tách biệt và lịch sử dụng có dự toán. Instrument ứng dụng trước, đưa backend quan sát lên dần theo tài nguyên đo. Port-forward là đường truy cập đủ cho demo kỹ thuật nội bộ khi nhóm có quyền; URL public, ALB/NAT, GPU hoặc managed stack cần quyết định riêng. Không tăng số dịch vụ chỉ để làm sơ đồ lớn hơn. Áp dụng [AWS constraints](../architecture/aws-account-constraints.md), bao gồm expiry và chi phí khi cluster chờ giữa các buổi.
 
 Phần gây ấn tượng nên ưu tiên hoàn thành là **một thay đổi có thể truy vết, một regression thật bị chặn và một lần phục hồi có xác nhận**, rồi tăng độ sâu ở những phần này.
 
@@ -379,7 +382,7 @@ Một người kể câu chuyện chính; người phụ trách từng phần tr
 | Làm sao biết image được đánh giá là image đang chạy? | Đối chiếu digest, config/KB và GitOps revision |
 | Argo Synced/Healthy có đủ kết luận không? | Mở query kiểm tra và dữ liệu quan sát sau rollout |
 | Vì sao rollback mà vẫn có thể lỗi? | Nêu dependency/data/config và biện pháp phục hồi phù hợp |
-| EKS/Argo CD đã giúp gì trong kết quả của nhóm? | Nêu khả năng tái tạo/reconcile/version/recovery đã thử cùng chi phí và giới hạn |
+| Kubernetes/EC2 và Argo CD đã giúp gì trong kết quả của nhóm? | Nêu khả năng tái tạo/reconcile/version/recovery đã thử cùng chi phí và giới hạn |
 | Em đã trực tiếp làm phần nào? | Mở PR/issue/evidence cá nhân và phần phối hợp, nói rõ việc chưa làm |
 | Số đo này có chứng minh production readiness không? | Nêu đúng môi trường lab, dữ liệu, tải, thời gian và các rủi ro còn lại |
 

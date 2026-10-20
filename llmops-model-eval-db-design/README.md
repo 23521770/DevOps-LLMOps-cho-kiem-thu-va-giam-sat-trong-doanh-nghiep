@@ -1,5 +1,7 @@
 > Tài liệu thiết kế đã được gom về [docs/](../docs/README.md). Bắt đầu từ [kiến trúc tổng thể](../docs/architecture/overview.md) và [kế hoạch nhóm](../docs/project/execution-plan.md). README này tiếp tục hướng dẫn phần RAG/dataset/prototype.
 
+**Phạm vi triển khai:** lệnh prototype/local ở đây chưa tạo dev/staging/production. Xem [thiết kế ba môi trường](../docs/architecture/environments.md) cho namespace/data/credentials/release bindings và promotion; mock/CLI local không thay thế bằng chứng ba môi trường trên cluster.
+
 # Hệ Thống LLMOps Cho Ứng Dụng RAG Doanh Nghiệp (Pháp Luật Đấu Thầu)
 
 > **Chạy prototype GĐ2:** xem [GUIDE.md](rag_prototype/GUIDE.md) để cấu hình BKAI thật, AWS Bedrock, `.env` và Qdrant Docker. Mặc định hiện tại nạp 1 văn bản, 10 Điều đầu từ corpus đã xử lý. Mock chỉ kiểm tra luồng; chương trình không tự fallback từ BKAI sang mock.

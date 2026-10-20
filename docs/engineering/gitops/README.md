@@ -1,5 +1,7 @@
 # GitOps, SRE và phục hồi
 
+Thiết kế mới: [ba môi trường, ba Argo Applications/AppProjects](../../architecture/environments.md), policy/data/bindings riêng và acceptance ENV-01–ENV-12. Thử lỗi node/cluster ảnh hưởng cả ba, cần lịch bảo trì riêng.
+
 **Phụ trách:** Phan Đình Phúc; phối hợp Lân về runtime/storage, Phú về health/query và Kiệt về đo lường/cảnh báo.
 
 | Tài liệu | Nội dung |
