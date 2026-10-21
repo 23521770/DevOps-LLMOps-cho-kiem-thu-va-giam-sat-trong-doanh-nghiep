@@ -2,7 +2,7 @@
 
 **Cập nhật:** 20/10/2026. **Trạng thái:** Draft thiết kế để nhóm review; chưa tạo ba môi trường hoặc triển khai AWS trong lần viết này.
 
-**Yêu cầu đã xác nhận:** giảng viên yêu cầu ba môi trường. **Ràng buộc đã chốt:** AWS, Kubernetes tự quản lý trên **ba EC2 tổng cộng**, gồm một control plane và hai worker; Argo CD; không EKS. Phú quyết định phần RAG/model/provider. Credit $200 là thông tin người dùng báo trước đây, số dư và ngày hết hạn hiện tại chưa kiểm tra.
+**Yêu cầu đã xác nhận:** giảng viên yêu cầu ba môi trường. **Ràng buộc đã chốt:** AWS, Kubernetes tự quản lý trên **ba EC2 tổng cộng**, gồm một control plane và hai worker; Argo CD; không EKS. Phú quyết định phần RAG/model/provider. Discovery chỉ đọc ngày 21/10 xác nhận Free plan ACTIVE, còn 199.27 USD; loại máy/Ubuntu và lịch 4 giờ/ngày đã chốt trong [AWS constraints](aws-account-constraints.md). Đây chưa phải bằng chứng ba môi trường đã chạy.
 
 **Làm rõ yêu cầu ngày 20/10/2026:** người dùng xác nhận giảng viên chưa quy định cách tách ba môi trường. **Phương án đề xuất của nhóm:** một cluster dùng chung, ba môi trường ứng dụng riêng bằng namespace, dữ liệu, cấu hình, quyền và luồng promotion. Cách bố trí này dựa trên ràng buộc ba EC2 và cần được chứng minh bằng acceptance bên dưới; không phải topology do giảng viên chỉ định. Không dùng tên `production` để tuyên bố đã đạt độ sẵn sàng của hệ thống thương mại.
 

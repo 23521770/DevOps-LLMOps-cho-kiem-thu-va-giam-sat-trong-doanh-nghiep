@@ -17,11 +17,14 @@ id_rsa
 id_dsa
 id_ecdsa
 id_ed25519
+# Tên key quản trị của lab; public/private key đều giữ ngoài repo.
+nt548-g5-k8s-*
 # Bỏ qua file Terraform sinh ra và cấu hình local để tránh đưa state, plan hoặc dữ liệu nhạy cảm lên Git.
 **/.terraform/
 *.tfstate
 *.tfstate.*
 *.tfplan
+*.tfplan.receipt.json
 *.tfvars
 backend.hcl
 backend.tf.bootstrap-disabled

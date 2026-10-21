@@ -4,7 +4,7 @@
 
 **Quyết định nền tảng:** người dùng chốt ngày 20/10/2026: dùng ba EC2 tự dựng Kubernetes, bỏ EKS; giữ AWS và Argo CD.
 
-**Trạng thái triển khai:** chưa kiểm kê AWS live, chưa tạo tài nguyên hoặc chạy bootstrap trong lần cập nhật tài liệu này.
+**Trạng thái, 21/10/2026:** người vận hành đã cung cấp kết quả tạo VPC/subnet, output AWS CLI xác nhận routing/association và log validate/plan/apply SG thành công (`6 added`), sau đó xác nhận đã kiểm tra rules/no-change plan (chưa đính kèm raw output hai phép kiểm tra cuối). Compute đã có code cho ba máy Ubuntu, chưa apply; Kubernetes chưa bootstrap. [Bằng chứng network](../../evidence/reports/network-apply-2026-10-21.md), [hướng dẫn tạo EC2](../../../infrastructure/terraform/enviroment/shared/compute.md).
 
 **Owner:** Lân — IaC/bootstrap; Phúc — Kubernetes/GitOps/recovery. Kiệt review chi phí/tài nguyên; Vân review CI/identity; Phú bàn giao nhu cầu runtime/RAG.
 
@@ -15,10 +15,11 @@
 | AWS và ba EC2 tổng cộng cho Kubernetes | Đã chốt; không tạo EKS trong thiết kế mới |
 | Một control plane và hai worker | Baseline đã chọn; chưa có HA control plane |
 | Argo CD và flow evaluation/gate trước promotion | Giữ nguyên |
-| Free account plan, $200 credit | Ràng buộc theo thông tin ngày 16/10; kiểm tra lại Billing/expiry trước triển khai |
-| Kubeadm + containerd | Đề xuất bootstrap; pin OS/Kubernetes/runtime versions sau kiểm tra tương thích |
+| Free account plan, credit | API ngày 21/10: FREE/ACTIVE, còn 199.27 USD, plan expiry 09/03/2027; snapshot trong [discovery report](../../evidence/reports/compute-discovery-2026-10-21.md) |
+| Ubuntu / kubeadm + containerd | Ubuntu Server 24.04 LTS amd64 đã chọn và pin AMI; kubeadm/containerd còn là đề xuất, versions chốt ở bước bootstrap |
 | CNI, automation bootstrap, AWS integration | Cần thiết kế và thử; không mặc định dùng các managed add-on của EKS |
-| Region/AZ/subnet/egress, loại EC2/RAM/disk và lịch chạy | Open; không chọn instance type trong tài liệu này |
+| Region/AZ/subnet/egress | Đã chọn public lab: `ap-southeast-1`, một AZ `ap-southeast-1a`, subnet `10.50.0.0/24`, IGW; chưa tạo NAT |
+| Loại EC2/RAM/disk và lịch chạy | Ba `m7i-flex.large` (2 vCPU/8 GiB mỗi máy), encrypted gp3 30 GiB/máy; 4 giờ/ngày rồi chủ động stop, dự toán ~53.53 USD/30 ngày cho EC2/EBS/IPv4 |
 | Model/provider, embedding, retrieval, judge | Phú quyết định; tài liệu hạ tầng chỉ nhận runtime/network contract |
 
 Quyết định mới thay A01 trước đây; các báo cáo audit theo ngày vẫn giữ bối cảnh lịch sử. Đây không phải lệnh xóa cluster EKS cũ nếu tài khoản còn tài nguyên đó. Lân/Kiệt cần kiểm kê và báo riêng tài nguyên/chi phí còn tồn tại.
@@ -56,9 +57,9 @@ Terraform quản lý tài nguyên AWS; automation/bootstrap quản lý OS/runtim
 
 Thiết kế chi tiết ở [network-design.md](network-design.md). Một VPC là baseline; không mang yêu cầu hai AZ của EKS sang làm điều kiện bắt buộc cho cluster tự dựng.
 
-Hai profile còn cần dự toán:
+Profile public đã được chọn cho lab một AZ; baseline EC2/disk/public IPv4 đã dự toán theo lịch 4 giờ/ngày trong [AWS constraints](../../architecture/aws-account-constraints.md), traffic/dịch vụ khác tính riêng. Hai hướng để đối chiếu:
 
-- **Public EC2 cho lab:** node-to-node dùng private IP; public IP chỉ dùng cho các luồng cần thiết, inbound giới hạn theo nguồn. Ứng dụng/database/admin Services giữ nội bộ, truy cập qua port-forward ở mốc đầu.
+- **Public EC2 cho lab — đã chọn:** node-to-node dùng private IP; public IP chỉ dùng cho các luồng cần thiết, inbound giới hạn theo nguồn. Ứng dụng/database/admin Services giữ nội bộ, truy cập qua port-forward ở mốc đầu.
 - **Private EC2:** có đường quản trị và egress đã kiểm thử. NAT/endpoints có chi phí/giới hạn riêng; GitHub/provider ngoài AWS vẫn cần kết nối tương ứng.
 
 Nếu tạo NAT instance EC2 riêng, tổng tài nguyên là bốn EC2, không còn chỉ ba máy. Không ghép control plane làm NAT mặc định để che khoản compute này. ALB/domain/TLS chỉ bổ sung khi cần URL demo và có dự toán.
@@ -104,8 +105,8 @@ Các kiểm tra trên chưa chạy trong lần viết này. Kết quả phải l
 
 ## 8. Việc cần chốt tiếp
 
-1. Lân/Phúc: kubeadm/runtime/OS version, CNI, bootstrap automation và API access.
-2. Lân/Kiệt: public/private, số AZ, egress, disk/instance sizing và số giờ lab.
+1. Lân/Phúc: Kubernetes/runtime versions tương thích Ubuntu 24.04 đã chọn, CNI, bootstrap automation và API endpoint/SAN phù hợp public IP đổi sau stop/start.
+2. Lân/Kiệt: review compute plan, kiểm tra SSH/egress sau tạo máy; đo capacity của baseline đã chọn và theo dõi lịch 4 giờ/ngày/credit.
 3. Lân/Vân/Phú: ECR pull và AWS identity cho từng principal, không dùng node admin role làm mặc định.
 4. Lân/Phúc: lịch backup/restore etcd/PKI, storage retention và cách thay node.
 5. Phú: runtime/RAG contract; vẫn tự quyết định provider/model.

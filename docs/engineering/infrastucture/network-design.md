@@ -2,26 +2,28 @@
 
 **Bổ sung ba môi trường:** cùng foundation VPC/ba EC2, ba app namespaces theo [environments.md](../../architecture/environments.md). Không bắt buộc thêm ba VPC/subnet/NAT để có dev/staging/production. Cần NetworkPolicy có CNI enforcement: default deny cross-env, allow đúng DNS/dependency/telemetry/egress; SG node không thay policy theo namespace. Fault node/CNI/SG ảnh hưởng chung cả ba môi trường.
 
-**Cập nhật:** 20/10/2026. Owner: Lân; Phúc review Kubernetes/GitOps/truy cập, Kiệt review chi phí, Vân/Phú bàn giao nhu cầu kết nối.
+**Cập nhật:** 21/10/2026. Owner: Lân; Phúc review Kubernetes/GitOps/truy cập, Kiệt review chi phí, Vân/Phú bàn giao nhu cầu kết nối.
 
-**Quyết định nền tảng đã chốt:** ba EC2 tổng cộng, 1 control plane + 2 worker, Argo CD; bỏ EKS. **Thiết kế network:** Draft, public/private và số AZ chưa chốt. Chưa triển khai AWS trong lần cập nhật này.
+**Quyết định đã chốt:** ba EC2 tổng cộng, 1 control plane + 2 worker, Argo CD; bỏ EKS. Chọn profile public cho lab: một subnet `10.50.0.0/24` trong VPC `10.50.0.0/16`, AZ `ap-southeast-1a`, region `ap-southeast-1`; ba EC2 dùng public IPv4 cho đường Internet, private IP cho giao tiếp nội bộ và Security Group giới hạn truy cập.
+
+**Trạng thái:** VPC/subnet đã apply theo kết quả người vận hành cung cấp; output AWS CLI đã xác nhận IGW/default route `active` và subnet association `associated`. SG đã validate/plan/apply thành công theo log người vận hành (`6 added`); người vận hành xác nhận đã đối chiếu rules và no-change plan, chưa đính kèm raw output hai phép kiểm tra cuối. Code EC2 đã viết, tạo máy và kiểm tra kết nối thực tế thuộc bước tiếp theo. [Bằng chứng ngày 21/10](../../evidence/reports/network-apply-2026-10-21.md), [walkthrough compute](../../../infrastructure/terraform/enviroment/shared/compute.md). Đây là topology lab một AZ, không có HA control plane.
 
 ## 1. Ranh giới quyết định
 
 Đọc [baseline ba EC2](kubernetes-on-ec2.md) trước. Cụm tự quản lý không có yêu cầu tối thiểu hai AZ như EKS. VPC/subnet/route/SG vẫn cấu hình trên AWS; runtime/CNI/CoreDNS và Kubernetes API do nhóm vận hành.
 
-Bản EKS trước đây được giữ trong [archive](../../archive/network-design-eks-2026-10-17.md). Hai public + hai private subnet là một phương án tham khảo, không tự chuyển thành yêu cầu cho ba EC2. Distro/version, CNI, instance type và provider/model chưa được chọn trong tài liệu mạng này.
+Bản EKS trước đây được giữ trong [archive](../../archive/network-design-eks-2026-10-17.md). Hai public + hai private subnet là một phương án tham khảo, không tự chuyển thành yêu cầu cho ba EC2. Baseline mới chọn ba `m7i-flex.large` dùng Ubuntu 24.04 LTS amd64, gp3 30 GiB/máy và lịch 4 giờ/ngày. Kubernetes/runtime/CNI versions và provider/model vẫn cần chốt riêng theo owner.
 
-## 2. Hai profile cần so sánh
+## 2. Profile đã chọn và phương án đối chiếu
 
 | Profile | Bố trí | Đường Internet/quản trị | Đánh đổi |
 |---|---|---|---|
-| Public EC2 cho lab | Ba EC2 ở public subnet; giao tiếp nội bộ qua private IP | IGW/route/public IP phù hợp; inbound giới hạn nguồn và port | Giảm nhu cầu NAT riêng nhưng vẫn có phí IPv4; không công khai database/admin Services |
+| Public EC2 cho lab — đã chọn | Ba EC2 ở một public subnet/một AZ; giao tiếp nội bộ qua private IP | IGW/route/public IP phù hợp; inbound giới hạn nguồn và port | Giảm nhu cầu NAT riêng nhưng vẫn có phí IPv4; không công khai database/admin Services |
 | Private EC2 | Ba EC2 ở private subnet; public subnet chỉ cho thành phần cần ra/vào | Có đường quản trị từ VPC/mạng kết nối và egress đã chọn | NAT/endpoints/đường quản trị có thể thêm chi phí và tài nguyên |
 
 Public subnet có route trực tiếp tới IGW; private subnet không có route trực tiếp đó. Loại subnet được quyết định bởi routing, không phải tên Terraform. Security group và authentication vẫn cần trong cả hai profile. [AWS subnet types](https://docs.aws.amazon.com/vpc/latest/userguide/configure-subnets.html).
 
-**Chưa apply profile nào trước khi Lân/Kiệt ghi region, số giờ, cost và xác minh Free account plan cho từng dịch vụ.** Không chọn private subnet rồi mặc định Internet vẫn hoạt động, hoặc chọn public subnet rồi mở tất cả cổng. Ràng buộc ngân sách dùng [AWS constraints](../../architecture/aws-account-constraints.md).
+**Trước khi tạo EC2:** Lân/Kiệt ghi số giờ dự kiến, chi phí EC2/EBS/public IPv4/traffic và xác minh quyền dùng dịch vụ của Free account plan. Không suy số credit hiện tại từ cấu hình Terraform. Profile đã chọn dùng IGW, chưa thêm NAT Gateway/NAT instance. Ràng buộc ngân sách dùng [AWS constraints](../../architecture/aws-account-constraints.md).
 
 ## 3. Danh sách tài nguyên mạng
 
@@ -38,9 +40,9 @@ Public subnet có route trực tiếp tới IGW; private subnet không có route
 
 Một NAT instance riêng là EC2 thứ tư; không nằm trong ba máy Kubernetes. NAT Gateway cũng là tài nguyên riêng. Không dùng control plane làm NAT mặc định để giữ con số ba EC2. Endpoints AWS không thay thế đường tới GitHub/provider ngoài AWS. [AWS NAT instances](https://docs.aws.amazon.com/vpc/latest/userguide/VPC_NAT_Instance.html).
 
-## 4. CIDR và subnet tham khảo
+## 4. CIDR đã chọn và phương án mở rộng
 
-Ví dụ giữ cho phương án hai AZ; chưa phải cấu hình apply và có thể giảm/đổi sau khi chốt profile:
+Baseline đang triển khai chỉ gồm VPC `10.50.0.0/16` và một subnet `10.50.0.0/24` tại `ap-southeast-1a`. Các subnet còn lại trong bảng dưới là ví dụ tham khảo cho phương án hai AZ; chưa có trong code hiện tại:
 
 | Thành phần | AZ | CIDR ví dụ |
 |---|---|---|
@@ -79,6 +81,14 @@ Kubeadm mặc định dùng TCP 6443 cho Kubernetes API. Nhóm cấu hình addre
 
 API/health/query, Qdrant và admin backends dùng ClusterIP ở mốc đầu. Public IP trên node không yêu cầu mở NodePort/database/admin UI ra Internet. Không tự thêm ALB hoặc mặc định Service LoadBalancer hoạt động khi chưa có cloud integration/controller tương ứng.
 
+### 5.1. Security Group baseline cho lab
+
+- SG `nodes` gắn cho cả ba EC2: SSH TCP 22 từ tập CIDR quản trị, giao tiếp private giữa các node cùng SG và outbound IPv4.
+- SG `control-plane` chỉ gắn thêm cho control plane: Kubernetes API TCP 6443 từ cùng tập CIDR quản trị. Các allow rules được cộng khi máy nhận cả hai SG.
+- CIDR quản trị nằm trong `terraform.tfvars` local, ưu tiên public IPv4 `/32`; biến bắt buộc và từ chối nguồn `0.0.0.0/0`.
+- Rule nội bộ hiện cho mọi protocol/port từ chính SG nodes để dùng baseline lab khi CNI/runtime chưa chốt. Đây là nhóm máy tin cậy chung; sau khi chốt CNI/version phải thu gọn port matrix và kiểm tra NetworkPolicy cho ba môi trường.
+- Chưa có EC2 được tạo/gắn SG trong bước viết này; SG code/outputs và kế hoạch nghiệm thu ở [shared README, mục 5](../../../infrastructure/terraform/enviroment/shared/README.md#5-security-group-cho-ba-node--đợt-hiện-tại).
+
 ## 6. Thứ tự và nghiệm thu
 
 1. Lân kiểm kê tài nguyên có sẵn; Kiệt kiểm tra cost/credit/expiry; lưu nguyên dữ liệu cần giữ.
@@ -102,8 +112,8 @@ Chưa chạy các phép kiểm tra trên trong lần cập nhật tài liệu. L
 
 ## 7. Các mục còn mở
 
-- Region/AZ, profile public/private, IP quản trị và CIDR cuối: Lân + Phúc.
-- Egress thực tế, public IPv4/NAT/endpoints và lịch lab: Lân + Kiệt.
+- IP/CIDR quản trị, Security Group rules và CIDR Pod/Service không trùng mạng liên quan: Lân + Phúc.
+- Kiểm tra egress thực tế sau khi có EC2, chi phí public IPv4/traffic và lịch lab: Lân + Kiệt.
 - Kubeadm/runtime/CNI versions, port matrix và bootstrap automation: Lân + Phúc.
 - ECR pull, workload AWS identity và metadata access: Lân + Vân + Phú.
 - Ingress controller, domain/TLS/auth nếu demo public: Phúc + Lân.

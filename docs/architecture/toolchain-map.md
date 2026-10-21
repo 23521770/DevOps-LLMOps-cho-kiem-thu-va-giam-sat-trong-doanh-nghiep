@@ -159,7 +159,7 @@ Không mặc định thêm Helm, service mesh, Redis, GPU, nhiều cluster hoặ
 
 Thứ tự xây các năng lực có thể đan xen: có thể đưa mock lên Kubernetes/EC2 để thử deployment, nhưng **release RAG thật vẫn phải qua evaluation/gate trước promotion staging/production**. Bảng ưu tiên không cho phép bỏ gate trong flow mục 2.
 
-$200 credit và Free account plan là thông tin người dùng cung cấp; Billing/expiry chưa được đối chiếu live. ECR, S3, Bedrock, loại EC2 và các tính năng khác phải được xác minh riêng; xác minh trực tiếp, không suy từ thông tin account trước đây. Không tự chuyển Paid plan. Xem [ràng buộc tài khoản của nhóm](aws-account-constraints.md) và [AWS: Choosing a plan](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html).
+Discovery API chỉ đọc ngày 21/10 xác nhận FREE/ACTIVE, còn 199.27 USD, plan expiry 09/03/2027; đã đối chiếu type m7i-flex.large, AMI Ubuntu 24.04, quota Singapore và dự toán lịch 4 giờ/ngày. ECR, Bedrock/model và các tính năng khác tiếp tục xác minh riêng theo nhu cầu; không suy quyền launch hoặc capacity từ eligibility. Không tự chuyển Paid plan. Xem [ràng buộc tài khoản của nhóm](aws-account-constraints.md) và [AWS: Choosing a plan](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html).
 
 Không bật toàn bộ stack thường trực chỉ để có đủ dashboard. Instrument app và lưu reports đúng trước; bổ sung từng backend khi đã biết nhu cầu. Quyền model/provider của Phú cũng phải đi cùng budget thực, không giả định credits AWS thanh toán mọi API bên ngoài.
 

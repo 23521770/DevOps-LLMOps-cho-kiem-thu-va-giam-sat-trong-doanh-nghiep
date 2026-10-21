@@ -121,7 +121,7 @@ Các URL dưới đây được đọc/đối chiếu trong ngày 16/10/2026. T�
 
 ## 5. Các giới hạn chưa được giải quyết bằng nghiên cứu giấy
 
-- Người dùng đã xác nhận Free account plan, EKS đã dùng được và còn $200 credit. Chưa kiểm tra live expiry/region, phân bổ kinh phí, các quyền/model/profile/quota khác; xem [AWS constraints](aws-account-constraints.md).
+- Cập nhật 21/10: đã bỏ EKS trong baseline; discovery API xác nhận Free plan ACTIVE, credit 199.27 USD, expiry và điều kiện type/AMI/quota Singapore. Chưa tạo EC2 hoặc kiểm tra quyền/model/profile khác; phân biệt snapshot mới trong [AWS constraints](aws-account-constraints.md) với bối cảnh nghiên cứu EKS trước đây.
 - Chưa xác minh Python/dependency tương thích, image size/RAM, runner capacity và startup time.
 - Chưa chạy corpus coverage, judge calibration, benchmark hoặc quality gate thật cho bản kiến trúc này.
 - Chưa có thử nghiệm EKS persistent storage, backup/restore, rollout/rollback hoặc SLO dài ngày.

@@ -6,6 +6,9 @@ Phần này trả lời: **Phần nào đã chạy, bằng chứng và kết qu�
 
 | Báo cáo | Cách đọc |
 |---|---|
+| [Automation shared ngày 21/10/2026](reports/shared-automation-validation-2026-10-21.md) | Script key và Init/Plan/Apply/Verify foundation; 30 case CLI mô phỏng đạt, chưa chạy wrapper lên AWS/key thật; AGENTS.md ghi quy ước chủ động cập nhật script |
+| [Compute discovery ngày 21/10/2026](reports/compute-discovery-2026-10-21.md) | API chỉ đọc: FREE/ACTIVE, credit 199.27 USD, type/AMI eligibility, quota và giá; code ba EC2 + key đã viết, chưa apply |
+| [Network apply ngày 21/10/2026](reports/network-apply-2026-10-21.md) | Output người vận hành: VPC/subnet, routing active/associated, validate/plan/apply 6 tài nguyên SG; người vận hành xác nhận rules/no-change đạt, raw output hai kiểm tra cuối chưa đính kèm; chưa có EC2/Kubernetes |
 | [Khắc phục key SSH ngày 20/10/2026](reports/ssh-key-remediation-2026-10-20.md) | Bỏ key khỏi Git index, giữ file local; account bootstrap có 17 region được kiểm, tổng 0 EC2/key pair; chưa xác minh account khác hoặc scrub history |
 | [Rà soát trước push ngày 20/10/2026](reports/pre-push-review-2026-10-20.md) | Phát hiện private key đã tracked từ commit cũ; tăng ignore, quét snapshot và chạy lại 48 test mô phỏng; chưa thu hồi key hoặc rewrite history |
 | [Kiểm tra automation ngày 20/10/2026](reports/automation-validation-2026-10-20.md) | 14 case mô phỏng cho checker và 8 mục CLI local thật đạt; kiểm kiến trúc/danh mục script, chưa gọi AWS/cluster hoặc nối CI |

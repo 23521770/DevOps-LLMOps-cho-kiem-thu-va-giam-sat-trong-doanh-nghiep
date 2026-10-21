@@ -1,6 +1,6 @@
 # Danh mục script của đồ án
 
-**Cập nhật:** 20/10/2026. **Đầu mối danh mục/quy ước:** Tường Vân; owner từng phần ở bảng dưới. Thiết kế chung: [kiến trúc automation](../docs/architecture/automation.md).
+**Cập nhật:** 21/10/2026. **Đầu mối danh mục/quy ước:** Tường Vân; owner từng phần ở bảng dưới. Thiết kế chung: [kiến trúc automation](../docs/architecture/automation.md). Quy ước cho trợ lý trong repo: [AGENTS.md](../AGENTS.md).
 
 Đây là điểm tìm lệnh cho cả nhóm. Script chuyên môn nằm cạnh code mà nó quản lý; `scripts/` ở gốc chỉ chứa công cụ dùng chung. Tất cả ví dụ bên dưới chạy từ gốc repo bằng PowerShell **7.2+**.
 
@@ -45,6 +45,11 @@ JSON có `schema_version`, `scope`, `passed` và `checks`; từng check gồm to
 | `... -Action Verify` | Lân | Backend đã kết nối, phiên AWS | Đọc AWS/refresh/plan; plan có tạo/xóa S3 lock | [Kiểm bootstrap](../infrastructure/terraform/bootstrap/scripts/README.md#2-kiểm-tra-lại-hệ-thống-hiện-có) |
 | `Test-StateBootstrapScripts.ps1` | Lân; Vân review test | Fixtures và CLI mô phỏng | Test trong process/temp riêng, không AWS thật | [Kiểm thử bootstrap](../infrastructure/terraform/bootstrap/scripts/README.md#7-kiểm-tra-script-mà-không-dùng-aws) |
 | `Test-ToolchainScript.ps1` | Vân | Fixtures và CLI mô phỏng | Test checker trong process/temp riêng | Phần 3 bên dưới |
+| `New-AdminSshKey.ps1` | Lân | Đường dẫn key ngoài repo; passphrase nhập trong terminal | Tạo key mới hoặc giữ cặp đã có; không gọi AWS | [Shared scripts](../infrastructure/terraform/enviroment/shared/scripts/README.md#1-tạo-key-một-lần-giữ-khi-chạy-lại) |
+| `Invoke-SharedInfrastructure.ps1 -Action Plan` | Lân; Vân review | Shared inputs/backend, phiên AWS, public key | Init/format/validate/plan, tạo S3 lock và saved plan/receipt; không tự apply | [Plan foundation](../infrastructure/terraform/enviroment/shared/scripts/README.md#2-plan-là-đường-chạy-mặc-định) |
+| `... -Action Apply` | Lân | Saved plan/receipt từ script đã review, cùng code/file inputs | Terraform apply, có thể tạo EC2 và tiêu credit | [Apply foundation](../infrastructure/terraform/enviroment/shared/scripts/README.md#3-apply-kế-hoạch-đã-đọc) |
+| `... -Action Init/Validate/Verify/Outputs` | Lân | Root shared và phiên AWS tương ứng | Các action hẹp; Verify yêu cầu no-change, không xác minh SSH/Kubernetes | [Verify và outputs](../infrastructure/terraform/enviroment/shared/scripts/README.md#4-verify-và-outputs) |
+| `Test-SharedInfrastructureScripts.ps1` | Lân; Vân review test | CLI/inputs/key fixtures | 30 case mô phỏng trong process/temp riêng, không AWS/key thật | [Kiểm tra shared](../infrastructure/terraform/enviroment/shared/scripts/README.md#6-kiểm-tra-không-dùng-awskey-thật) |
 
 Bucket nhóm đã tạo và migrate trong buổi chạy tay. Người đang kết nối dùng `Verify`; người clone repo mới theo `Prepare` → điền inputs → `Connect`. Lệnh kiểm tra lại:
 
@@ -69,3 +74,5 @@ Bộ test chạy checker trong PowerShell con với command discovery/CLI mô ph
 Đọc [quy ước và ranh giới quản lý](../docs/architecture/automation.md), đặt file đúng domain và thêm một dòng vào bảng mục 2. README cạnh script cần ghi owner, điều kiện chạy, inputs, tác động, câu lệnh mẫu, kết quả thành công, xử lý lỗi/chạy lại và bằng chứng kiểm tra.
 
 Chỉ thêm entrypoint thực sự dùng được. Cluster/GitOps/evaluation chưa có script tích hợp thì giữ trong roadmap của tài liệu kiến trúc; chưa tạo thư mục/file placeholder để thể hiện hoàn thành. Cập nhật yêu cầu checker khi baseline của phần đó được chốt, cùng thay đổi ở code/config nguồn.
+
+Theo [AGENTS.md](../AGENTS.md), task triển khai/vận hành có bước tay lặp lại phải cập nhật script + README + danh mục + kiểm tra trong cùng đợt, không chờ người dùng nhắc. Task chỉ giải thích khái niệm không cần script mới.

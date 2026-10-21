@@ -1,8 +1,10 @@
 # Kiến trúc script và automation
 
-**Ngày:** 20/10/2026. **Owner quy ước:** Tường Vân; owner chuyên môn review script thuộc phần mình. **Trạng thái:** áp dụng cho automation mới; checker và bootstrap đã có code, các đường dẫn Kubernetes/GitOps/LLMOps bên dưới là hướng tổ chức tương lai. Chưa triển khai cluster hoặc nối checker vào GitHub Actions trong thay đổi này.
+**Ngày:** 21/10/2026. **Owner quy ước:** Tường Vân; owner chuyên môn review script thuộc phần mình. **Trạng thái:** checker, bootstrap và foundation shared đã có script; các đường dẫn Kubernetes/GitOps/LLMOps bên dưới là hướng tổ chức tương lai. Chưa triển khai cluster hoặc nối checker vào GitHub Actions trong thay đổi này.
 
 Mục tiêu là giúp thành viên tìm đúng lệnh, hiểu tác động, chạy lại được và bàn giao được. Automation giảm việc lặp bằng quy trình có thể kiểm chứng; số lượng script không phải thước đo tiến độ. Điểm bắt đầu vận hành là [danh mục script](../../scripts/README.md).
+
+Yêu cầu của người dùng ngày 21/10 được ghi thành quy ước trong [AGENTS.md](../../AGENTS.md): triển khai có bước tay lặp lại phải đi kèm script, hướng dẫn và kiểm tra ngay trong cùng đợt. Tài liệu thiết kế này mô tả tổ chức; AGENTS.md nhắc trợ lý thực hiện và rà soát trước khi kết thúc task.
 
 ## 1. Ba lớp và nơi đặt code
 
@@ -24,6 +26,12 @@ infrastructure/terraform/bootstrap/           # Có: automation S3 state
   scripts/StateBootstrap.Common.ps1
   scripts/README.md
   tests/Test-StateBootstrapScripts.ps1
+infrastructure/terraform/enviroment/shared/  # Có: điều phối network/compute cùng root/state
+  scripts/New-AdminSshKey.ps1
+  scripts/Invoke-SharedInfrastructure.ps1
+  scripts/SharedInfrastructure.Common.ps1
+  scripts/README.md
+  tests/Test-SharedInfrastructureScripts.ps1
 
 # Chỉ tạo khi bắt đầu triển khai phần tương ứng:
 infrastructure/kubernetes/scripts/            # Bootstrap/chẩn đoán nền Kubernetes trên EC2
@@ -97,7 +105,7 @@ Workflow gọi entrypoint rồi lưu evidence cần thiết; logic nghiệp vụ
 ## 6. Bổ sung dần theo tiến độ
 
 1. **Đã có code:** danh mục, toolchain checker và automation bootstrap; kết quả chạy tay bootstrap xem [báo cáo riêng](../evidence/reports/bootstrap-validation-2026-10-20.md).
-2. **Foundation:** sau khi có Terraform networking/EC2, bổ sung quy trình plan/apply/verify cạnh root đó; không tạo root AWS chồng state.
+2. **Foundation — đã có code 21/10:** [key và Plan/Apply/Verify shared](../../infrastructure/terraform/enviroment/shared/scripts/README.md), 30 case CLI mô phỏng đạt; chưa chạy wrapper lên AWS thật. Cùng root/state network/compute, không có root AWS chồng state. [Bằng chứng](../evidence/reports/shared-automation-validation-2026-10-21.md).
 3. **Cluster:** khi chốt công cụ cài Kubernetes, tạo script cài/kiểm/backup theo baseline ba EC2; kiểm trên lab trước khi bàn giao.
 4. **GitOps:** khi có manifests, tạo kiểm tra cấu hình và xác minh rollout; CI gọi lại cùng lệnh.
 5. **LLMOps/observability:** Phú/Kiệt chốt giao diện; bổ sung CLI evaluation, report/gate, smoke và telemetry theo từng contract.
