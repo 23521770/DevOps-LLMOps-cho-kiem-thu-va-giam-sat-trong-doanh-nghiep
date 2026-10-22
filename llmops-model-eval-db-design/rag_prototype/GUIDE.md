@@ -157,6 +157,18 @@ Mở hai JSON trong `outputs/`:
 
 Giữ output để bàn giao (Git bỏ qua `outputs/`). GĐ2 chưa yêu cầu Ragas/Judge hoặc Quality Gate chính thức. Gửi lệnh tests cho CI/CD và vị trí `RAGPipeline.query()` trong `pipeline.py` cho nhóm tracing.
 
+## Demo API và Observability local
+
+Bộ Phoenix/Prometheus/Grafana và API mock có hướng dẫn riêng tại [Observability và FinOps](../../docs/engineering/observability/README.md). Bản demo này build API trong Docker với mock embedding/LLM, không tải BKAI và không phát sinh phí model; nó kiểm tra đường đi trace/metrics/dashboard chứ không chứng minh chất lượng RAG thật.
+
+```powershell
+cd llmops-model-eval-db-design\rag_prototype
+docker compose -f compose.yaml --profile observability up --build -d
+docker compose -f compose.yaml --profile observability ps
+```
+
+Sau khi API sẵn sàng, gửi query tới `http://localhost:8000/ask`, rồi đối chiếu `trace_id` trong Phoenix, metrics ở Prometheus và dashboard Grafana. Giữ profile tắt nếu chỉ cần Qdrant cho các bước prototype thông thường. Khi dừng stack, dùng `docker compose -f compose.yaml --profile observability down`; không thêm `-v` nếu cần giữ volume local.
+
 Dừng Docker khi xong, vẫn giữ dữ liệu volume:
 
 ```cmd

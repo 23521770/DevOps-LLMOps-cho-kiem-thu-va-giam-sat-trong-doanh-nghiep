@@ -756,16 +756,18 @@ Log JSON tối thiểu: timestamp UTC, level, event, service, environment, reque
 | `rag_eligible_requests_total` | Counter cho population SLI đã xác định | `outcome`, `traffic_class` |
 | `rag_good_within_latency_target_total` | Counter good và hoàn tất trong threshold đã công bố | `traffic_class` |
 | `rag_request_duration_seconds` | Histogram có bucket chứa threshold SLO | `route`, `outcome`, `traffic_class` |
-| `rag_dependency_requests_total` | Counter | `dependency`, `outcome` |
-| `rag_llm_tokens_total` | Counter | `token_type`, `usage_role`, model key giới hạn |
-| `rag_usage_unknown_total` | Counter | `dependency`, `reason` giới hạn |
+| `rag_stage_duration_seconds` | Histogram latency validation/embedding/retrieval/context/generation | `stage`, `outcome`, `traffic_class` |
+| `rag_dependency_requests_total` | Counter | `dependency`, `outcome`, `traffic_class` |
+| `rag_llm_tokens_total` | Counter | `token_type`, `usage_role`, `traffic_class`, model key giới hạn |
+| `rag_llm_cost_usd_total` | Counter chi phí token chỉ khi usage và đơn giá có nguồn đã biết | `usage_role`, `traffic_class`, model key giới hạn |
+| `rag_usage_unknown_total` | Counter | `dependency`, `reason`, `traffic_class` giới hạn |
 | `rag_inflight_requests` | Gauge | `route` |
 | `rag_build_info` | Info-style gauge | Commit/release/config version trong tập giữ hữu hạn |
-| `synthetic_rag_check_success` | Gauge | `scenario`, `environment` |
+| `synthetic_rag_check_success` | Gauge đề xuất; cần synthetic runner riêng | `scenario`, `environment` |
 
 Tất cả metric app có `environment` hữu hạn `dev|staging|production` từ instrumentation hoặc trusted scrape labels. SLI/dashboard/alert filter theo môi trường và traffic class; không gộp cluster thành production SLO.
 
-Các metric names này chưa tồn tại trong code. Kiệt và Phú cần thống nhất prefix/schema trước triển khai; Phúc xác nhận mẫu số SLI. `traffic_class` tách `user`, `synthetic`, `evaluation` theo nguồn đáng tin; client bên ngoài không được tự đặt nhãn để tránh bị tính lỗi.
+API observability local hiện đã instrument request/stage/token/cost metrics trong [RAG prototype](../../llmops-model-eval-db-design/rag_prototype/); đây chưa phải bằng chứng đã scrape trên cluster. Metric `synthetic_rag_check_success`, evaluator/judge usage và AWS billed cost cần các integration riêng; không coi token cost runtime là tổng chi phí. Phú xác nhận usage contract, Phúc xác nhận mẫu số SLI và target. `traffic_class` tách `user`, `synthetic`, `evaluation` từ nguồn đáng tin; client bên ngoài không được tự đặt nhãn để tránh bị tính lỗi.
 
 Không đưa question, URL tự do, document ID, user ID hay request ID vào label. Release/config versions cũng cần retention/bounds, không tăng tùy ý theo từng request. [Prometheus instrumentation](https://prometheus.io/docs/practices/instrumentation/), [metric naming](https://prometheus.io/docs/practices/naming/).
 

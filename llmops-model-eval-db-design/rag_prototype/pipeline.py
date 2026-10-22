@@ -4,6 +4,7 @@ import json
 import re
 import time
 import uuid
+from contextlib import nullcontext
 from pathlib import Path
 from .config import RAGConfig
 from .chunker import LegalChunker
@@ -13,9 +14,10 @@ from .generator import LLMGenerator, PROMPT_VERSION, ProviderError
 
 
 class RAGPipeline:
-    def __init__(self, cfg=None):
+    def __init__(self, cfg=None, telemetry=None):
         self.cfg = cfg or RAGConfig()
         self.cfg.validate()
+        self.telemetry = telemetry
         self.snapshot_id = None
         self.ingestion_summary = None
         self.embedder = EmbeddingManager(
@@ -38,7 +40,7 @@ class RAGPipeline:
             ollama_url=self.cfg.ollama_url, ollama_model=self.cfg.ollama_model,
             max_tokens=self.cfg.llm_max_tokens)
 
-    def ingest_sample(self, doc_limit=None, article_limit=None):
+    def ingest_sample(self, doc_limit=None, article_limit=None, progress=True):
         d_limit = self.cfg.sample_doc_limit if doc_limit is None else doc_limit
         a_limit = self.cfg.sample_article_limit if article_limit is None else article_limit
         if d_limit < 1 or a_limit < 0:
@@ -59,7 +61,8 @@ class RAGPipeline:
             raise ValueError("Corpus không có văn bản hợp lệ.")
         chunks = []
         for doc in docs:
-            print(f"[Ingest] {doc['so_ky_hieu']}: {doc['title']} (giới hạn {a_limit or 'toàn bộ'} Điều)", flush=True)
+            if progress:
+                print(f"[Ingest] {doc['so_ky_hieu']}: {doc['title']} (giới hạn {a_limit or 'toàn bộ'} Điều)", flush=True)
             chunks.extend(self.chunker.split_document_by_articles(doc, a_limit))
         vectors = self.embedder.embed_documents([c.processed_text for c in chunks], already_processed=True)
         self.vector_store.upsert_chunks(chunks, vectors)
@@ -95,23 +98,38 @@ class RAGPipeline:
         return kept
 
     def query(self, question):
+        if self.telemetry:
+            return self.telemetry.run_query(self, question)
+        self._validate_query(question)
+        return self._query(question)
+
+    def _validate_query(self, question):
         if not isinstance(question, str) or not question.strip():
             raise ValueError("Câu hỏi không được rỗng.")
         if not self.snapshot_id:
             raise RuntimeError("Cần ingest_sample trước khi query.")
+
+    def _query(self, question):
         started = time.perf_counter()
         contexts, result, error = [], None, None
         request_id = str(uuid.uuid4())
         try:
-            vector = self.embedder.embed_query(question)
-            contexts = self._deduplicate(self.vector_store.search(vector, self.cfg.candidate_k), self.cfg.top_k)
-            result = self.generator.generate_result(question, contexts)
+            with self._span("rag.query_embedding"):
+                vector = self.embedder.embed_query(question)
+            with self._span("rag.qdrant_retrieval"):
+                contexts = self._deduplicate(self.vector_store.search(vector, self.cfg.candidate_k), self.cfg.top_k)
+            with self._span("rag.context_construction"):
+                sources = self._build_sources(contexts)
+            with self._span("rag.llm_generation", {
+                    "llm.provider": self.cfg.llm_provider,
+                    "llm.model": self._model_version()}):
+                result = self.generator.generate_result(question, contexts)
         except ProviderError as exc:
             error = {"code": exc.code, "message": str(exc), "stage": "generation"}
         except Exception as exc:
             error = {"code": type(exc).__name__, "message": "Truy vấn thất bại; kiểm tra Qdrant và ngân sách token câu hỏi.", "stage": "retrieval"}
-        source_keys = ("chunk_id", "doc_id", "snapshot_id", "title", "document_number", "article_number", "clause_number", "span")
-        sources = [{key: hit["payload"].get(key) for key in source_keys} for hit in contexts]
+        if not result:
+            sources = self._build_sources(contexts)
         answer = result["answer"] if result else None
         token_usage = result["token_usage"] if result else None
         # Chỉ đánh dấu citation khi LLM thực sự nhắc tới ID đã cung cấp.
@@ -127,10 +145,28 @@ class RAGPipeline:
                 "retrieved_contexts": contexts, "sources": sources, "citations": citations,
                 "snapshot_id": self.snapshot_id, "prompt_version": PROMPT_VERSION,
                 "embedding_mode": "mock" if self.cfg.use_mock_embedding else "bkai",
-                "model_version": self.cfg.bedrock_model_id if self.cfg.llm_provider == "bedrock" else (
-                    self.cfg.openai_model if self.cfg.llm_provider == "openai" else self.cfg.ollama_model if self.cfg.llm_provider == "ollama" else "mock"),
+                "model_version": self._model_version(),
                 "latency_ms": round((time.perf_counter()-started)*1000, 2),
                 "token_usage": token_usage}
+
+    def _span(self, name, attributes=None):
+        if self.telemetry:
+            return self.telemetry.span(name, attributes)
+        return nullcontext()
+
+    @staticmethod
+    def _build_sources(contexts):
+        source_keys = ("chunk_id", "doc_id", "snapshot_id", "title", "document_number", "article_number", "clause_number", "span")
+        return [{key: hit["payload"].get(key) for key in source_keys} for hit in contexts]
+
+    def _model_version(self):
+        if self.cfg.llm_provider == "bedrock":
+            return self.cfg.bedrock_model_id
+        if self.cfg.llm_provider == "openai":
+            return self.cfg.openai_model
+        if self.cfg.llm_provider == "ollama":
+            return self.cfg.ollama_model
+        return "mock"
 
     def close(self):
         self.vector_store.close()

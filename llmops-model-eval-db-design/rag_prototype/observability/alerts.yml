@@ -1,0 +1,51 @@
+groups:
+  - name: rag-service
+    rules:
+      - alert: RAGMetricsTargetMissing
+        expr: up{job="rag-api"} == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: RAG API metrics target is unavailable
+          description: Verify the API process, /metrics endpoint and scrape target.
+
+      - alert: RAGRequestErrorRatioHigh
+        expr: |
+          (
+            sum by (environment, traffic_class) (rate(rag_requests_total{outcome="ERROR"}[5m]))
+            /
+            clamp_min(sum by (environment, traffic_class) (rate(rag_requests_total[5m])), 1e-9)
+            > 0.05
+          )
+          and on (environment, traffic_class)
+          (
+            sum by (environment, traffic_class) (rate(rag_requests_total[5m])) > 0
+          )
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: RAG request error ratio is above 5%
+          description: Inspect Phoenix traces and the service logs for this environment.
+
+      - alert: RAGP95LatencyAboveTarget
+        expr: |
+          histogram_quantile(0.95,
+            sum by (environment, traffic_class, le) (rate(rag_request_duration_seconds_bucket[5m])))
+          > 15
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: RAG p95 latency exceeds the provisional 15 second target
+          description: Confirm the agreed SLO target before treating this as a production alert.
+
+      - alert: RAGUsageUnknown
+        expr: increase(rag_usage_unknown_total[15m]) > 0
+        for: 0m
+        labels:
+          severity: info
+        annotations:
+          summary: LLM usage or pricing is unknown
+          description: This usage is excluded from the calculated token-cost total.

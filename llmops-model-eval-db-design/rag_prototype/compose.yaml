@@ -1,4 +1,31 @@
 services:
+  rag-api:
+    profiles: ["observability"]
+    build:
+      context: ..
+      dockerfile: rag_prototype/Dockerfile.observability
+    restart: unless-stopped
+    environment:
+      CORPUS_PATH: /app/datasets_raw/bidding_knowledge_corpus.jsonl
+      QDRANT_MODE: docker
+      QDRANT_URL: http://qdrant:6333
+      USE_MOCK_EMBEDDING: "true"
+      USE_PYVI: "false"
+      LLM_PROVIDER: mock
+      ENVIRONMENT: ${ENVIRONMENT:-dev}
+      RELEASE_ID: ${RELEASE_ID:-local}
+      RAG_TRAFFIC_CLASS: ${RAG_TRAFFIC_CLASS:-synthetic}
+      OTEL_SERVICE_NAME: rag-api
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://phoenix:6006/v1/traces
+      OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-1.0}
+      RAG_LATENCY_TARGET_SECONDS: ${RAG_LATENCY_TARGET_SECONDS:-15}
+      LLM_PRICING_USD_PER_1M_TOKENS_JSON: ${LLM_PRICING_USD_PER_1M_TOKENS_JSON:-}
+    depends_on:
+      - qdrant
+      - phoenix
+    ports:
+      - "127.0.0.1:8000:8000"
+
   qdrant:
     image: qdrant/qdrant:v1.19.2
     restart: unless-stopped
@@ -7,5 +34,68 @@ services:
     volumes:
       - qdrant_prototype_data:/qdrant/storage
 
+  phoenix:
+    profiles: ["observability"]
+    image: arizephoenix/phoenix:12.19.0
+    restart: unless-stopped
+    environment:
+      PHOENIX_WORKING_DIR: /mnt/data
+    ports:
+      - "127.0.0.1:6006:6006"
+      - "127.0.0.1:4317:4317"
+    volumes:
+      - phoenix_data:/mnt/data
+
+  prometheus:
+    profiles: ["observability"]
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=2GB
+      - --web.enable-lifecycle
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus_data:/prometheus
+
+  node-exporter:
+    profiles: ["observability"]
+    image: quay.io/prometheus/node-exporter:v1.9.1
+    restart: unless-stopped
+    pid: host
+    command:
+      - --path.procfs=/host/proc
+      - --path.rootfs=/rootfs
+      - --path.sysfs=/host/sys
+      - --collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($|/)
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro,rslave
+
+  grafana:
+    profiles: ["observability"]
+    image: grafana/grafana:12.1.1
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+
 volumes:
   qdrant_prototype_data:
+  phoenix_data:
+  prometheus_data:
+  grafana_data:
