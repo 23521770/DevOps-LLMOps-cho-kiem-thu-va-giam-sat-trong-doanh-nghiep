@@ -82,4 +82,4 @@ docs/
 5. Hướng dẫn chạy giữ cạnh code. Ảnh ở `assets/` của phần liên quan; dùng đường dẫn tương đối và cập nhật link khi chuyển tài liệu.
 6. Khi schema/ngưỡng/budget giữa các phần chưa khớp, ghi quyết định cần chốt và review cùng bên nhận. Xem [những điểm đang lệch](evidence/reports/project-audit-2026-10-16.md#6-docs-hiện-đã-hợp-lý-chưa).
 
-Hiện chưa có policy evaluation thực thi thống nhất. Mục lục, sơ đồ, tên thư mục và tên workflow không phải bằng chứng triển khai thành công. Kết quả đồng bộ thiết kế ba môi trường và giới hạn ở [audit 20/10](evidence/reports/three-environments-audit-2026-10-20.md).
+Gate evaluation đã có code (`ci/quality_gate.py`) nhưng ngưỡng chưa được nhóm chốt và evaluator chưa có. Mục lục, sơ đồ, tên thư mục và tên workflow không phải bằng chứng triển khai thành công. Kết quả đồng bộ thiết kế ba môi trường và giới hạn ở [audit 20/10](evidence/reports/three-environments-audit-2026-10-20.md).

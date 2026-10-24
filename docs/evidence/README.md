@@ -6,6 +6,7 @@ Phần này trả lời: **Phần nào đã chạy, bằng chứng và kết qu�
 
 | Báo cáo | Cách đọc |
 |---|---|
+| [Kiểm tra triển khai CI/CD ngày 23–24/10/2026](reports/ci-cd-validation-2026-10-23.md) | Nguyên nhân root CI đỏ; kết quả cục bộ của test, lint, scanner, Terraform test, manifest và image runtime (Trivy + smoke read-only); chưa chạy GitHub Actions thật, chưa apply AWS |
 | [Audit ba môi trường ngày 20/10/2026](reports/three-environments-audit-2026-10-20.md) | Đối chiếu 49 Markdown và HTML trước sửa; thiết kế dev/staging/production, bảo toàn tài liệu và kiểm tra link/diagram/Terraform; chưa deploy AWS |
 | [Kiểm tra ví dụ Terraform ngày 20/10/2026](reports/terraform-guide-validation-2026-10-20.md) | Hai root modules trong tài liệu được validate trên WSL; phân biệt kiểm tra schema với triển khai AWS |
 | [Quyết định platform ngày 20/10/2026](reports/platform-decision-2026-10-20.md) | Chuyển EKS sang ba EC2 tự dựng Kubernetes; phạm vi docs/sơ đồ, bản cũ được giữ và giới hạn xác minh |

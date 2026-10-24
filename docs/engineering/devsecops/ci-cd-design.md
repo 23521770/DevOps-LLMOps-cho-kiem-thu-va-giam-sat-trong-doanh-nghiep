@@ -2,6 +2,8 @@
 
 **Cập nhật:** 20/10/2026. **Trạng thái:** Draft contract triển khai; chưa cài workflow trong lần sửa docs. Vân sở hữu CI/security; Phú evaluator/RAG; Lân registry/identity/foundation; Phúc Argo/rollout; Kiệt observability/cost.
 
+**Triển khai 23/10/2026:** workflow, gate, Dockerfile, GitOps skeleton và Terraform `ci-delivery` đã có code theo contract này; xem [luồng đã triển khai](pipeline.md). Phần còn mở (evaluator, ngưỡng gate, Argo CD, apply AWS) ghi ở mục 4 của trang đó.
+
 Nguồn thống nhất là [thiết kế ba môi trường](../../architecture/environments.md): một cluster Kubernetes tự quản lý trên ba EC2 tổng cộng, ba app namespaces `rag-dev`, `rag-staging`, `rag-production`; không EKS. Production là môi trường demo/người dùng thử có kiểm soát, chưa có cam kết HA thương mại.
 
 ## 1. Hiện trạng và điều chỉnh

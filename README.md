@@ -34,10 +34,10 @@ llmops-model-eval-db-design/
 
 Kiến trúc tổng thể và kế hoạch là bản đề xuất đang được nhóm rà soát. Tài liệu mô tả thiết kế không đồng nghĩa mọi thành phần đã triển khai; xem phần hiện trạng và bằng chứng trong từng tài liệu.
 
-Repo hiện có RAG prototype/CLI và công cụ dữ liệu. HTTP API, evaluator/gate đầy đủ, Dockerfile ứng dụng, IaC/GitOps và telemetry chưa được tích hợp trong source hiện tại. Root CI còn lỗi import; security/evaluation/deploy workflows đang là khung. Người dùng báo Free account plan và $200 credit ngày 16/10; ngày 20/10 đã chốt bỏ EKS. Hạ tầng live, credit/expiry hiện tại chưa được kiểm kê. Xem [baseline ba EC2](docs/engineering/infrastucture/kubernetes-on-ec2.md).
+Repo hiện có RAG prototype/CLI, API FastAPI có telemetry (local) và công cụ dữ liệu. Từ 23/10 có [CI/CD](docs/engineering/devsecops/pipeline.md): test, security scan, build/scan/smoke image, publish ECR theo digest, promote dev/staging/production qua GitOps và quality gate; Terraform cho phần AWS của CI nằm ở `infrastructure/terraform/ci-delivery` (chưa apply). Evaluator thật, cluster/Argo CD và foundation EC2 chưa có. Người dùng báo Free account plan và $200 credit ngày 16/10; ngày 20/10 đã chốt bỏ EKS. Hạ tầng live, credit/expiry hiện tại chưa được kiểm kê. Xem [baseline ba EC2](docs/engineering/infrastucture/kubernetes-on-ec2.md).
 
 - [Quy trình Git](docs/engineering/devsecops/git-workflow.md).
-- [Luồng CI/CD cơ bản](docs/engineering/devsecops/pipeline.md).
+- [Luồng CI/CD đã triển khai](docs/engineering/devsecops/pipeline.md).
 - [Thiết kế CI/CD chi tiết](docs/engineering/devsecops/ci-cd-design.md).
 - [Mẫu viết tài liệu thiết kế](docs/reference/design-document-template.md).
 
