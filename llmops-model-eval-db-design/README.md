@@ -48,20 +48,20 @@ Project/
 
 Dưới đây là bảng tra cứu nhanh giúp bạn và các thành viên trong nhóm biết chính xác cần mở file nào tùy theo nhu cầu:
 
-### 1. Khi cần nắm Bức Tranh Tổng Thể, Phân Công Nhóm & Deadline môn học
-👉 **Vào mục lục và kế hoạch:** [docs/](../docs/README.md), [execution-plan.md](../docs/project/execution-plan.md)
-* **[`overview.md`](../docs/archive/planning/initial-project-overview.md):** Đọc để đối chiếu tổng quan và lịch phân công ban đầu, danh sách 5 trụ cột (Lân - IaC, Vân - CI/CD, Phú - LLMOps, Kiệt - FinOps/Observability, Phúc - SRE) và bảng tiến độ 9 giai đoạn (GĐ1 $\rightarrow$ GĐ9).
-* **[`task.md`](../docs/archive/planning/llmops-responsibilities.md):** Đọc để hiểu chi tiết sứ mệnh của bạn Trần Phú: xây dựng "Cổng kiểm định chất lượng AI" (Quality Gate) để chặn ảo giác (hallucination) trong CI/CD.
-* **[`overview_knowledge.md`](../docs/reference/llmops-resources.md):** Đọc khi cần tìm tài liệu tự học, giáo trình DeepLearning.AI, khóa học Qdrant, Ragas, MLflow cho từng tuần.
+### 1. Khi cần nắm tiến độ, phân công và flow chung
+- [Checklist](../docs/evidence/README.md): đã có gì, còn thiếu gì và bằng chứng.
+- [Kế hoạch nhóm](../docs/project/execution-plan.md): năm vai trò, lịch GĐ1–GĐ9 và bàn giao.
+- [Vòng đời LLMOps](../docs/engineering/llmops/llmops-lifecycle.md): thay đổi → evaluation → gate → release → feedback.
+- [Nguồn tự học](../docs/reference/llmops-resources.md): tài liệu RAG, Qdrant, Ragas và MLflow.
 
 ### 2. Khi cần xem Chi Tiết Thiết Kế Kỹ Thuật (Architecture & Decisions)
 👉 **Vào thư mục tài liệu RAG:** [`docs/engineering/llmops/`](../docs/engineering/llmops)
-* **[`rag_pipeline_design_report.md`](../docs/engineering/llmops/pipeline-design.md):** **THIẾT KẾ CHUYÊN MÔN RAG.** Đọc khi cần xem thông số kỹ thuật chi tiết:
+* **[`pipeline-design.md`](../docs/engineering/llmops/pipeline-design.md):** **THIẾT KẾ CHUYÊN MÔN RAG ĐANG THAM KHẢO.** Các lựa chọn dưới đây là baseline trong tài liệu; Phú quyết định model/provider và policy cuối. Đọc khi cần xem thông số:
   * Chiến lược chunking: cắt theo Điều/Khoản, trần $\le 224$ tokens, overlap 32 tokens.
   * Lựa chọn mô hình: Embedding `BKAI Bi-Encoder` (768 chiều), Generator `Claude Haiku 4.5` (Bedrock), Judge `Claude Sonnet 4.5`.
   * Bộ 4 chỉ số Ragas & ngưỡng Quality Gate (Faithfulness $\ge 0.85$, Relevance $\ge 0.80$, Precision $\ge 0.75$, Recall $\ge 0.75$).
   * Ma trận đánh đổi kỹ thuật (Trade-off Matrix) và thiết kế mở rộng Hybrid Search (BM25 + Dense + RRF).
-* **[`backup_design.md`](../docs/engineering/llmops/alternatives.md):** Đọc khi hệ thống gặp sự cố cần phương án B (chuyển sang pgvector, local Ollama, fallback embedding BGE-M3/VietLegal-E5).
+* **[`alternatives.md`](../docs/engineering/llmops/alternatives.md):** Đọc khi hệ thống gặp sự cố cần phương án B (chuyển sang pgvector, local Ollama, fallback embedding BGE-M3/VietLegal-E5).
 * **[`RAG Pipeline Architecture and Evaluation Flow.png`](../docs/engineering/llmops/assets/pipeline-evaluation.png):** Sơ đồ kiến trúc luồng dữ liệu 3 pha (Ingestion, Runtime Serving, CI/CD Evaluation).
 
 ### 3. Khi cần Chạy Thử Nghiệm hoặc Chỉnh Sửa Code RAG Prototype (GĐ2)

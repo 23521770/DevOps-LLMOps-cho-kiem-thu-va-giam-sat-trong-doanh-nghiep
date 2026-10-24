@@ -1,0 +1,95 @@
+# Hai Pod nhỏ, mỗi Pod chạy trên một worker và trả về tên worker qua HTTP.
+{% for worker in groups.workers %}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: probe-{{ worker }}
+  namespace: {{ probe_namespace }}
+  labels:
+    app: nt548-netcheck
+    probe-node: {{ worker }}
+spec:
+  # Không cấp token truy cập Kubernetes API cho Pod thử.
+  automountServiceAccountToken: false
+  restartPolicy: Never
+
+  # Scheduler đặt Pod lên đúng Node theo tên.
+  # Nhờ đó hai Pod phải nằm trên hai worker khác nhau.
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchFields:
+              - key: metadata.name
+                operator: In
+                values: ["{{ worker }}"]
+
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    fsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+
+  containers:
+    - name: probe
+      image: "{{ probe_image }}"
+      imagePullPolicy: IfNotPresent
+
+      # Tạo trang trả về tên worker rồi chạy HTTP server ở foreground.
+      command: ["/bin/sh", "-ec"]
+      args:
+        - |
+          mkdir -p /tmp/www
+          printf '%s\n' '{{ worker }}' > /tmp/www/index.html
+          exec httpd -f -p 8080 -h /tmp/www
+
+      ports:
+        - containerPort: 8080
+
+      # Chỉ Ready khi HTTP server thực sự nhận request.
+      readinessProbe:
+        httpGet:
+          path: /
+          port: 8080
+        periodSeconds: 2
+        timeoutSeconds: 2
+
+      resources:
+        requests: {cpu: 10m, memory: 16Mi}
+        limits: {cpu: 100m, memory: 32Mi}
+
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+
+      # Root filesystem chỉ đọc; dữ liệu thử được ghi vào volume tạm.
+      volumeMounts:
+        - name: scratch
+          mountPath: /tmp
+
+  volumes:
+    - name: scratch
+      emptyDir:
+        sizeLimit: 8Mi
+{% endfor %}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: http
+  namespace: {{ probe_namespace }}
+spec:
+  # Service nội bộ chỉ chọn Pod nằm trên worker cuối trong inventory.
+  type: ClusterIP
+  selector:
+    app: nt548-netcheck
+    probe-node: {{ groups.workers | last }}
+  ports:
+    - port: 8080
+      targetPort: 8080
+      protocol: TCP

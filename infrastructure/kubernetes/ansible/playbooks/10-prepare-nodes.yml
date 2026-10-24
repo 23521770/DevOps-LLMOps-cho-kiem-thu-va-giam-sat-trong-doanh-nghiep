@@ -1,0 +1,82 @@
+---
+# Luôn kiểm lại kết nối/đúng máy trước khi cho phép cấu hình OS.
+- name: Kiểm lại đầu vào và quyền quản trị
+  ansible.builtin.import_playbook: 00-preflight.yml
+
+- name: Chuẩn bị nền hệ điều hành cho ba node mới
+  hosts: kubernetes
+  gather_facts: false
+  become: true
+  become_method: sudo
+  become_flags: '-H -n'
+  any_errors_fatal: true
+
+  # pre_tasks hoàn tất trên cả ba máy rồi mới chạy role có thay đổi.
+  pre_tasks:
+    - name: Yêu cầu chạy trọn cụm B, không lọc tags hoặc dùng check mode
+      ansible.builtin.assert:
+        that:
+          - not ansible_check_mode
+          - ansible_run_tags | list | sort == ['all']
+          - ansible_skip_tags | length == 0
+        fail_msg: >-
+          Cụm B cần kiểm thật cả ba node trước thay đổi. Không dùng --check,
+          --tags, --skip-tags, --start-at-task hoặc --step để bỏ qua guard.
+          Review bằng --syntax-check và --list-tasks; đây không phải saved plan.
+        quiet: true
+      run_once: true
+      tags: [always]
+
+    - name: Chạy lại probe nền tảng hiện có trên từng EC2
+      ansible.builtin.script:
+        cmd: '"{{ playbook_dir }}/../../scripts/linux/check-node-prerequisites.sh"'
+        executable: /bin/bash
+      # Probe chỉ đọc; Ansible tự chuyển/dọn bản script tạm trên máy đích.
+      changed_when: false
+
+    - name: Thu hostname, MAC và product_uuid để phát hiện máy trùng danh tính
+      ansible.builtin.setup:
+        gather_subset: ['!all', min, network, hardware]
+
+    - name: Yêu cầu mỗi máy có đủ danh tính phần cứng
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.hostname | default('') | length > 0
+          - ansible_facts.default_ipv4.macaddress | default('') is match('^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$')
+          - ansible_facts.product_uuid | default('') is match('^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$')
+        fail_msg: Không đọc đủ hostname/MAC/product_uuid; dừng trước khi cấu hình OS.
+        quiet: true
+
+    - name: Chặn hostname, MAC hoặc product_uuid trùng giữa ba EC2
+      ansible.builtin.assert:
+        that:
+          - groups.kubernetes | map('extract', hostvars, ['ansible_facts', 'hostname']) | unique | length == 3
+          - groups.kubernetes | map('extract', hostvars, ['ansible_facts', 'default_ipv4', 'macaddress']) | map('lower') | unique | length == 3
+          - groups.kubernetes | map('extract', hostvars, ['ansible_facts', 'product_uuid']) | map('lower') | unique | length == 3
+        fail_msg: Ba máy bị trùng danh tính; đối soát inventory/image, không tự đổi hostname hoặc UUID.
+        quiet: true
+      run_once: true
+
+    - name: Kiểm dấu vết node đã bootstrap trước khi dùng cấu hình dành cho máy mới
+      ansible.builtin.stat:
+        path: '{{ item }}'
+        get_checksum: false
+        get_mime: false
+      loop:
+        - /etc/kubernetes/kubelet.conf
+        - /etc/kubernetes/admin.conf
+        - /var/lib/kubelet/config.yaml
+        - /var/lib/etcd/member
+      register: existing_cluster_files
+
+    - name: Dừng nếu node đã có cấu hình cluster
+      ansible.builtin.assert:
+        that:
+          - existing_cluster_files.results | selectattr('stat.exists') | list | length == 0
+        fail_msg: >-
+          Có dấu vết kubeadm/kubelet/etcd. Cụm B chỉ chuẩn bị máy trước bootstrap;
+          cần review bảo trì/recovery riêng, không tự reset hoặc ghi đè cluster.
+        quiet: true
+
+  roles:
+    - role: node_os

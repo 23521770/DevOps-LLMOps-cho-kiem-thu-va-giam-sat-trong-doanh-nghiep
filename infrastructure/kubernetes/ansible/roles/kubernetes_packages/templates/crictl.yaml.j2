@@ -1,0 +1,5 @@
+# Ansible quản lý: chỉ định socket để crictl không thử ngẫu nhiên nhiều runtime.
+runtime-endpoint: unix:///run/containerd/containerd.sock
+image-endpoint: unix:///run/containerd/containerd.sock
+timeout: 30
+debug: false

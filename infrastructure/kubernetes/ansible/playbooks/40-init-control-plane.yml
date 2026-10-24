@@ -1,0 +1,123 @@
+---
+# Không import 10/20/30: các cụm đó chặn máy đã bootstrap và có task dừng kubelet.
+- name: Kiểm kết nối và đúng ba máy trước khi tạo control plane
+  ansible.builtin.import_playbook: 00-preflight.yml
+
+- name: Kiểm điều kiện chỉ đọc trên cả ba node trước mọi thay đổi cluster
+  hosts: kubernetes
+  gather_facts: false
+  become: true
+  become_method: sudo
+  become_flags: '-H -n'
+  any_errors_fatal: true
+  vars_files:
+    - ../vars/bootstrap-versions.yml
+    - ../vars/cluster.yml
+  tasks:
+    - name: Yêu cầu chạy trọn cụm D1 và không dùng check mode
+      ansible.builtin.assert:
+        that:
+          - not ansible_check_mode
+          - ansible_run_tags | list | sort == ['all']
+          - ansible_skip_tags | length == 0
+        fail_msg: Không bỏ guard bằng tags/check/limit/start-at-task; review bằng syntax-check và list-tasks.
+        quiet: true
+      run_once: true
+
+    - name: Đọc route IPv4 trên WSL, không thay đổi mạng
+      ansible.builtin.command:
+        argv: [/usr/sbin/ip, -j, '-4', route, show]
+      delegate_to: localhost
+      become: false
+      vars:
+        ansible_python_interpreter: '{{ ansible_playbook_python }}'
+      changed_when: false
+      register: controller_routes
+      run_once: true
+
+    - name: Chặn CIDR trùng trước khi ghi file trên EC2
+      ansible.builtin.set_fact:
+        cluster_contract: '{{ cluster_network | nt548_cluster_contract(groups.kubernetes | map("extract", hostvars, "node_private_ip") | list, controller_routes.stdout | from_json) }}'
+      run_once: true
+
+    - name: Đọc package đã cài, không cài hoặc nâng cấp
+      ansible.builtin.package_facts:
+        manager: apt
+
+    - name: Yêu cầu đủ công cụ đúng pin của C1 và C2
+      ansible.builtin.assert:
+        that:
+          - item.key in ansible_facts.packages
+          - ansible_facts.packages[item.key][0].version == item.value
+        fail_msg: '{{ item.key }} thiếu hoặc sai pin; dừng để review, không tự sửa runtime khi bootstrap.'
+        quiet: true
+      loop: '{{ (kubernetes_package_pins | combine({"containerd.io": containerd_package_version})) | dict2items }}'
+
+    - name: Kiểm containerd vẫn active
+      ansible.builtin.command:
+        argv: [/usr/bin/systemctl, is-active, containerd]
+      changed_when: false
+
+    - name: Kiểm IPv4 forwarding đang bật
+      ansible.builtin.command:
+        argv: [/usr/sbin/sysctl, -n, net.ipv4.ip_forward]
+      changed_when: false
+      register: cluster_forwarding
+
+    - name: Kiểm swap vẫn tắt
+      ansible.builtin.command:
+        argv: [/usr/sbin/swapon, --show, --noheadings]
+      changed_when: false
+      register: cluster_swap
+
+    - name: Hỏi CRI readiness của runtime trước bootstrap
+      ansible.builtin.command:
+        argv: [/usr/bin/crictl, --config, /etc/crictl.yaml, info, --quiet, -o, json]
+      changed_when: false
+      register: cluster_cri
+
+    - name: Hỏi cgroup driver qua CRI
+      ansible.builtin.command:
+        argv: [/usr/bin/crictl, --config, /etc/crictl.yaml, runtime-config]
+      changed_when: false
+      register: cluster_cgroup
+
+    - name: Chặn OS hoặc runtime chưa sẵn sàng
+      ansible.builtin.assert:
+        that:
+          - cluster_forwarding.stdout | trim == '1'
+          - cluster_swap.stdout | trim == ''
+          - (cluster_cri.stdout | from_json).status.conditions | selectattr('type', 'equalto', 'RuntimeReady') | map(attribute='status') | list == [true]
+          - cluster_cgroup.stdout is search('(?m)^cgroup driver:[ \t]+SYSTEMD[ \t]*$')
+        fail_msg: OS/CRI chưa đạt; chưa được tạo control plane.
+        quiet: true
+
+    - name: Kiểm worker chưa join cluster trong cụm chỉ init control plane
+      ansible.builtin.stat:
+        path: '{{ item }}'
+        get_checksum: false
+        get_mime: false
+      loop: [/etc/kubernetes/kubelet.conf, /var/lib/kubelet/config.yaml, /etc/kubernetes/pki/ca.crt]
+      register: worker_cluster_files
+      when: inventory_hostname in groups.workers
+
+    - name: Chặn worker đã có dấu vết cluster, không tự reset hoặc join lại
+      ansible.builtin.assert:
+        that:
+          - worker_cluster_files.results | selectattr('stat.exists') | list | length == 0
+        fail_msg: Worker đã có cấu hình cluster; D1 chỉ dùng trước join, cần flow verify/recovery riêng.
+        quiet: true
+      when: inventory_hostname in groups.workers
+
+- name: Khởi tạo đúng một control plane và kiểm API, chưa cài CNI hoặc join worker
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  become_method: sudo
+  become_flags: '-H -n'
+  any_errors_fatal: true
+  vars_files:
+    - ../vars/bootstrap-versions.yml
+    - ../vars/cluster.yml
+  roles:
+    - role: control_plane

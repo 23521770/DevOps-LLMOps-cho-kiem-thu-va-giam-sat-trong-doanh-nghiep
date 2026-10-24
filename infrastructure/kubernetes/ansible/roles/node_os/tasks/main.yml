@@ -1,0 +1,91 @@
+---
+# Probe đã yêu cầu swap đang tắt. Chỉ vô hiệu các dòng swap trong fstab,
+# không swapoff cưỡng bức, không xóa swapfile và không đụng dòng mount khác.
+- name: Giữ swap tắt sau reboot nếu fstab có khai báo swap
+  ansible.builtin.replace:
+    path: /etc/fstab
+    regexp: '^([ \t]*[^#\s]+[ \t]+\S+[ \t]+swap[ \t]+[^\n]*)$'
+    replace: '# NT548: tắt swap cho kubelet - \1'
+    backup: true
+  notify: Nạp lại systemd khi khai báo mount thay đổi
+
+# overlay hỗ trợ lớp filesystem của containerd; không cài containerd ở cụm B.
+- name: Khai báo nạp overlay ở những lần boot sau
+  ansible.builtin.copy:
+    dest: /etc/modules-load.d/nt548-kubernetes.conf
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      # Ansible quản lý: filesystem phân lớp cho containerd.
+      overlay
+
+- name: Kiểm overlay đã có trong kernel đang chạy chưa
+  ansible.builtin.stat:
+    path: /sys/module/overlay
+    get_checksum: false
+    get_mime: false
+  register: overlay_before
+
+- name: Nạp overlay ngay nếu kernel chưa nạp
+  ansible.builtin.command:
+    argv: [/usr/sbin/modprobe, overlay]
+  when: not overlay_before.stat.exists
+  changed_when: true
+
+# Chỉ bật IPv4 forwarding, chưa chọn CNI. Các tham số bridge/filter/port
+# phụ thuộc CNI sẽ được review khi chốt CNI, không mặc định mọi CNI đều cần.
+- name: Lưu cấu hình chuyển tiếp IPv4 qua reboot
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/99-nt548-kubernetes.conf
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      # Ansible quản lý: cho phép định tuyến IPv4 giữa các interface.
+      net.ipv4.ip_forward = 1
+
+- name: Đọc trạng thái chuyển tiếp IPv4 hiện tại
+  ansible.builtin.command:
+    argv: [/usr/sbin/sysctl, -n, net.ipv4.ip_forward]
+  changed_when: false
+  register: forwarding_before
+
+- name: Bật chuyển tiếp IPv4 ngay nếu chưa bật
+  ansible.builtin.command:
+    argv: [/usr/sbin/sysctl, -w, net.ipv4.ip_forward=1]
+  when: forwarding_before.stdout | trim != '1'
+  changed_when: true
+
+- name: Thực hiện handler trước bước kiểm kết quả
+  ansible.builtin.meta: flush_handlers
+
+- name: Đọc lại overlay trong kernel
+  ansible.builtin.stat:
+    path: /sys/module/overlay
+    get_checksum: false
+    get_mime: false
+  register: overlay_after
+
+- name: Đọc lại IPv4 forwarding sau cấu hình
+  ansible.builtin.command:
+    argv: [/usr/sbin/sysctl, -n, net.ipv4.ip_forward]
+  changed_when: false
+  register: forwarding_after
+
+- name: Kiểm swap vẫn tắt sau cấu hình
+  ansible.builtin.command:
+    argv: [/usr/sbin/swapon, --show, --noheadings]
+  changed_when: false
+  register: swap_after
+
+- name: Xác nhận nền OS hiện tại và phạm vi còn thiếu
+  ansible.builtin.assert:
+    that:
+      - overlay_after.stat.exists
+      - forwarding_after.stdout | trim == '1'
+      - swap_after.stdout | trim == ''
+    success_msg: >-
+      {{ inventory_hostname }}: overlay đã nạp, IPv4 forwarding=1, swap đang tắt.
+      Đã ghi cấu hình boot; chưa nghiệm thu sau reboot, chưa cài runtime/Kubernetes.
+    quiet: true

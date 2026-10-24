@@ -1,0 +1,96 @@
+---
+# Kiểm kết nối/API và xác minh lại hai file đã tải.
+- name: Chuẩn bị đầu vào cho bước cài Operator
+  ansible.builtin.import_playbook: 50-prepare-calico.yml
+
+- name: Cài CRD và Tigera Operator
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  become_method: sudo
+  become_flags: "-H -n"
+  any_errors_fatal: true
+
+  vars_files:
+    - ../vars/calico.yml
+
+  vars:
+    # Phần đầu lệnh dùng chung, tránh lặp đường dẫn kubeconfig.
+    calico_kubectl_argv:
+      - /usr/bin/kubectl
+      - --kubeconfig
+      - /etc/kubernetes/admin.conf
+
+  tasks:
+    - name: Kiểm namespace của Tigera Operator
+      ansible.builtin.command:
+        argv: >-
+          {{ calico_kubectl_argv + [
+            'get', 'namespace', 'tigera-operator',
+            '--ignore-not-found=true', '-o', 'name',
+            '--request-timeout=30s'
+          ] }}
+      register: operator_namespace
+      changed_when: false
+
+    - name: Tạo namespace khi chưa tồn tại
+      ansible.builtin.command:
+        argv: >-
+          {{ calico_kubectl_argv + [
+            'create', 'namespace', 'tigera-operator',
+            '--request-timeout=30s'
+          ] }}
+      when: (operator_namespace.stdout | trim) == ''
+      changed_when: true
+    - name: Xem manifest nào khác với trạng thái cluster
+      ansible.builtin.command:
+        argv: >-
+          {{ calico_kubectl_argv + [
+            'diff', '--request-timeout=60s', '--server-side',
+            '--field-manager=nt548-calico', '-f',
+            calico_manifest_dir + '/' + item.name
+          ] }}
+      loop: "{{ calico_manifests }}"
+      loop_control:
+        label: "{{ item.name }}"
+      register: manifest_diff
+      changed_when: false
+      # diff: 0 = giống, 1 = có khác biệt, mã khác = lỗi.
+      failed_when: manifest_diff.rc not in [0, 1]
+
+    - name: Apply những manifest đang có khác biệt
+      ansible.builtin.command:
+        argv: >-
+          {{ calico_kubectl_argv + [
+            'apply', '--request-timeout=60s', '--server-side',
+            '--field-manager=nt548-calico', '-f',
+            calico_manifest_dir + '/' + item.item.name
+          ] }}
+      loop: "{{ manifest_diff.results }}"
+      loop_control:
+        label: "{{ item.item.name }}"
+      when: item.rc == 1
+      changed_when: true
+
+    - name: Chờ hai CRD cần cho bước cấu hình mạng
+      ansible.builtin.command:
+        argv: >-
+          {{ calico_kubectl_argv + [
+            'wait', '--for=condition=Established',
+            'crd/installations.operator.tigera.io',
+            'crd/ippools.projectcalico.org', '--timeout=120s'
+          ] }}
+      changed_when: false
+
+    - name: Chờ Deployment của Operator hoạt động
+      ansible.builtin.command:
+        argv: >-
+          {{ calico_kubectl_argv + [
+            'rollout', 'status', 'deployment/tigera-operator',
+            '--namespace=tigera-operator', '--timeout=300s'
+          ] }}
+      changed_when: false
+
+    - name: Tóm tắt phạm vi đã cài
+      ansible.builtin.debug:
+        msg: "CRD đã đăng ký, Tigera Operator hoạt động. Bước kế tiếp: tạo Installation cấu hình Calico VXLAN."

@@ -6,18 +6,18 @@ Nhóm 5 — NT548.R11 — Năm học 2026–2027
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Phiên bản tài liệu | 0.4 — ba môi trường dev/staging/production trên nền ba EC2 dùng chung |
-| Ngày cập nhật platform | 20/10/2026; nghiên cứu ban đầu 16/10 |
-| Định hướng đã xác nhận | AWS, Kubernetes tự quản lý trên ba EC2 (1 control plane + 2 worker), Argo CD; bỏ EKS, giữ năm vai trò |
-| Tài khoản / kinh phí | Người dùng báo Free account plan/$200 ngày 16/10; credit/expiry/region/model access hiện tại chưa kiểm tra live |
+| Phiên bản tài liệu | 0.5 — bổ sung Ansible giữa Terraform và GitOps trên nền ba EC2 dùng chung |
+| Ngày cập nhật platform | 21/10/2026: Ansible cho OS/bootstrap, network/compute baseline; nghiên cứu ban đầu 16/10 |
+| Định hướng đã xác nhận | AWS, ba EC2 tự dựng Kubernetes (1 control plane + 2 worker), Ansible từ WSL, Argo CD; bỏ EKS, giữ năm vai trò |
+| Tài khoản / kinh phí | API ngày 21/10: FREE/ACTIVE, credit 199.27 USD, plan expiry 09/03/2027; Singapore, ba m7i-flex.large, 4 giờ/ngày. Model access xác minh riêng; [constraints](aws-account-constraints.md) |
 | Đối tượng đọc | Cả năm thành viên, người review và giảng viên |
 | Mốc dự kiến | Tổng duyệt 29/11/2026; nộp đầu tháng 12, ngày chính xác chưa chốt |
-| Bằng chứng hiện trạng | Source local tại commit `f1757ae`; không phải kết quả kiểm tra AWS đang chạy |
+| Bằng chứng hiện trạng | Theo [checklist chung](../evidence/README.md); kiểm mốc và phạm vi, đặc biệt máy mới sau incident 21/10 |
 | Tình trạng quyết định | Các lựa chọn ngoài định hướng đã xác nhận là đề xuất cần nhóm rà soát |
 
 ## Cách đọc và sử dụng
 
-Đọc [báo cáo hiện trạng 16/10](../evidence/reports/project-audit-2026-10-16.md) và [ràng buộc AWS](aws-account-constraints.md) trước. Deployment view đầy đủ trong mục 12 là kiến trúc tham chiếu để deep dive; **không yêu cầu bật ngay ALB, NAT, CloudWatch hoặc toàn bộ observability**. Profile lab ban đầu ưu tiên port-forward, các đợt tích hợp trên EC2 có dự toán và triển khai từng thành phần. Dịch vụ/tính năng chưa xác minh tài khoản tiếp tục có điều kiện.
+Đọc [checklist hiện trạng](../evidence/README.md), [sơ đồ high level](llmops-high-level.md) và [ràng buộc AWS](aws-account-constraints.md) trước. Deployment view đầy đủ trong mục 12 là kiến trúc tham chiếu để deep dive; **không yêu cầu bật ngay ALB, NAT, CloudWatch hoặc toàn bộ observability**. Profile lab ban đầu ưu tiên port-forward, các đợt tích hợp trên EC2 có dự toán và triển khai từng thành phần. Dịch vụ/tính năng chưa xác minh tài khoản tiếp tục có điều kiện.
 
 Đọc mục 1–6 để hiểu hệ thống làm gì và các phần phối hợp thế nào. Đọc mục 7–11 để hiểu ba luồng query, dữ liệu và phát hành. Mục 12–18 mô tả các ràng buộc vận hành và hợp đồng cần cho việc triển khai. Mục 19–21 giúp chuyển kiến trúc thành các phần deep dive có thể nghiệm thu.
 
@@ -40,11 +40,11 @@ Tài liệu đi cùng:
 - [Bản đồ công cụ theo flow, người phụ trách và hiện trạng](toolchain-map.md).
 - [High-level architecture LLMOps: Excalidraw, Mermaid và ảnh xem trước](llmops-high-level.md).
 - [Kế hoạch theo tuần và phân công nhóm](../project/execution-plan.md).
-- [Thiết kế CI/CD trước đây](../engineering/devsecops/ci-cd-design.md), [luồng CI/CD cơ bản](../engineering/devsecops/pipeline.md).
-- [Thiết kế SRE](../engineering/gitops/sre-architecture.md), [health checks](../engineering/gitops/health-checks.md), [reliability](../engineering/gitops/reliability-strategy.md).
+- [Thiết kế CI/CD trước đây](../engineering/devsecops/ci-cd-design.md), [luồng CI/CD cơ bản](../engineering/devsecops/ci-cd-design.md).
+- [Thiết kế SRE](../engineering/gitops/README.md#reliability-contract), [health checks](../engineering/gitops/health-checks.md), [reliability](../engineering/gitops/reliability-strategy.md).
 - [Prototype RAG hiện có](../../llmops-model-eval-db-design/rag_prototype/README.md).
 
-Ngày 20/10/2026 người dùng chốt bỏ EKS, dùng ba EC2 tự dựng Kubernetes. A01 bên dưới thay quyết định nền tảng ngày 16/10; các báo cáo/archive trước đó giữ bối cảnh lịch sử. Đọc [baseline ba EC2](../engineering/infrastucture/kubernetes-on-ec2.md) trước khi triển khai; distro/version, network/egress, sizing và workload identity còn cần thiết kế.
+Ngày 20/10/2026 người dùng chốt bỏ EKS, dùng ba EC2 tự dựng Kubernetes. A01 bên dưới thay quyết định nền tảng ngày 16/10; các báo cáo/archive trước đó giữ bối cảnh lịch sử. Đọc [baseline ba EC2](../engineering/infrastucture/kubernetes-on-ec2.md) trước khi triển khai; public network một AZ đã apply; compute chọn m7i-flex.large/Ubuntu 24.04 và lịch 4 giờ/ngày. Runtime/Kubernetes pins theo thiết kế Ansible; CNI network implementation, workload identity và capacity còn cần thiết kế/đo và nghiệm thu.
 
 ## 1. Bài toán, giá trị và kết quả cần chứng minh
 
@@ -101,31 +101,16 @@ Các chỉnh sửa là kết luận thiết kế cho nhóm, được giải thí
 
 ## 3. Hiện trạng và khoảng cách đến kiến trúc đích
 
-### 3.1. Những phần đang có trong source
+Nguồn trạng thái và nghiệm thu duy nhất là [checklist chung](../evidence/README.md). Bảng source ngày 16/10 trước đây được đối chiếu qua [audit lịch sử](../archive/reports/rag-review-history.md#repository-16-10); không dùng kết luận “chưa có Terraform” của mốc đó cho working tree hiện tại.
 
-| Phần | Vị trí và điều đã quan sát |
+| Phần | Cách tra cứu hiện tại |
 |---|---|
-| RAG prototype | `llmops-model-eval-db-design/rag_prototype/`: chunker, embeddings, vector store, generator, pipeline, CLI và tests |
-| Embedding | BKAI Vietnamese bi-encoder; vector 768 chiều; revision được pin; CPU mặc định |
-| Chunking | Theo Điều/Khoản; tối đa 224 token embedding sau xử lý; overlap 32; không tự truncate khi vượt giới hạn |
-| Retrieval | Qdrant Cosine; retrieve 8 ứng viên, deduplicate, giữ tối đa 4 contexts |
-| Generator | Có adapter Bedrock/OpenAI/Ollama và mock; cấu hình Bedrock mặc định trong code là profile Haiku 4.5 |
-| Ràng buộc KB | `snapshot_id` dùng lọc points; query hiện cần ingest trong cùng pipeline trước |
-| CI cơ bản | `.github/workflows/ci.yml` cài pytest và gọi pytest, Python 3.12 |
-| Thiết kế | Có tài liệu RAG/CI/CD/SRE và báo cáo đối chiếu contract trước đây |
+| AWS foundation và automation | Code đã có tại [Terraform](../../infrastructure/terraform/README.md), [danh mục script](../../scripts/README.md); INF/AUT ghi riêng local test và cloud snapshot |
+| OS và cluster | [Thiết kế Ansible](../engineering/infrastucture/ansible-bootstrap.md) đã chọn; K8S ghi các bước chưa triển khai/nghiệm thu |
+| RAG prototype | [README cạnh code](../../llmops-model-eval-db-design/rag_prototype/README.md); Phú chốt implementation/provider, không khóa theo thông số baseline cũ trong bản tham chiếu này |
+| Evaluation, GitOps, telemetry và ba môi trường | EVAL/CI/REL/OBS/ENV trong checklist theo dõi kết quả tích hợp; sơ đồ/contract dưới đây mô tả kiến trúc đích |
 
-Các thông số RAG trên là mô tả code hiện có, chưa phải cấu hình tốt nhất sau benchmark. `DEMO_MOCK` không phải kết quả chạy model thật. Kiểm tra citation ID hiện có chưa chứng minh từng kết luận được nguồn hỗ trợ.
-
-### 3.2. Các phần chưa được chứng minh hoạt động
-
-- Chưa tìm thấy HTTP API và health endpoints triển khai trong source đã kiểm tra.
-- Workflow evaluation/security/deploy hiện dùng lệnh `echo` giữ chỗ.
-- Compose gốc tham chiếu `deployment/Dockerfile` nhưng file chưa tồn tại.
-- Test gốc còn import `ci.quality_gate`, trong khi module đó chưa có tại main đang kiểm tra.
-- Chưa thấy Terraform, GitOps manifests hoặc instrumentation Phoenix/Prometheus trong main.
-- Python của CI và phiên bản được ghi đã kiểm thử cho prototype chưa thống nhất.
-
-Phần này tóm tắt source local. Kết quả kiểm tra mới và giới hạn được ghi tại [audit 16/10](../evidence/reports/project-audit-2026-10-16.md), gồm tests/đối soát dữ liệu và root CI lỗi import. Không chạy model thật hoặc kiểm tra cluster live; EKS từng dùng được là thông tin lịch sử; hướng mới đã bỏ EKS.
+Các mục 7–18 là hợp đồng/tham chiếu để deep dive. Schema, ngưỡng và model cần owner xác nhận trước implementation; prototype, mock hoặc workflow echo không xác nhận chất lượng hoặc khả năng vận hành.
 
 ## 4. Các nguyên tắc kiến trúc
 
@@ -571,7 +556,7 @@ Self-heal chỉ đưa resource về desired state; không sửa hallucination ho
 
 ### 12.1. Deployment view
 
-Ngày 20/10/2026 người dùng chốt bỏ EKS. Baseline là **ba EC2 tổng cộng: 1 control plane + 2 worker**, một cluster lab dùng chung và Argo CD. Đây là quyết định kiến trúc, chưa phải bằng chứng cluster đã dựng. Distro/version/CNI, sizing và placement theo AZ còn cần review. [Baseline và bàn giao](../engineering/infrastucture/kubernetes-on-ec2.md).
+Ngày 20/10/2026 người dùng chốt bỏ EKS. Baseline là **ba EC2 tổng cộng: 1 control plane + 2 worker**, một cluster lab dùng chung và Argo CD. Đợt 21/10 chọn ba m7i-flex.large, Ubuntu 24.04 LTS amd64, gp3 30 GiB/máy, public subnet ap-southeast-1a và lịch 4 giờ/ngày. Source/hướng dẫn Ansible ở domain Kubernetes; [checklist INF/K8S](../evidence/README.md) giữ bằng chứng Status/Verify và từng lần chạy Ansible local/remote. Bootstrap cluster và capacity ứng dụng chưa nghiệm thu. [Baseline và bàn giao](../engineering/infrastucture/kubernetes-on-ec2.md).
 
 ```mermaid
 flowchart TB
@@ -618,7 +603,7 @@ Tự dựng Kubernetes không còn chịu yêu cầu subnet tối thiểu hai AZ
 - **Kubernetes API:** endpoint của control-plane EC2, mặc định kubeadm TCP 6443; cấu hình bind/advertise address, certificate SAN, đường mạng và source SG tương ứng. Không dùng EKS endpoint toggle hoặc EKS access entries.
 - **Kết nối nội bộ:** node-to-node và CNI dùng private IP. Chọn CNI/version rồi lập port matrix; không sao chép rules của EKS hoặc mở toàn bộ port ra Internet.
 
-Nếu cả ba EC2 ở public subnet để lab, giới hạn inbound theo nguồn/quyền đã chốt và giữ Services nội bộ. Nếu chọn private nodes, phải có đường egress và quản trị thực sự hoạt động. Cả hai là phương án còn review, không tự áp dụng khi chưa có plan. [Kubeadm cluster setup](https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/create-cluster-kubeadm/).
+Profile đang dùng là ba EC2 trong public subnet lab một AZ, inbound giới hạn theo SG và Services giữ nội bộ. Ansible từ WSL dùng SSH tới public IP live; node-to-node dùng private IP. Private nodes là phương án mở rộng cần đường quản trị/egress riêng. API endpoint/SAN qua stop/start phải chốt trước init; chưa lấy public IP thay đổi làm endpoint cố định. [Kubeadm cluster setup](https://kubernetes.io/docs/setup/production-environment/tools/kubeadm/create-cluster-kubeadm/).
 
 ### 12.3. Egress và chi phí topology
 
@@ -662,7 +647,9 @@ Chọn version Kubernetes/add-ons/charts còn tương thích tại lúc triển 
 
 Terraform chia ít nhất hai vòng đời: backend bootstrap; infrastructure chính. Backend S3 có versioning, encryption, IAM giới hạn và state lock. Native S3 lockfile là lựa chọn hiện có; DynamoDB locking đã được HashiCorp đánh dấu deprecated trong tài liệu S3 backend tại thời điểm nghiên cứu. Pin Terraform version hỗ trợ cách lock đã chọn. [Terraform S3 backend](https://developer.hashicorp.com/terraform/language/backend/s3).
 
-Infra chính quản lý VPC/subnet/route/security group, ba EC2/EBS/instance profiles, ECR, S3/IAM và bootstrap được phân công. Bootstrap cài container runtime, Kubernetes, CNI/CoreDNS và quản lý PKI/etcd; phương án tự động hóa/idempotency phải được review. Argo quản lý workload sau bootstrap. Backend bucket không được phụ thuộc vào chính state chưa khởi tạo; ghi quy trình tạo/import ban đầu và khôi phục state.
+Terraform infrastructure chính quản lý VPC/subnet/route/security group, ba EC2/EBS và AWS IAM/ECR/S3 theo phạm vi được triển khai; không dùng provisioner để cài OS song song. **Ansible từ Ubuntu WSL** được chọn để cấu hình OS/runtime, điều phối kubeadm init/join, CNI và kiểm cluster; thiết kế PKI/etcd/recovery vẫn cần nghiệm thu riêng. Argo quản lý workload sau bootstrap/handoff có danh sách object và tắt task ghi cũ. Backend bucket không được phụ thuộc vào chính state chưa khởi tạo; giữ quy trình tạo/import ban đầu và khôi phục state.
+
+Đọc [thiết kế Ansible](../engineering/infrastucture/ansible-bootstrap.md) cho inventory shared, SSH key/host verification, stages và phép kiểm rerun. Phạm vi source và các giai đoạn thực hiện nằm trong thiết kế nguồn; kết quả giữ tại checklist. Check mode hỗ trợ review ở task tương thích, không tương đương saved Terraform plan hoặc bằng chứng init/join thành công; các entrypoint import preflight phải tuân thủ guard/check-mode của bước đó.
 
 State/plan có thể chứa thông tin nhạy cảm. `sensitive=true` không có nghĩa giá trị không được lưu trong state. Không commit state, plan có secrets, kubeconfig hoặc private key vào Git. Quyền đọc state được quản lý riêng với quyền đọc source. [Terraform state backend](https://developer.hashicorp.com/terraform/language/state/backends).
 
@@ -864,7 +851,7 @@ Mốc đầu có thể dùng replica cố định để đo. Chỉ nghiệm thu 
 
 ### 16.4. Hai loại chi phí
 
-Ràng buộc hiện tại là **Free account plan với $200 credit còn lại theo người dùng**, không phải ngân sách AWS chưa biết. Xem [phân bổ đề xuất và các điều kiện phải xác minh](aws-account-constraints.md). Phương án EC2 ~$60 trong thiết kế RAG cũ không bao gồm toàn bộ stack ba EC2, storage và network.
+Ràng buộc hiện tại là **Free account plan; API ngày 21/10 xác nhận còn 199.27 USD**, baseline ba m7i-flex.large chạy 4 giờ/ngày khoảng 53.53 USD/30 ngày cho EC2/EBS/IPv4, chưa gồm model và dịch vụ khác. Xem [phân bổ đề xuất và các điều kiện phải xác minh](aws-account-constraints.md). Phương án EC2 ~$60 trong thiết kế RAG cũ không bao gồm toàn bộ stack ba EC2, storage và network.
 
 | Loại | Cách theo dõi |
 |---|---|
@@ -1060,12 +1047,13 @@ Tests của prototype hiện nằm ngoài `tests/` gốc; CI phải gọi đúng
 | A13 | Redis/queue/HPA/service mesh bổ sung có điều kiện | Tránh thêm dependency trước khi có số đo; có thể mở rộng sau | Deferred; cả nhóm |
 | A14 | Python chung local/CI/Docker | Hiện CI 3.12, prototype ghi kiểm tra 3.11; phải thử compatibility | Open; Phú + Vân |
 | A15 | Region, generator/judge profiles và data routing | Ảnh hưởng quyền, độ trễ, dữ liệu và giá | Open; Phú + Lân |
-| A16 | Free account plan, $200 credit; node size/egress/lịch lab cần chốt | Ba EC2 gồm control plane; expiry/region, tổng cost và sizing chưa đo. Áp dụng AWS constraints cập nhật | Ràng buộc đã xác nhận; cấu hình còn Open; Lân + Kiệt + nhóm |
+| A16 | Free plan ACTIVE, credit 199.27 USD ngày 21/10; ba m7i-flex.large/Ubuntu 24.04, 4 giờ/ngày, public một AZ | EC2/EBS/IPv4 ~53.53 USD/30 ngày; số dư là snapshot trước apply, capacity và chi phí dịch vụ khác chưa đo | Compute đã apply; SSH/preflight theo xác nhận người vận hành, cluster chưa bootstrap; Lân + Kiệt + nhóm |
 | A17 | Public domain/TLS và auth demo | Chọn port-forward trước, URL sau khi đủ điều kiện; không tuyên bố enterprise ACL | Open; Lân + Phúc |
 | A18 | KB use case, corpus coverage, dataset cuối | Cần khớp đăng ký “doanh nghiệp” và dữ liệu đấu thầu hiện có | Open; Phú + nhóm |
 | A19 | Model artifact packaging | Image chứa weights hay S3 artifact ảnh hưởng startup/size/network | Open; Phú + Lân |
 | A20 | Thresholds, sample sizes cuối, latency/budget gate | Cần baseline thật và judge calibration; không mượn số làm bằng chứng đạt | Open; Phú + Vân + Phúc |
 | A21 | Ba app environments trên một cluster/ba EC2 | Dev/staging/production tách namespace/data/config/quyền; cùng digest được promote qua gate và approval; foundation dùng chung một state | Yêu cầu ba env đã xác nhận 20/10; giảng viên chưa quy định cách tách; phương án logic là đề xuất để nhóm review và nghiệm thu; cả nhóm |
+| A22 | Ansible từ Ubuntu WSL cấu hình OS/runtime và bootstrap Kubernetes | Terraform giữ AWS; một inventory shared; Argo nhận object/workload sau handoff. [Thiết kế và nghiệm thu](../engineering/infrastucture/ansible-bootstrap.md) | Phạm vi source theo thiết kế Ansible, kết quả theo checklist K8S. Lân thực hiện, Phúc/Vân review |
 
 Khi chốt một dòng, ghi ngày, người review, lựa chọn thay thế đã cân nhắc, bằng chứng và điều kiện cần xem lại. Không cần tạo 20 file ADR ngay; có thể tách file khi quyết định đủ phức tạp hoặc có thay đổi đáng kể.
 

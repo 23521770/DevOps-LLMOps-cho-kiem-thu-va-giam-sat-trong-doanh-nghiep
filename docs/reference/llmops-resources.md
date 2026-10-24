@@ -2,7 +2,7 @@
 
 **Ghi chú sử dụng 20/10:** đây là tài nguyên học theo thời điểm, không phải lịch/kiến trúc đã nghiệm thu. Baseline mới dùng [ba môi trường](../architecture/environments.md) trên một cluster ba EC2 tự quản lý; model/provider do Phú quyết định, budget theo AWS constraints. Đối chiếu execution plan hiện hành trước áp dụng mốc cũ.
 
-> **Tài liệu tự học, không phải policy hay hướng dẫn chạy hiện tại.** Các ví dụ API, model, chunk size và ngưỡng cần đối chiếu version/code. XML và chỉ dẫn grounding không bảo đảm chống injection hoặc loại hết hallucination. Lịch điều phối dùng [execution plan](../project/execution-plan.md), cách chạy dùng [prototype GUIDE](../../llmops-model-eval-db-design/rag_prototype/GUIDE.md); xem [audit 16/10](../evidence/reports/project-audit-2026-10-16.md) trước khi triển khai ví dụ.
+> **Tài liệu tự học, không phải policy hay hướng dẫn chạy hiện tại.** Các ví dụ API, model, chunk size và ngưỡng cần đối chiếu version/code. XML và chỉ dẫn grounding không bảo đảm chống injection hoặc loại hết hallucination. Lịch điều phối dùng [execution plan](../project/execution-plan.md), cách chạy dùng [prototype GUIDE](../../llmops-model-eval-db-design/rag_prototype/GUIDE.md); xem [audit 16/10](../archive/reports/rag-review-history.md#repository-16-10) trước khi triển khai ví dụ.
 
 **Dành riêng cho vai trò:** Trần Phú (Member 3)  
 **Trọng tâm:** RAG Pipeline, Vector Database, RAGAS (Evaluation Framework), MLflow & Quality Gate  
@@ -201,4 +201,4 @@ sys.exit(0)
 ```
 
 ---
-*Tài liệu này được biên soạn bám sát theo [overview.md](../archive/planning/initial-project-overview.md), [task.md](../archive/planning/llmops-responsibilities.md) và [rag_pipeline_design.md](../engineering/llmops/pipeline-design.md).*
+*Tài liệu này được biên soạn bám sát theo [overview.md](../project/execution-plan.md), [task.md](../engineering/llmops/llmops-lifecycle.md) và [rag_pipeline_design.md](../engineering/llmops/pipeline-design.md).*

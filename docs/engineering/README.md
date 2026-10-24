@@ -8,7 +8,7 @@ Phần này trả lời: **Từng phần được thiết kế và triển khai 
 |---|---|---|
 | [devsecops/](devsecops/README.md) | Tường Vân | Git workflow, CI/CD, security, artifact và promotion |
 | [gitops/](gitops/README.md) | Phúc | GitOps/Argo CD, SRE, health, SLI/SLO và recovery |
-| [infrastucture/](infrastucture/README.md) | Lân | IaC, Docker/runtime, AWS/Kubernetes trên EC2/IAM/network/storage và backup |
+| [infrastucture/](infrastucture/README.md) | Lân | Terraform cho AWS, Ansible cho OS/bootstrap Kubernetes, Docker/runtime/IAM/network/storage và backup |
 | [llmops/](llmops/README.md) | Phú | RAG, KB, dữ liệu, evaluator, baseline và quality gate |
 | [observability/](observability/README.md) | Kiệt | Traces/logs/metrics, dashboards/alerts, usage và cost |
 
@@ -18,6 +18,6 @@ Tên `infrastucture` được giữ theo thư mục hiện có. Thiết kế tí
 
 [Bản đồ công cụ theo flow](../architecture/toolchain-map.md) liệt kê tool, đầu ra, người phụ trách và hiện trạng; phần model/provider RAG để Phú quyết định.
 
-Mỗi thiết kế cần ghi trạng thái và cách nghiệm thu. Khi đã chạy kiểm tra, liên kết kết quả từ [evidence/](../evidence/README.md); sự tồn tại của thư mục hoặc tài liệu thiết kế không xác nhận triển khai đã hoàn tất.
+Mỗi thiết kế ghi cách nghiệm thu; tiến độ chung cập nhật tại [checklist evidence](../evidence/README.md). Ghi đúng ID, owner, ngày, môi trường/commit và bằng chứng; không tạo một audit Markdown mới cho mỗi lần kiểm. Sự tồn tại của thư mục hoặc thiết kế không xác nhận triển khai đã hoàn tất.
 
 [Về mục lục tài liệu](../README.md).

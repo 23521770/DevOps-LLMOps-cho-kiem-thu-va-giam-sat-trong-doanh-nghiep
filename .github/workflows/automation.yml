@@ -1,0 +1,92 @@
+name: Automation quality
+
+on:
+  pull_request:
+    paths:
+      - ops.ps1
+      - scripts/**
+      - infrastructure/**
+      - .github/workflows/automation.yml
+      - .gitattributes
+  push:
+    branches: [main]
+    paths:
+      - ops.ps1
+      - scripts/**
+      - infrastructure/**
+      - .github/workflows/automation.yml
+      - .gitattributes
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  powershell:
+    name: PowerShell syntax, policy and mock tests
+    runs-on: windows-2022
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Prepare pinned PSScriptAnalyzer
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'PSScriptAnalyzer.zip'
+          Invoke-WebRequest -Uri 'https://github.com/PowerShell/PSScriptAnalyzer/releases/download/1.25.0/PSScriptAnalyzer.1.25.0.nupkg' -OutFile $archive
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne '14e634c828eb98efb9f40b2918ba90f139ed5eccdf663a2a747736d996995d60') {
+              throw 'Checksum PSScriptAnalyzer không khớp.'
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath (Join-Path $env:RUNNER_TEMP 'PSScriptAnalyzer')
+
+      - name: Check PowerShell source
+        run: ./ops.ps1 lint powershell -AnalyzerPath (Join-Path $env:RUNNER_TEMP 'PSScriptAnalyzer/PSScriptAnalyzer.psd1')
+
+      - name: Run mock suites without AWS credentials
+        run: ./ops.ps1 test powershell
+
+      - name: Check inventory collector without AWS or WSL
+        run: ./infrastructure/kubernetes/tests/Test-ClusterInventory.ps1
+
+  bash:
+    name: Bash and Ansible offline checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      - name: Prepare pinned ShellCheck and shfmt
+        run: |
+          quality_bin="$RUNNER_TEMP/quality-bin"
+          mkdir -p "$quality_bin"
+          archive="$RUNNER_TEMP/shellcheck.tar.xz"
+          curl --fail --silent --show-error --location --retry 3 --max-time 120 \
+            https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz -o "$archive"
+          printf '%s  %s\n' 8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198 "$archive" | sha256sum -c -
+          tar -xJf "$archive" -C "$quality_bin" --strip-components=1 shellcheck-v0.11.0/shellcheck
+          curl --fail --silent --show-error --location --retry 3 --max-time 120 \
+            https://github.com/mvdan/sh/releases/download/v3.12.0/shfmt_v3.12.0_linux_amd64 -o "$quality_bin/shfmt"
+          printf '%s  %s\n' d9fbb2a9c33d13f47e7618cf362a914d029d02a6df124064fff04fd688a745ea "$quality_bin/shfmt" | sha256sum -c -
+          chmod +x "$quality_bin/shfmt"
+          printf '%s\n' "$quality_bin" >> "$GITHUB_PATH"
+
+      - name: Check Bash source
+        run: bash scripts/quality/check-bash.sh
+
+      - name: Prepare pinned Ansible for offline tests
+        run: |
+          python3 -m venv "$RUNNER_TEMP/nt548-ansible"
+          "$RUNNER_TEMP/nt548-ansible/bin/python" -m pip install --disable-pip-version-check \
+            --requirement infrastructure/kubernetes/ansible/requirements-controller.txt
+          "$RUNNER_TEMP/nt548-ansible/bin/python" -m pip check
+
+      - name: Run node and Ansible fixtures without cloud access
+        run: |
+          "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s infrastructure/kubernetes/tests -v

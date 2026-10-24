@@ -5,3 +5,32 @@ __pycache__/
 build/
 dist/
 .env
+# Giữ cấu hình có secret ngoài Git; mẫu điền thông tin vẫn được theo dõi.
+.env.*
+!.env.example
+# Khóa riêng và file chứa khóa; .gitignore không bỏ theo dõi file đã commit trước đó.
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_dsa
+id_ecdsa
+id_ed25519
+# Tên key quản trị của lab; public/private key đều giữ ngoài repo.
+nt548-g5-k8s-*
+# Bỏ qua file Terraform sinh ra và cấu hình local để tránh đưa state, plan hoặc dữ liệu nhạy cảm lên Git.
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfplan.receipt.json
+*.tfvars
+backend.hcl
+backend.tf.bootstrap-disabled
+*.tfvars.json
+crash.log
+crash.*.log
+# Inventory live thay đổi theo stop/start; chỉ commit bản example.
+/infrastructure/kubernetes/ansible/inventories/shared/hosts.yml
+/infrastructure/kubernetes/ansible/inventories/shared/.inventory-*

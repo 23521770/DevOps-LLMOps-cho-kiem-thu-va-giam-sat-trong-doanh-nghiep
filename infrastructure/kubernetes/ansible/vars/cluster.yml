@@ -1,0 +1,11 @@
+---
+# Thiết kế một cluster dùng chung; ba môi trường ứng dụng tách sau bằng GitOps.
+cluster_name: nt548-g5
+cluster_network:
+  vpc_cidr: 10.50.0.0/16
+  pod_cidr: 10.244.0.0/16
+  service_cidr: 10.96.0.0/12
+  # Chốt kiểu mạng trước init; Calico và patch/checksum sẽ cài ở cụm kế tiếp.
+  cni_plan: calico-vxlan
+  # Bổ sung CIDR mạng công ty/VPN nếu WSL không nhìn thấy các route đó.
+  additional_management_cidrs: []

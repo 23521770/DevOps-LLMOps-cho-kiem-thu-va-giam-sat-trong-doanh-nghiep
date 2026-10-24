@@ -1,0 +1,82 @@
+---
+# File task dùng lại cho bốn giai đoạn.
+# Không chạy trực tiếp file này bằng ansible-playbook.
+- name: Áp policy chặn ingress và mở chọn lọc khi cần
+  ansible.builtin.command:
+    argv: "{{ kubectl_argv + ['apply', '--server-side', '--field-manager=nt548-policycheck', '-f', '-', '--request-timeout=30s'] }}"
+    stdin: |
+      apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      metadata:
+        name: default-deny-ingress
+        namespace: {{ policy_namespace }}
+      spec:
+        # Chọn tất cả Pod trong namespace.
+        # Không có rule cho phép ingress nên các kết nối vào bị chặn.
+        podSelector: {}
+        policyTypes: [Ingress]
+        ingress: []
+      {% if policy_stage.mode == 'selective' %}
+      ---
+      apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      metadata:
+        name: allow-client
+        namespace: {{ policy_namespace }}
+      spec:
+        # Policy này áp cho Pod đích có role=server.
+        podSelector:
+          matchLabels:
+            role: server
+        policyTypes: [Ingress]
+        ingress:
+          - from:
+              # Nguồn phải có đủ hai label và ở cùng namespace.
+              - podSelector:
+                  matchLabels:
+                    role: client
+                    access: allowed
+            ports:
+              - protocol: TCP
+                port: 8080
+      {% endif %}
+  when: policy_stage.mode in ['deny', 'selective']
+  changed_when: true
+
+- name: Gỡ hai policy để kiểm kết nối phục hồi
+  ansible.builtin.command:
+    argv: "{{ kubectl_argv + ['-n', policy_namespace, 'delete', 'networkpolicy', 'default-deny-ingress', 'allow-client', '--ignore-not-found=true', '--wait=true', '--timeout=30s', '--request-timeout=40s'] }}"
+  when: policy_stage.mode == 'restore'
+  changed_when: true
+
+# Kiểm localhost của cả ba Pod ở mọi giai đoạn.
+# Server hỏng phải làm bài thử thất bại, không được tính là policy chặn.
+- name: Kiểm HTTP server bên trong từng Pod vẫn khỏe
+  ansible.builtin.command:
+    argv: "{{ kubectl_argv + ['-n', policy_namespace, 'exec', item.name, '--request-timeout=20s', '--', 'wget', '-q', '-T', '3', '-t', '1', '-O', '-', 'http://127.0.0.1:8080/'] }}"
+  loop: "{{ policy_pods }}"
+  loop_control:
+    label: "{{ policy_stage.name }} / {{ item.name }}"
+  register: local_health
+  changed_when: false
+  until: local_health.rc == 0 and local_health.stdout | trim == item.name
+  retries: 4
+  delay: 2
+
+- name: Đối chiếu quyền truy cập server của từng client
+  ansible.builtin.command:
+    # "probe" là $0 của sh; server_url là $1.
+    # Truyền URL thành đối số riêng, không ghép URL thành mã shell.
+    argv: "{{ kubectl_argv + ['-n', policy_namespace, 'exec', item, '--request-timeout=20s', '--', 'sh', '-ec', policy_probe_script, 'probe', server_url] }}"
+  loop: "{{ policy_clients }}"
+  loop_control:
+    label: "{{ policy_stage.name }} / {{ item }}"
+  register: policy_access
+  changed_when: false
+  until: policy_access.rc == 0 and policy_access.stdout | trim == policy_stage.expected[item]
+  retries: 6
+  delay: 2
+
+- name: Báo kết quả giai đoạn
+  ansible.builtin.debug:
+    msg: "{{ policy_stage.name }} đạt: {{ policy_stage.expected }}"

@@ -1,0 +1,53 @@
+---
+# Chỉ chuẩn bị công cụ trước init/join; luôn kiểm lại A/B/C1 và guard máy mới.
+- name: Kiểm OS và containerd trước khi cài công cụ Kubernetes
+  ansible.builtin.import_playbook: 20-install-containerd.yml
+
+- name: Cài công cụ Kubernetes và kiểm CRI trên cả ba EC2
+  hosts: kubernetes
+  gather_facts: false
+  become: true
+  become_method: sudo
+  become_flags: '-H -n'
+  any_errors_fatal: true
+  vars_files:
+    - ../vars/bootstrap-versions.yml
+
+  pre_tasks:
+    - name: Đọc lại package sau khi containerd đã được kiểm
+      ansible.builtin.package_facts:
+        manager: apt
+
+    - name: Chặn package Kubernetes đã có nhưng khác pin
+      ansible.builtin.assert:
+        that:
+          - item.key not in ansible_facts.packages or ansible_facts.packages[item.key][0].version == item.value
+        fail_msg: '{{ item.key }} khác version đã pin; review upgrade, không tự gỡ/unhold/downgrade.'
+        quiet: true
+      loop: '{{ kubernetes_package_pins | dict2items }}'
+
+    - name: Kiểm công cụ cài tay có thể che binary do APT quản lý
+      ansible.builtin.stat:
+        path: '{{ item }}'
+        get_checksum: false
+        get_mime: false
+      loop:
+        - /usr/local/bin/kubeadm
+        - /usr/local/bin/kubelet
+        - /usr/local/bin/kubectl
+        - /usr/local/bin/crictl
+      register: manual_kubernetes_binaries
+
+    - name: Dừng nếu phát hiện đường cài tay song song
+      ansible.builtin.assert:
+        that:
+          - manual_kubernetes_binaries.results | selectattr('stat.exists') | list | length == 0
+        fail_msg: Có công cụ trong /usr/local/bin; review nguồn cài/PATH, không ghi đè hoặc xóa.
+        quiet: true
+
+    - name: Tính xem có package nào còn thiếu để tránh cập nhật APT vô cớ
+      ansible.builtin.set_fact:
+        kubernetes_packages_missing: '{{ kubernetes_package_pins.keys() | difference(ansible_facts.packages.keys()) | length > 0 }}'
+
+  roles:
+    - role: kubernetes_packages

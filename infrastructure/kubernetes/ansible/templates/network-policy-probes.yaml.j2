@@ -1,0 +1,75 @@
+# Cả ba Pod có HTTP server nhỏ để kiểm sức khỏe độc lập với policy.
+{% for probe in policy_pods %}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ probe.name }}
+  namespace: {{ policy_namespace }}
+  labels:
+    app: nt548-policycheck
+    role: {{ probe.role }}
+    access: {{ probe.access }}
+spec:
+  automountServiceAccountToken: false
+  restartPolicy: Never
+  terminationGracePeriodSeconds: 5
+
+  # Server ở worker-2, hai client ở worker-1.
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchFields:
+              - key: metadata.name
+                operator: In
+                values: ["{{ probe.node }}"]
+
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    fsGroup: 65534
+    seccompProfile:
+      type: RuntimeDefault
+
+  containers:
+    - name: probe
+      image: "{{ probe_image }}"
+      imagePullPolicy: IfNotPresent
+      command: ["/bin/sh", "-ec"]
+      args:
+        - |
+          mkdir -p /tmp/www
+          printf '%s\n' '{{ probe.name }}' > /tmp/www/index.html
+          exec httpd -f -p 8080 -h /tmp/www
+
+      ports:
+        - containerPort: 8080
+
+      readinessProbe:
+        httpGet:
+          path: /
+          port: 8080
+        periodSeconds: 2
+        timeoutSeconds: 2
+
+      resources:
+        requests: {cpu: 10m, memory: 16Mi}
+        limits: {cpu: 100m, memory: 32Mi}
+
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+
+      volumeMounts:
+        - name: scratch
+          mountPath: /tmp
+
+  volumes:
+    - name: scratch
+      emptyDir:
+        sizeLimit: 8Mi
+{% endfor %}

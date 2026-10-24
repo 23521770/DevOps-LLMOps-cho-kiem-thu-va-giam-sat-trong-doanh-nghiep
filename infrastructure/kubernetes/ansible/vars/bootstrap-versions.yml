@@ -1,0 +1,20 @@
+---
+# Một nguồn version cho bước cài ban đầu và kiểm trước khi tạo cluster.
+# Chỉ đổi sau review nâng cấp; không dùng file này để tự nâng cluster đang chạy.
+containerd_version: '2.3.6'
+containerd_package_version: '2.3.6-1~ubuntu.24.04~noble'
+containerd_deb_url: https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/amd64/containerd.io_2.3.6-1~ubuntu.24.04~noble_amd64.deb
+containerd_deb_sha256: 2eb8c6e244fe6886f2fa2eee9ec418c4b9bb44eb44fca748504f57c23341aed2
+containerd_deb_cache: /var/cache/nt548/containerd.io_2.3.6-1~ubuntu.24.04~noble_amd64.deb
+kubernetes_version: '1.36.5'
+crictl_version: '1.36.0'
+kubernetes_repository: https://pkgs.k8s.io/core:/stable:/v1.36/deb/
+kubernetes_key_sha256: 7627818cf7bae52f9008c93e8b1f961f53dea11d40891778de216fb1b43be54d
+kubernetes_package_pins:
+  kubeadm: '1.36.5-1.1'
+  kubelet: '1.36.5-1.1'
+  kubectl: '1.36.5-1.1'
+  cri-tools: '1.36.0-1.1'
+  # Binary CNI cơ bản, chưa phải Calico đã triển khai.
+  kubernetes-cni: '1.9.1-1.1'
+kubernetes_expected_pause: registry.k8s.io/pause:3.10.2

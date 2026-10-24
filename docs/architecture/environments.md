@@ -2,7 +2,7 @@
 
 **Cập nhật:** 20/10/2026. **Trạng thái:** Draft thiết kế để nhóm review; chưa tạo ba môi trường hoặc triển khai AWS trong lần viết này.
 
-**Yêu cầu đã xác nhận:** giảng viên yêu cầu ba môi trường. **Ràng buộc đã chốt:** AWS, Kubernetes tự quản lý trên **ba EC2 tổng cộng**, gồm một control plane và hai worker; Argo CD; không EKS. Phú quyết định phần RAG/model/provider. Credit $200 là thông tin người dùng báo trước đây, số dư và ngày hết hạn hiện tại chưa kiểm tra.
+**Yêu cầu đã xác nhận:** giảng viên yêu cầu ba môi trường. **Ràng buộc đã chốt:** AWS, Kubernetes tự quản lý trên **ba EC2 tổng cộng**, gồm một control plane và hai worker; Argo CD; không EKS. Phú quyết định phần RAG/model/provider. Discovery chỉ đọc ngày 21/10 xác nhận Free plan ACTIVE, còn 199.27 USD; loại máy/Ubuntu và lịch 4 giờ/ngày đã chốt trong [AWS constraints](aws-account-constraints.md). Đây chưa phải bằng chứng ba môi trường đã chạy.
 
 **Làm rõ yêu cầu ngày 20/10/2026:** người dùng xác nhận giảng viên chưa quy định cách tách ba môi trường. **Phương án đề xuất của nhóm:** một cluster dùng chung, ba môi trường ứng dụng riêng bằng namespace, dữ liệu, cấu hình, quyền và luồng promotion. Cách bố trí này dựa trên ràng buộc ba EC2 và cần được chứng minh bằng acceptance bên dưới; không phải topology do giảng viên chỉ định. Không dùng tên `production` để tuyên bố đã đạt độ sẵn sàng của hệ thống thương mại.
 
@@ -87,12 +87,14 @@ contracts/                   # schema candidate/release/deployment/evaluation
 | Phạm vi | Chủ sở hữu công cụ | Người chịu trách nhiệm |
 |---|---|---|
 | Backend, VPC/subnets/routes/SG, ba EC2, AWS IAM/ECR/storage resources | Terraform | Lân; Kiệt review cost, Vân review identity |
-| OS/containerd/kubeadm/CNI, ban đầu đưa Argo lên | Bootstrap automation đã chọn | Lân + Phúc |
+| OS/containerd/kubeadm/CNI, ban đầu đưa Argo lên | Ansible từ Ubuntu WSL, một inventory `shared`; [thiết kế](../engineering/infrastucture/ansible-bootstrap.md). 23/10 có preflight cụm A, còn roles cấu hình và kết quả remote | Lân, Phúc review |
 | Namespace labels, quota, LimitRange, RBAC, NetworkPolicy | GitOps platform app sau bootstrap handoff | Phúc; Lân/Vân review, app contributors không tự sửa guard |
 | Ba ứng dụng và dependencies riêng của môi trường | Argo CD | Phúc rollout; Phú bàn giao runtime/data; Vân promotion |
 | Trace/metric/log/evaluation views | GitOps cấu hình backend và app instrumentation | Kiệt + Phú; Phúc review SLI |
 
 Mỗi object thật có một nơi sở hữu. Không cho Terraform Kubernetes/Helm provider và Argo cùng quản lý namespace/chart đó. Data content được ingestion quản lý theo contract, Argo không sở hữu từng vector.
+
+Ba nhóm host Ansible `kubernetes`/`control_plane`/`workers` thể hiện vai trò máy của cùng cluster, không phải ba app env. Khi CNI hoặc Argo được bàn giao từ bootstrap sang GitOps, phải tắt task Ansible ghi object đó; không để hai lớp cùng reconcile.
 
 State key đề xuất: `nt548/shared/infrastructure.tfstate`; bootstrap key vẫn riêng. Không dùng ba Terraform workspaces dev/staging/production cho root ba EC2 rồi apply ba lần. CLI workspace tách state, không tự tách credentials/access controls. [HashiCorp workspaces](https://developer.hashicorp.com/terraform/cli/workspaces).
 

@@ -6,9 +6,9 @@ Nguồn thống nhất là [thiết kế ba môi trường](../../architecture/e
 
 ## 1. Hiện trạng và điều chỉnh
 
-Rà source ngày 20/10: `ci.yml` cài pytest rồi chạy tests; security/evaluation/deploy còn là placeholder. Compose là cấu hình local. Chưa có IaC/GitOps/evaluator/gate tích hợp để chứng minh flow dưới đây chạy được. Không chạy lại tests ứng dụng trong lần audit docs; lỗi import là kết quả lịch sử của [audit 16/10](../../evidence/reports/project-audit-2026-10-16.md).
+Tiến độ AUT/CI/EVAL/REL theo [checklist chung](../../evidence/README.md). Source local ngày 22/10 có Terraform foundation và workflow chất lượng automation; chưa xác nhận một run GitHub của workflow mới. `ci.yml` cài pytest rồi chạy tests; security/evaluation/deploy còn placeholder. Chưa có flow ứng dụng GitOps/evaluator/gate tích hợp được nghiệm thu; lần chỉnh docs này không chạy lại pytest. Lỗi import trong [audit 16/10](../../archive/reports/rag-review-history.md#repository-16-10) là kết quả lịch sử, không phải một lượt test mới.
 
-Bản cũ thiếu dev triển khai, evaluation trước publish chưa khớp candidate theo digest, schema `cases[]`/30 case/1 USD chưa thống nhất RAG. Giữ nguyên nội dung để đối chiếu trong [archive](../../archive/ci-cd-design-before-three-environments-2026-10-20.md), chỉ chỉnh relative links theo vị trí. Contract/ngưỡng hiện hành theo kiến trúc và pilot Phú/Vân; không thêm schema cạnh tranh.
+Bản cũ thiếu dev triển khai, evaluation trước publish chưa khớp candidate theo digest, schema `cases[]`/30 case/1 USD chưa thống nhất RAG. [Lý do thay thế](../../archive/README.md#platform) được giữ dưới dạng tóm tắt; bản cũ đã xóa để chỉ có một contract triển khai. Contract/ngưỡng hiện hành theo kiến trúc và pilot Phú/Vân; không thêm schema cạnh tranh.
 
 ## 2. Git workflow và cấu trúc đích
 

@@ -1,22 +1,24 @@
 # IaC và hạ tầng AWS
 
-Đọc [thiết kế ba môi trường](../../architecture/environments.md) trước: một AWS foundation/state dùng chung, ba app namespaces do GitOps sở hữu; không nhân ba root dựng cluster. Terraform practical guide đã đổi root ví dụ thành `infra/environments/shared/`.
+**Phụ trách:** Trần Nguyễn Lân; Phúc review cluster/GitOps/recovery, Kiệt phối hợp chi phí.
 
-**Phụ trách:** Trần Nguyễn Lân; phối hợp Phúc về GitOps/restore và Kiệt về sizing/chi phí.
+Nền tảng: một foundation AWS, ba EC2 tự quản lý Kubernetes, không EKS; ba môi trường ứng dụng dùng chung cluster. [Hiện trạng và việc kế tiếp](../../evidence/README.md) là nguồn theo dõi INF/AUT/K8S; README này chỉ dẫn thiết kế và cách chạy.
 
-Giữ tên thư mục hiện có `infrastucture` theo cấu trúc nhóm đang sử dụng. Quyết định ngày 20/10/2026: Kubernetes tự quản lý trên ba EC2 (1 control plane + 2 worker), bỏ EKS; giữ AWS và Argo CD. Đây là nơi đặt thiết kế Terraform, Docker/runtime, VPC/EC2/Kubernetes/IAM/storage và backup.
+## Đọc để triển khai
 
-## Tài liệu thiết kế
+| Việc | Nguồn cần đọc |
+|---|---|
+| Hiểu network, quyền và topology | [Network design](network-design.md), [AWS constraints](../../architecture/aws-account-constraints.md), [ba môi trường](../../architecture/environments.md) |
+| Tạo/kết nối S3 state | [Bootstrap walkthrough](../../../infrastructure/terraform/bootstrap/README.md), [script](../../../infrastructure/terraform/bootstrap/scripts/README.md) |
+| Network và ba EC2 Ubuntu | [Terraform README](../../../infrastructure/terraform/README.md), [shared root](../../../infrastructure/terraform/enviroment/shared/README.md), [compute walkthrough](../../../infrastructure/terraform/enviroment/shared/compute.md) |
+| Chạy lại hoặc kiểm hạ tầng | [Danh mục task](../../../scripts/README.md), [shared scripts và recovery](../../../infrastructure/terraform/enviroment/shared/scripts/README.md) |
+| Kiểm node trước Ansible | [Node preflight](../../../infrastructure/kubernetes/README.md) |
+| Cấu hình OS và bootstrap cluster | [Thiết kế Ansible](ansible-bootstrap.md), [baseline Kubernetes](kubernetes-on-ec2.md) |
 
-- [Học Terraform qua hạ tầng ba EC2](terraform-practical-guide.md): đủ 10 phần về execution model, repository/modules, HCL theo từng file, state/backend, walkthrough và hướng nâng cấp production. Code nằm trong tài liệu; chưa triển khai AWS.
-- [Baseline Kubernetes trên ba EC2](kubernetes-on-ec2.md): phần đã chốt, vai trò ba máy, bootstrap, identity/storage, recovery và thứ tự bàn giao. Platform đã chốt; triển khai/version/sizing còn review.
-- [Thiết kế mạng Kubernetes/EC2 cho lab](network-design.md): các profile public/private, subnet/AZ, ingress/egress và API access. **Draft để review; chưa triển khai AWS.**
-- [Bản nháp mạng EKS trước đây](../../archive/network-design-eks-2026-10-17.md) và [ngân sách EKS trước đây](../../archive/aws-account-constraints-eks-2026-10-16.md) được giữ để đối chiếu; không dùng làm cấu hình hiện hành.
+Ansible quản lý OS, runtime và chuẩn bị Kubernetes; nguồn thiết kế và README cạnh code ghi phạm vi đã có. Kết quả remote, local tests và phần chưa chạy giữ tại [checklist](../../evidence/README.md); cluster còn cần triển khai/nghiệm thu. [Hướng dẫn chạy](../../../infrastructure/kubernetes/README.md#5-ansible-cụm-a-controller-inventory-và-kết-nối). Public network một AZ là profile lab đã chốt; đối soát máy hiện tại trước khi triển khai tiếp.
 
-## Tài liệu liên quan
+## Học thêm và đối chiếu
 
-- Đọc [topology AWS/Kubernetes trên EC2 trong kiến trúc chung](../../architecture/overview.md#12-topology-aws-và-kubernetes-tự-quản-lý-trên-ec2).
-- Áp dụng [Free account plan và $200 credit](../../architecture/aws-account-constraints.md).
-- Đối chiếu [kế hoạch bàn giao](../../project/execution-plan.md) và [hiện trạng đã kiểm tra](../../evidence/reports/project-audit-2026-10-16.md).
+[Terraform practical guide](../../reference/terraform-practical-guide.md) là bài học dài và HCL minh họa; source triển khai thật nằm trong infrastructure/terraform. [Lý do thay thế phương án EKS](../../archive/README.md#platform) giữ dưới dạng tóm tắt quyết định, không giữ thêm bản thiết kế cũ.
 
-README này là trang điều hướng, chưa phải hướng dẫn triển khai hoặc xác nhận hạ tầng. Khi bổ sung, ghi environment/region, commit/config, lệnh, kết quả, chi phí và giới hạn; không đưa credentials/state có secret vào tài liệu.
+Thiết kế liên phần theo [overview](../../architecture/overview.md); lịch/owner theo [execution plan](../../project/execution-plan.md). Giữ tên thư mục `infrastucture` theo quyết định của repo.

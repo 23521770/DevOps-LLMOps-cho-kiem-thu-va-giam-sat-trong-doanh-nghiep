@@ -1,0 +1,179 @@
+---
+- name: Tính cấu hình và danh tính mong đợi, không đưa key vào receipt
+  ansible.builtin.set_fact:
+    expected_init_config: '{{ lookup("ansible.builtin.template", role_path + "/templates/kubeadm-init.yaml.j2") }}'
+
+- name: Tính receipt để phát hiện đổi máy hoặc đổi cấu hình sau init
+  ansible.builtin.set_fact:
+    expected_bootstrap_receipt:
+      schema: 1
+      instance_id: '{{ ec2_instance_id }}'
+      private_ip: '{{ node_private_ip }}'
+      config_sha256: '{{ expected_init_config | hash("sha256") }}'
+      cni_plan: '{{ cluster_contract.cni_plan }}'
+
+- name: Kiểm dấu vết control plane, chỉ đọc checksum của cấu hình không có secret
+  ansible.builtin.stat:
+    path: '{{ item }}'
+    get_checksum: '{{ item == "/etc/kubernetes/nt548-init.yaml" }}'
+    checksum_algorithm: sha256
+    get_mime: false
+    follow: false
+  loop:
+    - /etc/kubernetes/admin.conf
+    - /etc/kubernetes/kubelet.conf
+    - /etc/kubernetes/pki/ca.crt
+    - /etc/kubernetes/pki/ca.key
+    - /etc/kubernetes/manifests/kube-apiserver.yaml
+    - /etc/kubernetes/manifests/kube-controller-manager.yaml
+    - /etc/kubernetes/manifests/kube-scheduler.yaml
+    - /etc/kubernetes/manifests/etcd.yaml
+    - /var/lib/etcd/member
+    - /etc/kubernetes/nt548-bootstrap.json
+    - /etc/kubernetes/nt548-init.yaml
+  register: control_plane_files
+
+- name: Phân biệt máy mới với control plane có đủ dấu vết đã quản lý
+  ansible.builtin.set_fact:
+    control_plane_artifacts: '{{ control_plane_files.results[:10] | selectattr("stat.exists") | list | length }}'
+
+- name: Chặn bootstrap dở hoặc cluster không do flow này quản lý
+  ansible.builtin.assert:
+    that:
+      - control_plane_artifacts | int in [0, 10]
+      - control_plane_artifacts | int == 0 or control_plane_files.results[10].stat.exists
+      - control_plane_files.results | selectattr('stat.islnk', 'defined') | selectattr('stat.islnk') | list | length == 0
+    fail_msg: >-
+      Có dấu vết cluster dở/không đủ receipt hoặc symlink. Dừng để review recovery;
+      không reset, xóa etcd/PKI, tự nhận cluster cũ hoặc init đè.
+    quiet: true
+
+- name: Đọc receipt không có secrets nếu control plane đã được tạo
+  ansible.builtin.slurp:
+    src: /etc/kubernetes/nt548-bootstrap.json
+  register: existing_bootstrap_receipt
+  when: control_plane_artifacts | int == 10
+  no_log: true
+
+- name: Yêu cầu danh tính, cấu hình và quyền file không đổi khi chạy lại
+  ansible.builtin.assert:
+    that:
+      - (existing_bootstrap_receipt.content | b64decode | from_json) == expected_bootstrap_receipt
+      - control_plane_files.results[10].stat.checksum == expected_bootstrap_receipt.config_sha256
+      - control_plane_files.results[10].stat.mode == '0600'
+      - control_plane_files.results[9].stat.mode == '0600'
+      - control_plane_files.results[10].stat.uid == 0
+      - control_plane_files.results[9].stat.uid == 0
+    fail_msg: Máy hoặc config thay đổi sau init; cần review recovery, không tự reconfigure cluster.
+    quiet: true
+  when: control_plane_artifacts | int == 10
+
+- name: Chuẩn bị và init chỉ khi máy hoàn toàn mới
+  when: control_plane_artifacts | int == 0
+  block:
+    - name: Tạo thư mục Kubernetes với quyền root
+      ansible.builtin.file:
+        path: /etc/kubernetes
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Render và kiểm schema bằng kubeadm thật trước khi ghi cấu hình
+      ansible.builtin.template:
+        src: kubeadm-init.yaml.j2
+        dest: /etc/kubernetes/nt548-init.yaml
+        owner: root
+        group: root
+        mode: '0600'
+        validate: /usr/bin/kubeadm config validate --config %s
+      diff: false
+
+    - name: Tạo control plane, để kubeadm ghi config và khởi động kubelet
+      ansible.builtin.command:
+        argv: [/usr/bin/kubeadm, init, --config, /etc/kubernetes/nt548-init.yaml, --skip-token-print]
+      changed_when: true
+      # Init có thể xuất thông tin đăng nhập; không đưa stdout/stderr vào log chung.
+      no_log: true
+  rescue:
+    - name: Dừng nếu init không hoàn tất, giữ nguyên bằng chứng để chẩn đoán
+      ansible.builtin.fail:
+        msg: >-
+          Init chưa hoàn tất; không tự reset hoặc chạy lại đè. Kiểm trên control plane:
+          sudo journalctl -u kubelet -n 80 --no-pager và sudo crictl --config /etc/crictl.yaml ps -a.
+          Không gửi token/kubeconfig/private key; cần review dấu vết trước khi tiếp tục.
+
+- name: Kiểm API ready bằng kubeconfig root, giữ nguyên kiểm TLS
+  ansible.builtin.command:
+    argv: [/usr/bin/kubectl, --kubeconfig, /etc/kubernetes/admin.conf, --request-timeout=10s, get, --raw=/readyz]
+  changed_when: false
+  register: control_plane_ready
+  retries: 12
+  delay: 5
+  until: control_plane_ready.rc == 0 and control_plane_ready.stdout | trim == 'ok'
+
+- name: Đọc cấu hình cluster thực từ API, không đọc Secret
+  ansible.builtin.command:
+    argv: [/usr/bin/kubectl, --kubeconfig, /etc/kubernetes/admin.conf, --request-timeout=10s, -n, kube-system, get, configmap, kubeadm-config, -o, json]
+  changed_when: false
+  register: live_kubeadm_config
+
+- name: Kiểm bốn Pod control plane dùng host network đang Running và Ready
+  ansible.builtin.command:
+    argv: [/usr/bin/kubectl, --kubeconfig, /etc/kubernetes/admin.conf, --request-timeout=10s, -n, kube-system, get, pods, -l, 'tier=control-plane', -o, json]
+  changed_when: false
+  register: control_plane_pods
+  retries: 12
+  delay: 5
+  until:
+    - control_plane_pods.rc == 0
+    - (control_plane_pods.stdout | from_json).get('items', []) | length == 4
+    - (control_plane_pods.stdout | from_json).get('items', []) | map(attribute='status.phase') | unique | list == ['Running']
+    - (control_plane_pods.stdout | from_json).get('items', []) | map(attribute='status.containerStatuses', default=[]) | flatten | map(attribute='ready') | list == [true, true, true, true]
+
+- name: Đọc node đã đăng ký từ API
+  ansible.builtin.command:
+    argv: [/usr/bin/kubectl, --kubeconfig, /etc/kubernetes/admin.conf, --request-timeout=10s, get, nodes, -o, json]
+  changed_when: false
+  register: live_nodes
+  retries: 12
+  delay: 5
+  until: live_nodes.rc == 0 and (live_nodes.stdout | from_json).get('items', []) | length > 0
+
+- name: Xác nhận đúng cluster và đúng một control plane, chưa yêu cầu Ready trước CNI
+  ansible.builtin.assert:
+    that:
+      - actual_config.clusterName == cluster_name
+      - actual_config.kubernetesVersion == 'v' + kubernetes_version
+      - actual_config.controlPlaneEndpoint == node_private_ip + ':6443'
+      - actual_config.networking.podSubnet == cluster_contract.pod_cidr
+      - actual_config.networking.serviceSubnet == cluster_contract.service_cidr
+      - actual_nodes | length == 1
+      - actual_nodes[0].metadata.name == 'control-plane'
+      - "'node-role.kubernetes.io/control-plane' in actual_nodes[0].metadata.labels"
+      - actual_nodes[0].status.addresses | selectattr('type', 'equalto', 'InternalIP') | map(attribute='address') | list == [node_private_ip]
+      - actual_nodes[0].status.nodeInfo.kubeletVersion == 'v' + kubernetes_version
+      - actual_nodes[0].spec.taints | selectattr('key', 'equalto', 'node-role.kubernetes.io/control-plane') | selectattr('effect', 'equalto', 'NoSchedule') | list | length == 1
+    fail_msg: API trả cluster/node khác baseline; dừng, không tự sửa hoặc ghi receipt thành công.
+    quiet: true
+  vars:
+    actual_config: '{{ (live_kubeadm_config.stdout | from_json).data.ClusterConfiguration | from_yaml }}'
+    actual_nodes: '{{ (live_nodes.stdout | from_json).get("items", []) }}'
+
+- name: Ghi receipt chỉ sau khi API và danh tính cluster đã được kiểm
+  ansible.builtin.copy:
+    content: '{{ expected_bootstrap_receipt | to_nice_json }}'
+    dest: /etc/kubernetes/nt548-bootstrap.json
+    owner: root
+    group: root
+    mode: '0600'
+  when: control_plane_artifacts | int == 0
+  diff: false
+
+- name: Báo đúng phạm vi D1, không coi NotReady trước CNI là cluster đã hoàn tất
+  ansible.builtin.debug:
+    msg: >-
+      API readyz=ok; đúng control-plane, endpoint {{ node_private_ip }}:6443;
+      Pod {{ cluster_contract.pod_cidr }}, Service {{ cluster_contract.service_cidr }}.
+      Chưa join worker/cài Calico; node có thể NotReady và CoreDNS Pending.
+      Kubeconfig/PKI giữ root trên EC2. Sau bước này không chạy lại 10/20/30.

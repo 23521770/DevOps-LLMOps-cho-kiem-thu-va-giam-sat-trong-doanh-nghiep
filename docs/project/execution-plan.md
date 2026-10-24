@@ -4,11 +4,13 @@
 
 Ngày soạn: 16/10/2026. Trạng thái: **bản đề xuất để nhóm cùng rà soát**.
 
+**Nguồn tiến độ 22/10:** [checklist chung](../evidence/README.md). Thiết kế Ansible từ WSL nằm giữa Terraform AWS và Argo CD; kiểm các mục INF/K8S trước khi giao việc trên máy mới.
+
 Đọc [hướng dẫn làm đồ án DevOps có ý nghĩa](devops-project-guide.md) để hiểu mỗi đầu việc dưới đây cần đóng góp gì cho flow chung, cách đo và bộ demo. Tài liệu đó bổ sung góc nhìn đánh giá, không thay ngưỡng/policy hoặc deadline trong kế hoạch này.
 
 Kiến trúc tổng thể và hợp đồng chi tiết: [architecture.md](../architecture/overview.md). Phần kiến trúc ngắn bên dưới được đối chiếu với bản này; lịch công việc vẫn cần nhóm xác nhận năng lực và tiến độ thực tế.
 
-Định hướng đã chốt lại ngày 20/10/2026: AWS + Kubernetes tự quản lý trên ba EC2 (1 control plane + 2 worker) + Argo CD; bỏ EKS, giữ năm vai trò cũ và nộp đầu tháng 12/2026. Người dùng xác nhận **Free account plan và $200 credit theo thông tin ngày 16/10; chưa kiểm tra Billing hiện tại**. Đọc [audit hiện trạng](../evidence/reports/project-audit-2026-10-16.md) và [ràng buộc AWS](../architecture/aws-account-constraints.md) trước khi giao việc cloud. Các lựa chọn bổ sung vẫn là đề xuất; ngày nộp chính xác, ngày hết hạn plan và phân bổ chi phí cần chốt.
+Định hướng: AWS + Kubernetes tự quản lý trên ba EC2 (1 control plane + 2 worker), Ansible cấu hình/bootstrap và Argo CD; bỏ EKS, giữ năm vai trò cũ và nộp đầu tháng 12/2026. Account/credit/expiry và sizing dùng snapshot có ngày trong [ràng buộc AWS](../architecture/aws-account-constraints.md), không suy số dư hiện tại. Đọc [checklist và bằng chứng theo ID](../evidence/README.md) trước khi giao việc; ngày nộp chính xác và phân bổ chi phí toàn kỳ vẫn cần nhóm chốt.
 
 ## 1. Việc cần làm trước tiên
 
@@ -44,25 +46,17 @@ Nhóm 10 gần nhóm 5 nhất về tên đề tài. Tuy nhiên ô E49 chỉ có 
 
 Đăng ký yêu cầu bài toán tài liệu doanh nghiệp; prototype hiện dùng corpus pháp luật/đấu thầu. Đề xuất giữ dữ liệu hiện có và xác định rõ bối cảnh “trợ lý tra cứu tài liệu mua sắm/đấu thầu cho doanh nghiệp”. Nếu nhóm chọn SOP/chính sách nội bộ giả lập thì phải sửa KB và dataset cùng nhau. Chỉ chọn một bối cảnh cho demo chính. Dữ liệu công khai/mô phỏng cần được mô tả đúng nguồn, không gọi là tài liệu nội bộ thật.
 
-## 3. Hiện trạng kiểm tra từ repository
+## 3. Hiện trạng và thứ tự giao việc
 
-Phạm vi kiểm tra: source tại commit `f1757ae`, bảng phân công được gửi và Excel đăng ký. Không đăng nhập AWS, không gọi model trả phí, không kiểm tra cluster từ xa.
+Tiến độ/checkbox, owner, ngày và bằng chứng nằm tại [checklist chung](../evidence/README.md). Phần audit source tại commit `f1757ae` ngày 16/10 là [snapshot lịch sử](../archive/reports/rag-review-history.md#repository-16-10); không sao chép kết luận của mốc đó thành hiện trạng mới.
 
-| Phần | Bằng chứng hiện có | Khoảng trống cần đưa vào kế hoạch |
-|---|---|---|
-| RAG | Có các module chunking, embedding BKAI, Qdrant, generator, pipeline và CLI trong `llmops-model-eval-db-design/rag_prototype/` | Chưa tìm thấy HTTP API; query còn yêu cầu ingest trước trong cùng pipeline; cần luồng serving mở KB đã nạp |
-| CI | `.github/workflows/ci.yml` cài pytest rồi chạy `python -m pytest` | Chưa cài package ứng dụng; cần nối đúng bộ test của prototype và thống nhất Python/dependencies |
-| Test gate | `tests/test_quality_gate.py` import `ci.quality_gate` | Không có `ci/quality_gate.py` tại main đang kiểm tra. Cần khôi phục/cài đặt gate hoặc điều chỉnh test cùng code, không xóa test để có CI xanh |
-| Evaluation/security/deploy | Có ba workflow tương ứng | Nội dung thực thi hiện là `echo` placeholder, chưa phải các chức năng đang hoạt động |
-| Docker | Có `deployment/docker-compose.yml`; prototype có compose cho Qdrant | Compose gốc tham chiếu `deployment/Dockerfile` nhưng file đó chưa có |
-| IaC/GitOps | Tài liệu có hướng Terraform/ECR/Argo CD | Chưa thấy Terraform hoặc manifest Kubernetes/Argo CD trong main; hạ tầng ngoài repo chưa được xác minh |
-| SRE | Có tài liệu architecture, health-check, reliability strategy | Đây là thiết kế. Chưa tìm thấy health API, exporter hay alert rules triển khai trong source |
-| Observability | Có kế hoạch Phoenix/Prometheus/Grafana | Chưa tìm thấy instrumentation Phoenix/OpenTelemetry/Prometheus trong mã Python đã kiểm tra |
-| Tài liệu chung | Các mảng đã có thiết kế và có báo cáo lệch contract ngày 11/10 | Cần thống nhất runtime, đường dẫn, API, evaluation policy và thứ tự tích hợp |
+Trước khi nhận việc tuần này:
 
-Trong lần rà soát này, thử thu thập test bằng runtime Python đi kèm công cụ bị dừng vì môi trường không có `pytest`. Vì vậy bảng trên là kết quả kiểm tra source, không phải kết quả chạy test hay xác nhận GitHub Actions đỏ/xanh. Báo cáo review cũ có kết quả chạy riêng, không được dùng làm kết quả kiểm tra của ngày 16/10.
+1. Lân/Phúc kiểm các mục INF-04–INF-05 trên ba máy được tạo lại, rồi mới thực hiện K8S-01.
+2. Vân/Phú đối chiếu CI-01, RAG-02, EVAL-01 để chốt contract và đầu vào có thể bàn giao; Phú quyết định model/provider.
+3. Mỗi owner chọn issue theo lịch bên dưới và ID checklist, ghi dependency/ngày bàn giao; chưa có evidence thì chưa đánh dấu Done.
 
-Python cũng đang lệch: CI chọn 3.12; requirements prototype ghi đã kiểm tra trên 3.11. Phú và Vân cần chạy thử để chọn một phiên bản chung; chưa có căn cứ để khẳng định 3.12 không tương thích.
+Kế hoạch là lịch đề xuất; các mốc đã qua chưa được xem là hoàn thành. Nhóm cập nhật hạn thực tế tại issue thay vì sinh thêm báo cáo tiến độ theo ngày.
 
 ## 4. Kiến trúc triển khai đề xuất
 
@@ -106,21 +100,24 @@ Argo CD theo dõi manifest trong Git. CI cập nhật manifest sau gate; CI khô
 | API framework | FastAPI bọc lại pipeline hiện có, `/ask` không streaming cho demo đầu | Đề xuất; Phú + Phúc chốt trước 18/10 |
 | Python | Một phiên bản chạy được local, CI, Docker | Phú + Vân xác minh trước 18/10 |
 | RAG | Giữ BKAI + Qdrant + Bedrock làm baseline đầu để tận dụng prototype | Đề xuất; Phú kiểm tra quyền model, vùng và độ phủ KB |
-| Kubernetes tự quản lý | Ba EC2 tổng cộng: 1 control plane + 2 worker; không có HA control plane | Đã chốt baseline; kubeadm/containerd, version, CNI và sizing tiếp tục review |
+| Kubernetes tự quản lý | Ba EC2 tổng cộng: 1 control plane + 2 worker; không có HA control plane | Compute đã chọn/applied; kubeadm/containerd versions, CNI và capacity ứng dụng tiếp tục review |
+| Automation OS/bootstrap | Ansible từ Ubuntu WSL, một inventory shared; Terraform vẫn quản lý AWS, Argo nhận workload sau handoff | Người vận hành review/apply/rerun từng cụm theo README cạnh source Ansible. [Thiết kế A–E](../engineering/infrastucture/ansible-bootstrap.md), trạng thái theo checklist K8S |
 | Môi trường | Bắt buộc dev, staging, production; đề xuất một cluster/ba EC2, ba namespaces `rag-dev`, `rag-staging`, `rag-production` | Người dùng xác nhận giảng viên chưa quy định cách tách. Nhóm review phương án app/data/config/quyền riêng, cùng digest qua gate/approval; [thiết kế chi tiết](../architecture/environments.md) |
 | Registry | ECR; tag gắn commit; manifest triển khai dùng digest | Vân + Lân + Phúc chốt trước 25/10 |
 | Repo GitOps | Giữ cùng repo, thư mục riêng `gitops/`, Argo chỉ theo dõi manifest | Đề xuất để giảm phối hợp nhiều repo; Vân + Phúc chốt trước 18/10 |
-| Terraform | `infra/` quản lý tài nguyên AWS; GitOps quản lý workload Kubernetes | Lân + Phúc thống nhất ranh giới, tránh hai công cụ cùng sở hữu một resource |
+| Terraform / Ansible / GitOps | Code AWS ở `infrastructure/terraform/`; Ansible cụm A ở `infrastructure/kubernetes/ansible/`; GitOps quản lý object đã handoff | Lân + Phúc giữ ownership rõ, không provisioner/Ansible/Argo ghi chồng cấu hình |
 | Stateful data | Qdrant có PVC/EBS; ingestion là lệnh/job riêng; có KB/snapshot ID | Lân + Phú + Phúc thiết kế trước 25/10 |
 | Observability | Phoenix cho trace RAG; Prometheus/Grafana cho metrics và cảnh báo | Kiệt sở hữu cấu hình; Phú hỗ trợ gắn instrumentation vào pipeline |
 | MLflow | Dùng cho bảng run/so sánh thực nghiệm từ GĐ6 | Phú quản lý experiment; Kiệt hỗ trợ triển khai và lưu trữ |
-| Ngân sách | Điền trần cloud cho toàn kỳ, trần mỗi eval run và người theo dõi | Chưa có số; Lân + Kiệt + cả nhóm chốt trước khi tạo tài nguyên |
+| Ngân sách | Compute baseline: ba m7i-flex.large, gp3 30 GiB/máy, 4 giờ/ngày; budget model/API và toàn kỳ ghi riêng | Lân + Kiệt theo dõi credit/expiry live; [dự toán có ngày](../architecture/aws-account-constraints.md), không coi 4 giờ là giới hạn tự động |
 
 Lân cần bàn giao VPC/subnets/routes/SG, ba EC2, bootstrap Kubernetes, runtime/CNI/DNS, PKI/RBAC, cơ chế pull ECR, identity AWS và storage. Thử etcd backup/restore riêng với Qdrant backup/restore. EBS CSI là ứng viên cho storage, phải tích hợp phù hợp Kubernetes tự quản lý và IAM/topology; không dùng EKS add-on API. Xem [baseline ba EC2](../engineering/infrastucture/kubernetes-on-ec2.md).
 
+Đầu việc Ansible tiếp theo: Lân thực hiện controller WSL/inventory/preflight; Phúc review đúng nhóm máy, private IP và recovery guards; Vân review pin dependencies, log secrets và cách kiểm. Cụm đầu chỉ nghiệm thu SSH/Python/sudo; chưa cài Kubernetes. Sau đó tách OS/runtime/packages, init/join/CNI và verify/rerun thành các đợt có evidence theo [thiết kế](../engineering/infrastucture/ansible-bootstrap.md).
+
 GitHub Actions dùng OIDC để lấy quyền AWS tạm thời, giới hạn trust theo repo/ref hoặc environment phù hợp. Quyền push ECR của CI và quyền gọi Bedrock của Pod/evaluator phải tách theo nhiệm vụ. [GitHub OIDC với AWS](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws).
 
-Thiết kế mới không tạo EKS; chi phí compute gồm cả control-plane EC2 và hai worker, cộng disk/IP/network/storage/model. Với **$200 credit**, Lân và Kiệt dự toán theo số giờ từng máy, kiểm tra expiry và cách backup/restore; chưa chọn instance size hoặc cam kết chạy 24/7 tới ngày nộp.
+Thiết kế không tạo EKS; baseline compute đã chọn ba m7i-flex.large/Ubuntu, gp3 30 GiB/máy và 4 giờ/ngày rồi chủ động stop. Chi phí còn gồm disk/IP/network/storage/model; Ansible chạy từ laptop WSL không thêm EC2 thứ tư. Lân/Kiệt đối chiếu chi phí và credit/expiry thực trước phiên lab; chưa có cam kết chạy 24/7 tới ngày nộp.
 
 **Điều kiện áp dụng lịch cloud bên dưới:** kiểm kê tài nguyên AWS đang có trước khi tạo ba EC2; ghi riêng EKS cũ nếu còn tồn tại, không tự xóa; xác minh từng dịch vụ/model theo Free plan và dự toán. Phoenix/Prometheus/Grafana, MLflow/backend, ALB/NAT/log collection được đưa vào theo tài nguyên và nhu cầu đã đo. Có thể nghiệm thu từng phần qua port-forward trong đợt lab; ghi rõ phần chưa có thay vì đánh dấu cả stack hoàn thành theo ngày.
 
@@ -158,7 +155,7 @@ Chính sách chất lượng đề xuất để nhóm hiệu chỉnh sau baselin
 
 | Thành viên | Chịu trách nhiệm chính | Đầu ra người khác cần |
 |---|---|---|
-| Lân — Trần Nguyễn Lân | Terraform, AWS/EC2/Kubernetes tự quản lý, ECR/IAM/storage, Docker, backup hạ tầng | Cluster truy cập được; image chạy được; storage bền vững; hướng dẫn dựng lại |
+| Lân — Trần Nguyễn Lân | Terraform, Ansible, AWS/EC2/Kubernetes tự quản lý, ECR/IAM/storage, Docker, backup hạ tầng | Inventory/playbooks/rerun có evidence; cluster truy cập được; image chạy được; storage bền vững; hướng dẫn dựng lại |
 | Vân — Đỗ Ngọc Tường Vân | GitHub Actions, test/security checks, nối evaluation/gate, release pipeline | Workflow chạy code thật, artifact/report, chỉ promote khi đạt |
 | Phú — Trần Gia Phú | KB, pipeline/API `/ask`, dataset, RAGAS/judge, baseline/thực nghiệm | RAG có API ổn định; evaluator có CLI/report; cấu hình có phiên bản |
 | Kiệt — Dương Gia Kiệt | Phoenix, instrumentation, Prometheus/Grafana, token/cost tracking | Trace tìm được theo ID; metrics có dữ liệu; dashboard/alert datasource đúng |

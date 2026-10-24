@@ -1,0 +1,56 @@
+---
+# Dùng lại bước kiểm SSH, đúng ba máy và quyền sudo.
+- name: Kiểm kết nối trước khi chuẩn bị Calico
+  ansible.builtin.import_playbook: 00-preflight.yml
+
+- name: Chuẩn bị bộ cài Calico trên control plane
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  become_method: sudo
+  become_flags: "-H -n"
+  any_errors_fatal: true
+
+  # Nạp các biến đã khai báo ở calico.yml.
+  vars_files:
+    - ../vars/calico.yml
+
+  tasks:
+    - name: Kiểm Kubernetes API đang sẵn sàng
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/kubectl
+          - --kubeconfig
+          - /etc/kubernetes/admin.conf
+          - --request-timeout=10s
+          - get
+          - --raw=/readyz
+      register: api_health
+      changed_when: false
+      failed_when: api_health.rc != 0 or (api_health.stdout | trim) != 'ok'
+
+    - name: Tạo thư mục chứa bộ cài theo phiên bản
+      ansible.builtin.file:
+        path: "{{ calico_manifest_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Tải manifest và kiểm SHA-256
+      ansible.builtin.get_url:
+        url: "{{ calico_manifest_base_url }}/{{ item.name }}"
+        dest: "{{ calico_manifest_dir }}/{{ item.name }}"
+        checksum: "sha256:{{ item.sha256 }}"
+        owner: root
+        group: root
+        mode: "0644"
+        validate_certs: true
+        timeout: 60
+      loop: "{{ calico_manifests }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Tóm tắt kết quả chuẩn bị
+      ansible.builtin.debug:
+        msg: "Đã chuẩn bị Calico {{ calico_version }} tại {{ calico_manifest_dir }}; chưa apply manifest vào cluster."

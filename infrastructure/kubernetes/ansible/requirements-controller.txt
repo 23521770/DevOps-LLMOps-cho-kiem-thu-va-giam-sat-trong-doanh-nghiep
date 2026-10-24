@@ -1,0 +1,3 @@
+# Pin runtime đã đối chiếu với Python 3.12–3.14 trên controller.
+# Cụm A chỉ dùng ansible.builtin, chưa cần collections bên ngoài.
+ansible-core==2.21.5
