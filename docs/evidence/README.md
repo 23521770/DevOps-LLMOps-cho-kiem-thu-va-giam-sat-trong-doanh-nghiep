@@ -41,7 +41,7 @@ Nguồn cập nhật: source/checks local; output Status/Verify, Ansible A và r
 
 ## 5. CI/CD, GitOps và vận hành — Vân, Phúc, Kiệt
 
-- [ ] **CI-01 — Root/prototype tests được nối đúng và có run CI.** Vân + Phú; source root test còn import `ci.quality_gate`, chưa có implementation tương ứng. Lần rà docs này chưa chạy pytest; cần commit/run ID và kết quả thu thập/chạy test thật.
+- [ ] **CI-01 — Root/prototype tests được nối đúng và có run CI.** Vân + Phú; ngày 24/10 khôi phục `ci/quality_gate.py` từ commit `55ae944`, sửa tên package initializer và cho CI cài project cùng test tools. Kiểm local Python 3.12 trong venv riêng: **20 root tests đạt**, `pip check` không có lỗi dependency. Run/commit tích hợp xem [PR #4](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/pull/4). Prototype tests chưa được nối vào workflow root nên chưa đóng mục này; unit gate dùng fixture không chứng minh chất lượng RAG thật.
 - [ ] **CI-02 — Security checks và build/publish candidate có thật.** Vân + Lân; security/evaluation/deploy hiện còn echo placeholder. Cần scan artifact, push registry theo digest và candidate descriptor. [Contract CI/CD](../engineering/devsecops/ci-cd-design.md).
 - [ ] **REL-01 — Dev smoke → gate → staging → production có review.** Vân + Phúc; cần Argo Apps/Projects, evidence cùng artifact, approval enforcement và query/version sau sync. [Flow](../architecture/llmops-high-level.md), [môi trường](../architecture/environments.md).
 - [ ] **OBS-01 — Trace, metrics, alert và chi phí có dữ liệu thực.** Kiệt, Phú + Phúc phối hợp; cần request/release/env identity, trace/query, dashboard/alert thử được. [Phạm vi observability](../engineering/observability/README.md).

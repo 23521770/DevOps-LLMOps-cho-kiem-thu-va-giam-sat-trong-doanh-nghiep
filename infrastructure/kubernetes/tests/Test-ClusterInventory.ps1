@@ -137,3 +137,7 @@ finally {
         Remove-Item -LiteralPath $resolvedTemp -Recurse -Force
     }
 }
+
+# Case cuối cố ý cho CLI giả trả lỗi; suite đã kiểm đúng lỗi đó nên phải trả 0.
+# Khi một assertion throw, luồng sẽ dừng trước dòng này.
+exit 0
