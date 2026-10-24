@@ -1,0 +1,157 @@
+name: Promote
+
+# Chạy tay: staging nhận image đang chạy ở dev, production nhận image đang chạy ở staging.
+# Cả hai cần gate decision PASS mới nhất cho đúng commit + digest. Kết quả là một PR sửa
+# gitops/environments/<target>/release; Argo CD chỉ đổi môi trường sau khi PR được review và merge.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Environment to promote into
+        type: choice
+        options: [staging, production]
+      source_commit:
+        description: Expected candidate commit (full SHA) currently serving the previous environment
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gitops-${{ inputs.target }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+  TARGET: ${{ inputs.target }}
+  SHA: ${{ inputs.source_commit }}
+
+jobs:
+  promote:
+    name: Promote to ${{ inputs.target }}
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Read AWS delivery config
+        id: config
+        run: |
+          python3 -m ci.delivery_config >> "$GITHUB_OUTPUT"
+          grep -qx 'enabled=true' "$GITHUB_OUTPUT" || { echo "::error::AWS delivery is disabled."; exit 1; }
+      - name: Check the release serving the previous environment
+        id: upstream
+        run: |
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::source_commit must be a full 40-character SHA"; exit 1; }
+          source_env=$([ "$TARGET" = staging ] && echo dev || echo staging)
+          python3 - "$source_env" <<'PY' >> "$GITHUB_OUTPUT"
+          import os, sys
+          from ci.gitops_release import load_release
+          release = load_release(".", sys.argv[1])
+          if release["status"] != "promoted" or release["source_commit"] != os.environ["SHA"]:
+              sys.exit(f"::error::{sys.argv[1]} serves {release['source_commit']}, not {os.environ['SHA']}")
+          print(f"source_env={sys.argv[1]}")
+          print(f"digest={release['image']['digest']}")
+          print(f"candidate_uri={release['candidate_uri']}")
+          PY
+      - name: Assume publish role (GitHub OIDC)
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ steps.config.outputs.publish_role_arn }}
+          aws-region: ${{ steps.config.outputs.aws_region }}
+          allowed-account-ids: ${{ steps.config.outputs.aws_account_id }}
+          role-session-name: rag-promote-${{ github.run_id }}
+      - name: Fetch candidate and latest gate decision
+        id: evidence
+        env:
+          BUCKET: ${{ steps.config.outputs.evidence_bucket }}
+          CANDIDATE_URI: ${{ steps.upstream.outputs.candidate_uri }}
+        run: |
+          mkdir -p reports
+          aws s3 cp "$CANDIDATE_URI" reports/candidate.json --only-show-errors
+          aws s3api list-objects-v2 --bucket "$BUCKET" --prefix "evaluations/$SHA/" --output json > reports/decisions.json
+          # Decision mới nhất quyết định: một lần FAIL/ERROR sau PASS sẽ chặn promotion.
+          latest=$(python3 -m ci.delivery_records latest-decision --listing reports/decisions.json)
+          key=$(sed -n 's/^key=//p' <<<"$latest")
+          aws s3 cp "s3://$BUCKET/$key" reports/decision.json --only-show-errors
+          echo "decision_uri=s3://$BUCKET/$key" >> "$GITHUB_OUTPUT"
+          echo "decision_count=$(sed -n 's/^count=//p' <<<"$latest")" >> "$GITHUB_OUTPUT"
+      - name: Write desired state (refuses without PASS for this commit, digest and gate policy)
+        id: write
+        env:
+          DECISION_URI: ${{ steps.evidence.outputs.decision_uri }}
+        run: |
+          changed=$(python3 -m ci.delivery_records promote --env "$TARGET" --candidate reports/candidate.json \
+            --gate-decision reports/decision.json --decision-uri "$DECISION_URI" --policy ci/quality-policy.json \
+            --run-url "$RUN_URL")
+          echo "$changed" >> "$GITHUB_OUTPUT"
+      - name: Protect the image from ECR lifecycle expiry
+        if: steps.write.outputs.changed == 'true'
+        env:
+          ECR_REPOSITORY: ${{ steps.config.outputs.ecr_repository }}
+          DIGEST: ${{ steps.upstream.outputs.digest }}
+        run: |
+          tag="release-$TARGET-${SHA:0:12}"
+          aws ecr batch-get-image --repository-name "$ECR_REPOSITORY" --image-ids imageDigest="$DIGEST" \
+            --accepted-media-types application/vnd.oci.image.manifest.v1+json \
+              application/vnd.docker.distribution.manifest.v2+json \
+            --output json > reports/image.json
+          manifest=$(jq -r '.images[0].imageManifest' reports/image.json)
+          media_type=$(jq -r '.images[0].imageManifestMediaType' reports/image.json)
+          # --image-digest buộc ECR kiểm manifest khớp digest đã đánh giá, không âm thầm tạo image khác.
+          if ! output=$(aws ecr put-image --repository-name "$ECR_REPOSITORY" --image-tag "$tag" \
+                --image-digest "$DIGEST" --image-manifest-media-type "$media_type" \
+                --image-manifest "$manifest" 2>&1); then
+            grep -q ImageAlreadyExistsException <<<"$output" || { echo "$output"; exit 1; }
+          fi
+      - name: Open promotion pull request
+        if: steps.write.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUCKET: ${{ steps.config.outputs.evidence_bucket }}
+          DECISION_URI: ${{ steps.evidence.outputs.decision_uri }}
+          DECISION_COUNT: ${{ steps.evidence.outputs.decision_count }}
+          SOURCE_ENV: ${{ steps.upstream.outputs.source_env }}
+          DIGEST: ${{ steps.upstream.outputs.digest }}
+        run: |
+          branch="promote/$TARGET-${SHA:0:12}-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add "gitops/environments/$TARGET/release"
+          git commit --quiet -m "chore($TARGET): promote ${SHA:0:12}" -m "Gate decision: $DECISION_URI"
+          git push --quiet origin "$branch"
+          aws s3 cp "gitops/environments/$TARGET/release/release.json" \
+            "s3://$BUCKET/promotions/$TARGET/$SHA/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.json" --only-show-errors
+          body=$(cat <<EOF
+          Promote \`${SHA:0:12}\` from **$SOURCE_ENV** to **$TARGET**.
+
+          - Image: \`$DIGEST\`
+          - Latest gate decision: \`$DECISION_URI\` (PASS; $DECISION_COUNT decision(s) recorded for this commit)
+          - Run: $RUN_URL
+
+          Reviewer: kiểm tra decision và evidence ở trên, người duyệt phải khác người chạy workflow.
+          Repo private gói Free không bắt buộc được review bằng ruleset; Argo CD production nên để sync thủ công.
+          Rollback: revert commit của PR này.
+          EOF
+          )
+          if ! gh pr create --base main --head "$branch" --title "chore($TARGET): promote ${SHA:0:12}" --body "$body"; then
+            url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$branch?expand=1"
+            echo "::warning::Could not open the PR automatically (owner must allow GitHub Actions to create PRs). Open it here: $url"
+            echo "### Open the promotion PR manually: $url" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Nothing to promote
+        if: steps.write.outputs.changed != 'true'
+        run: echo "### $TARGET already serves \`${SHA:0:12}\`" >> "$GITHUB_STEP_SUMMARY"

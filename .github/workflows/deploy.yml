@@ -1,22 +1,380 @@
 name: Deploy
 
+# main → CI + Security → build một image → Trivy scan → smoke test → push ECR theo digest
+# → candidate descriptor (S3) → promote dev (GitOps) → evaluation nếu evaluator đã có.
+# Staging/production chỉ đổi qua workflow Promote, sau quality gate PASS; job verify-releases
+# kiểm lại sau mỗi lần merge vì repo không có branch protection.
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      force_build:
+        description: Build a candidate even when no runtime file changed
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  TRIVY_IMAGE: aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
 jobs:
-  deploy:
-    name: Deploy
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-
+  plan:
+    name: Detect runtime changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.changes.outputs.build }}
+      delivery_enabled: ${{ steps.config.outputs.enabled }}
+      evaluator_ready: ${{ steps.evaluator.outputs.ready }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Read AWS delivery config
+        id: config
+        run: python3 -m ci.delivery_config >> "$GITHUB_OUTPUT"
+      - name: Compare with the release serving dev
+        id: changes
+        env:
+          FORCE: ${{ inputs.force_build }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          ENABLED: ${{ steps.config.outputs.enabled }}
+        run: |
+          # So với commit đang chạy ở dev (không chỉ commit trước đó) để một run bị thay thế
+          # trong hàng đợi concurrency không làm mất thay đổi runtime.
+          dev=$(python3 -c 'import json; print(json.load(open("gitops/environments/dev/release/release.json"))["source_commit"] or "")')
+          base="$dev"
+          if [ -z "$base" ] || ! git merge-base --is-ancestor "$base" HEAD 2>/dev/null; then
+            base="$PUSH_BEFORE"
+          fi
+          if [ "$FORCE" = true ]; then
+            build=true; reason="manual force_build"
+          elif [ "$ENABLED" = true ] && [ -z "$dev" ]; then
+            build=true; reason="AWS delivery enabled and dev has no release yet"
+          elif [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ] \
+               || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            build=true; reason="no comparable base commit"
+          elif git diff --quiet "$base" HEAD -- deployment .dockerignore \
+               llmops-model-eval-db-design/rag_prototype \
+               llmops-model-eval-db-design/datasets_raw/bidding_knowledge_corpus.jsonl \
+               ':(exclude)llmops-model-eval-db-design/rag_prototype/tests' ':(exclude)*.md'; then
+            build=false; reason="no runtime change since ${base:0:12}"
+          else
+            build=true; reason="runtime files changed since ${base:0:12}"
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "### Candidate build: \`$build\` ($reason)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check whether an evaluator exists
+        id: evaluator
+        run: |
+          # Evaluation workflow tự kiểm đầy đủ contract và ghi ERROR nếu thiếu file nào.
+          if [ -f evaluation/run.py ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Evaluator chưa có (evaluation/run.py): staging/production bị chặn tới khi có gate PASS." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
-      - name: Deploy placeholder
-        run: echo "Add deployment steps here."
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  security:
+    uses: ./.github/workflows/security.yml
+
+  build:
+    name: Build, scan and publish candidate
+    needs: [plan, ci, security]
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      published: ${{ steps.push.outputs.published }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read AWS delivery config
+        id: config
+        run: |
+          python3 -m ci.delivery_config >> "$GITHUB_OUTPUT"
+          grep '^aws_region=' "$GITHUB_OUTPUT" | sed 's/^aws_region=/AWS_REGION=/' >> "$GITHUB_ENV"
+      # Credentials chỉ là step output, truyền riêng cho bước cần AWS; build, scan và smoke không thấy chúng.
+      - name: Assume publish role (GitHub OIDC, step outputs only)
+        id: aws
+        if: steps.config.outputs.enabled == 'true'
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ steps.config.outputs.publish_role_arn }}
+          aws-region: ${{ steps.config.outputs.aws_region }}
+          allowed-account-ids: ${{ steps.config.outputs.aws_account_id }}
+          role-session-name: rag-publish-${{ github.run_id }}
+          output-credentials: true
+          output-env-credentials: false
+      - name: Reuse the image already published for this commit
+        id: existing
+        if: steps.config.outputs.enabled == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ steps.aws.outputs.aws-access-key-id }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.aws.outputs.aws-secret-access-key }}
+          AWS_SESSION_TOKEN: ${{ steps.aws.outputs.aws-session-token }}
+          REGISTRY: ${{ steps.config.outputs.registry }}
+          IMAGE_REPOSITORY: ${{ steps.config.outputs.image_repository }}
+          ECR_REPOSITORY: ${{ steps.config.outputs.ecr_repository }}
+        run: |
+          # Tag bất biến: rerun không rebuild (build có thể khác bản đã push) mà scan/smoke lại đúng digest đó.
+          if out=$(aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids imageTag="sha-$GITHUB_SHA" \
+                --query 'imageDetails[0].imageDigest' --output text 2>&1); then
+            aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY"
+            docker pull --quiet "$IMAGE_REPOSITORY@$out"
+            docker logout "$REGISTRY"
+            docker tag "$IMAGE_REPOSITORY@$out" rag-api:candidate
+            echo "digest=$out" >> "$GITHUB_OUTPUT"
+            echo "::notice::sha-$GITHUB_SHA already in ECR; re-checking that exact image instead of rebuilding."
+          elif grep -q ImageNotFoundException <<<"$out"; then
+            echo "sha-$GITHUB_SHA is not in ECR yet; building it."
+          else
+            echo "$out"
+            exit 1
+          fi
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: steps.existing.outputs.digest == ''
+      - name: Build image once
+        if: steps.existing.outputs.digest == ''
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deployment/Dockerfile
+          load: true
+          push: false
+          tags: rag-api:candidate
+          build-args: SOURCE_COMMIT=${{ github.sha }}
+          # Một manifest đơn, không index/attestation: digest trong ECR chính là image đã scan.
+          provenance: false
+          sbom: false
+          cache-from: type=gha,scope=rag-api
+          cache-to: type=gha,mode=max,scope=rag-api
+      - name: Scan image (fail on fixable HIGH/CRITICAL) and write SBOM
+        run: |
+          # Quét bản docker save thay vì mount docker socket (socket = root trên runner).
+          mkdir -p reports
+          docker save rag-api:candidate -o "$RUNNER_TEMP/candidate.tar"
+          trivy() {
+            docker run --rm -v trivy-cache:/root/.cache/trivy -v "$RUNNER_TEMP/candidate.tar:/scan/candidate.tar:ro" \
+              -v "$PWD:/repo" -w /repo "$TRIVY_IMAGE" "$@"
+          }
+          status=0
+          trivy image --input /scan/candidate.tar --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+            --ignorefile .trivyignore.yaml --exit-code 1 --format json --output reports/trivy-image.json || status=$?
+          trivy convert --format table reports/trivy-image.json
+          trivy image --input /scan/candidate.tar --format cyclonedx --output reports/sbom.cdx.json
+          rm -f "$RUNNER_TEMP/candidate.tar"
+          exit "$status"
+      - name: Smoke-test the image (mock providers, read-only root filesystem)
+        run: |
+          docker run -d --name rag-candidate -p 127.0.0.1:8000:8000 --read-only \
+            --tmpfs /tmp --tmpfs /var/cache/rag:uid=10001,gid=10001 \
+            -e USE_MOCK_EMBEDDING=true -e LLM_PROVIDER=mock -e QDRANT_MODE=memory \
+            -e ENVIRONMENT=dev -e RAG_TRAFFIC_CLASS=synthetic -e OTEL_TRACES_SAMPLER_ARG=0 \
+            rag-api:candidate
+          python3 -m ci.smoke_test --base-url http://127.0.0.1:8000 --expect-release "$GITHUB_SHA" \
+            --expect-status DEMO_MOCK --timeout 180 --output reports/smoke.json
+      - name: Collect container log
+        if: always()
+        run: |
+          mkdir -p reports
+          docker logs rag-candidate > reports/container.log 2>&1 || true
+          docker rm -f rag-candidate >/dev/null 2>&1 || true
+      - name: Push immutable tag and record candidate
+        id: push
+        if: steps.config.outputs.enabled == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ steps.aws.outputs.aws-access-key-id }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.aws.outputs.aws-secret-access-key }}
+          AWS_SESSION_TOKEN: ${{ steps.aws.outputs.aws-session-token }}
+          REGISTRY: ${{ steps.config.outputs.registry }}
+          IMAGE_REPOSITORY: ${{ steps.config.outputs.image_repository }}
+          ECR_REPOSITORY: ${{ steps.config.outputs.ecr_repository }}
+          BUCKET: ${{ steps.config.outputs.evidence_bucket }}
+          EXISTING_DIGEST: ${{ steps.existing.outputs.digest }}
+        run: |
+          tag="sha-$GITHUB_SHA"
+          if [ -z "$EXISTING_DIGEST" ]; then
+            docker tag rag-api:candidate "$IMAGE_REPOSITORY:$tag"
+            aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY"
+            docker push "$IMAGE_REPOSITORY:$tag"
+            docker logout "$REGISTRY"
+          fi
+          digest=$(aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids imageTag="$tag" \
+            --query 'imageDetails[0].imageDigest' --output text)
+          descriptor="s3://$BUCKET/candidates/$GITHUB_SHA.json"
+          python3 -m ci.delivery_records candidate --source-commit "$GITHUB_SHA" --repository "$IMAGE_REPOSITORY" \
+            --digest "$digest" --tag "$tag" --run-url "$RUN_URL" --descriptor-uri "$descriptor" \
+            --scan-report reports/trivy-image.json --smoke-result reports/smoke.json --output reports/candidate.json
+          for file in trivy-image.json sbom.cdx.json smoke.json; do
+            aws s3 cp "reports/$file" "s3://$BUCKET/candidates/$GITHUB_SHA/$file" --only-show-errors
+          done
+          aws s3 cp reports/candidate.json "$descriptor" --only-show-errors
+          echo "published=true" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Candidate published"
+            echo "- Image: \`$IMAGE_REPOSITORY@$digest\`"
+            echo "- Descriptor: \`$descriptor\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: ECR basic scan (informational, OS packages)
+        if: steps.config.outputs.enabled == 'true'
+        continue-on-error: true
+        env:
+          AWS_ACCESS_KEY_ID: ${{ steps.aws.outputs.aws-access-key-id }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.aws.outputs.aws-secret-access-key }}
+          AWS_SESSION_TOKEN: ${{ steps.aws.outputs.aws-session-token }}
+          ECR_REPOSITORY: ${{ steps.config.outputs.ecr_repository }}
+        run: |
+          timeout 300 aws ecr wait image-scan-complete --repository-name "$ECR_REPOSITORY" --image-id imageTag="sha-$GITHUB_SHA"
+          counts=$(aws ecr describe-image-scan-findings --repository-name "$ECR_REPOSITORY" \
+            --image-id imageTag="sha-$GITHUB_SHA" --query 'imageScanFindings.findingSeverityCounts' --output json)
+          echo "ECR scan-on-push severity counts: \`$counts\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Report when not published
+        if: steps.config.outputs.enabled != 'true'
+        run: |
+          echo "::warning::AWS delivery is disabled in ci/delivery-config.json; the image was built, scanned and smoke-tested but NOT published or deployed."
+          echo "### Not published: điền ci/delivery-config.json từ \`terraform output github_delivery_config\` (infrastructure/terraform/ci-delivery)." >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload candidate reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: candidate-${{ github.sha }}
+          path: reports/
+          if-no-files-found: warn
+          retention-days: 30
+          overwrite: true
+
+  promote-dev:
+    name: Promote candidate to dev
+    needs: build
+    if: needs.build.outputs.published == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: gitops-dev
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: candidate-${{ github.sha }}
+          path: candidate
+      - name: Commit dev desired state
+        run: |
+          # Repo private gói Free không có branch protection, nên dev được bot commit thẳng lên main
+          # (tương đương PR tự merge). Commit bằng GITHUB_TOKEN không kích hoạt lại workflow này.
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            git fetch --quiet origin main && git reset --quiet --hard origin/main
+            changed=$(python3 -m ci.delivery_records promote --env dev --candidate candidate/candidate.json --run-url "$RUN_URL")
+            if [ "$changed" != "changed=true" ]; then
+              echo "dev already serves ${GITHUB_SHA:0:12}"; exit 0
+            fi
+            git add gitops/environments/dev/release
+            git commit --quiet -m "chore(dev): promote ${GITHUB_SHA:0:12}" -m "Candidate: $RUN_URL"
+            if git push --quiet origin HEAD:main; then
+              echo "### dev now serves \`${GITHUB_SHA:0:12}\`; Argo CD reconciles gitops/environments/dev" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "main moved during promotion (attempt $attempt); retrying"
+          done
+          exit 1
+
+  evaluation:
+    needs: [plan, build, promote-dev]
+    if: needs.build.outputs.published == 'true' && needs.plan.outputs.evaluator_ready == 'true'
+    uses: ./.github/workflows/evaluation.yml
+    with:
+      source_commit: ${{ github.sha }}
+    permissions:
+      contents: read
+      id-token: write
+
+  verify-releases:
+    name: Verify staging/production evidence
+    needs: plan
+    if: needs.plan.outputs.delivery_enabled == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Read AWS delivery config
+        id: config
+        run: python3 -m ci.delivery_config >> "$GITHUB_OUTPUT"
+      - name: Assume publish role (read-only use of evaluations/ and promotions/)
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ steps.config.outputs.publish_role_arn }}
+          aws-region: ${{ steps.config.outputs.aws_region }}
+          allowed-account-ids: ${{ steps.config.outputs.aws_account_id }}
+          role-session-name: rag-verify-${{ github.run_id }}
+      - name: Stored gate decision matches what each environment serves
+        env:
+          BUCKET: ${{ steps.config.outputs.evidence_bucket }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          # Phát hiện release staging/production sửa tay hoặc PR promotion đã cũ được merge mà không có PASS hợp lệ.
+          before="$PUSH_BEFORE"
+          git cat-file -e "$before^{commit}" 2>/dev/null || before=""
+          for env in staging production; do
+            read -r sha uri <<<"$(python3 -c 'import json, sys; r = json.load(open(sys.argv[1])); print(r.get("source_commit") or "-", (r.get("evaluation") or {}).get("decision_uri") or "-")' \
+              "gitops/environments/$env/release/release.json")"
+            if [ "$uri" = - ]; then
+              python3 -m ci.delivery_records verify-release --env "$env" --decision /dev/null
+              continue
+            fi
+            aws s3 cp "$uri" "decision-$env.json" --only-show-errors
+            strict=()
+            file="gitops/environments/$env/release/release.json"
+            changed=false
+            if [ -n "$before" ] && ! git diff --quiet "$before" HEAD -- "gitops/environments/$env/release"; then
+              # Rollback (revert về release.json đã từng có trên main) chỉ cần kiểm cơ bản: binding đó đã qua
+              # kiểm tra lúc được promote, policy đổi về sau không được chặn đường rollback.
+              history=$(git log --format= --raw --no-abbrev "$before" -- "$file")
+              grep -qF "$(git rev-parse "HEAD:$file")" <<<"$history" || changed=true
+            fi
+            if [ "$changed" = true ]; then
+              # Promotion mới trong lần push này: áp đúng luật của Promote (decision mới nhất, policy hiện tại,
+              # production phải đã qua staging). Release cũ không bị đánh lỗi khi policy đổi về sau.
+              aws s3api list-objects-v2 --bucket "$BUCKET" --prefix "evaluations/$sha/" --output json > "decisions-$env.json"
+              strict=(--decision-listing "decisions-$env.json" --policy ci/quality-policy.json)
+              if [ "$env" = production ]; then
+                staged=$(aws s3api list-objects-v2 --bucket "$BUCKET" --prefix "promotions/staging/$sha/" \
+                  --query KeyCount --output text)
+                [ "$staged" -gt 0 ] || { echo "::error::production serves ${sha:0:12}, which was never promoted to staging"; exit 1; }
+              fi
+            fi
+            python3 -m ci.delivery_records verify-release --env "$env" --decision "decision-$env.json" "${strict[@]}"
+          done

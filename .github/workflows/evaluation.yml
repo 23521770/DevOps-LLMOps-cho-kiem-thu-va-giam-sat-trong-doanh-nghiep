@@ -1,24 +1,244 @@
 name: Evaluation
 
+# Đánh giá đúng image candidate (theo digest) trên runner tin cậy, rồi ghi gate decision vào S3.
+# Promote staging/production chỉ chấp nhận decision PASS của chính commit + digest đó.
+# Thiếu evaluator hay lỗi giữa chừng vẫn ghi decision ERROR để lý do chặn release được lưu lại.
+#
+# Cô lập quyền: candidate và evaluator (code + dependency của nhóm LLMOps) chạy trong container,
+# chỉ nhận session giới hạn Bedrock InvokeModel; evaluator chỉ ghi được reports/evaluator/, không
+# chạm được file của gate. Credentials đầy đủ của role evaluate chỉ có ở bước tải candidate và bước
+# lưu decision (assume lại ngay trước đó), không bao giờ nằm trong biến môi trường của job.
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [main]
+  workflow_call:
+    inputs:
+      source_commit:
+        type: string
+        required: true
   workflow_dispatch:
+    inputs:
+      source_commit:
+        description: Candidate commit (full SHA). Empty = the release currently serving dev
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
+env:
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+  EVALUATOR_IMAGE: python:3.11-slim@sha256:b7a9e5f6a93d6d4a31f129bbd4bdee69efccb6ded0fb230d78aafaf37af98377
+
 jobs:
-  rag-evaluation:
-    name: RAG evaluation
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-
+  evaluate:
+    name: Evaluate candidate and record gate decision
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    # Một lần đánh giá tại một thời điểm: giới hạn chi phí Bedrock và giữ thứ tự decision rõ ràng.
+    concurrency:
+      group: evaluation
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Run evaluation placeholder
-        run: echo "Add Ragas and benchmark commands here."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read AWS delivery config
+        id: config
+        run: |
+          python3 -m ci.delivery_config >> "$GITHUB_OUTPUT"
+          if ! grep -qx 'enabled=true' "$GITHUB_OUTPUT"; then
+            echo "::error::AWS delivery is disabled; gate decisions cannot be recorded."
+            exit 1
+          fi
+          grep '^aws_region=' "$GITHUB_OUTPUT" | sed 's/^aws_region=/AWS_REGION=/' >> "$GITHUB_ENV"
+      - name: Resolve candidate commit
+        id: candidate
+        env:
+          REQUESTED: ${{ inputs.source_commit }}
+        run: |
+          sha="$REQUESTED"
+          if [ -z "$sha" ]; then
+            sha=$(python3 -c 'import json; print(json.load(open("gitops/environments/dev/release/release.json"))["source_commit"] or "")')
+          fi
+          if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::No valid candidate commit (input or dev release)."
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - name: Check evaluator contract
+        id: contract
+        run: |
+          missing=""
+          for file in evaluation/run.py evaluation/requirements.txt evaluation/runtime.env \
+                      evaluation/datasets/regression.jsonl evaluation/baseline.json ci/quality-policy.json; do
+            [ -f "$file" ] || missing="$missing $file"
+          done
+          if [ -n "$missing" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "missing=${missing# }" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Assume evaluate role (GitHub OIDC, step outputs only)
+        id: aws
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ steps.config.outputs.evaluate_role_arn }}
+          aws-region: ${{ steps.config.outputs.aws_region }}
+          allowed-account-ids: ${{ steps.config.outputs.aws_account_id }}
+          role-session-name: rag-evaluate-${{ github.run_id }}
+          output-credentials: true
+          output-env-credentials: false
+      - name: Fetch candidate descriptor and image
+        env:
+          AWS_ACCESS_KEY_ID: ${{ steps.aws.outputs.aws-access-key-id }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.aws.outputs.aws-secret-access-key }}
+          AWS_SESSION_TOKEN: ${{ steps.aws.outputs.aws-session-token }}
+          BUCKET: ${{ steps.config.outputs.evidence_bucket }}
+          REGISTRY: ${{ steps.config.outputs.registry }}
+          SHA: ${{ steps.candidate.outputs.sha }}
+          READY: ${{ steps.contract.outputs.ready }}
+        run: |
+          mkdir -p reports
+          aws s3 cp "s3://$BUCKET/candidates/$SHA.json" reports/candidate.json --only-show-errors
+          image=$(python3 -c 'from ci.gitops_release import load_candidate; c = load_candidate("reports/candidate.json"); print(c["image"]["repository"] + "@" + c["image"]["digest"])')
+          echo "$image" > reports/image-ref.txt
+          echo "Candidate image: \`$image\`" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$READY" = true ]; then
+            aws ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRY"
+            docker pull --quiet "$image"
+            docker logout "$REGISTRY"
+          fi
+      - name: Record missing evaluator as ERROR
+        if: steps.contract.outputs.ready != 'true'
+        env:
+          MISSING: ${{ steps.contract.outputs.missing }}
+        run: |
+          python3 -m ci.delivery_records decision --candidate reports/candidate.json --run-url "$RUN_URL" \
+            --error EVALUATOR_NOT_AVAILABLE --reason "missing: $MISSING" --output reports/decision.json
+      - name: Assume Bedrock-only session for the candidate and evaluator
+        id: bedrock
+        if: steps.contract.outputs.ready == 'true'
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ steps.config.outputs.evaluate_role_arn }}
+          aws-region: ${{ steps.config.outputs.aws_region }}
+          allowed-account-ids: ${{ steps.config.outputs.aws_account_id }}
+          role-session-name: rag-bedrock-${{ github.run_id }}
+          # Session policy giao với policy của role: chỉ còn Bedrock trên các model ARN role cho phép.
+          inline-session-policy: >-
+            {"Version":"2012-10-17","Statement":[{"Effect":"Allow",
+            "Action":["bedrock:InvokeModel","bedrock:InvokeModelWithResponseStream"],"Resource":"*"}]}
+          output-credentials: true
+          output-env-credentials: false
+      - name: Start the candidate image
+        if: steps.contract.outputs.ready == 'true'
+        timeout-minutes: 20
+        env:
+          AWS_ACCESS_KEY_ID: ${{ steps.bedrock.outputs.aws-access-key-id }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.bedrock.outputs.aws-secret-access-key }}
+          AWS_SESSION_TOKEN: ${{ steps.bedrock.outputs.aws-session-token }}
+          SHA: ${{ steps.candidate.outputs.sha }}
+        run: |
+          # evaluation/runtime.env (do LLMOps chốt) giữ cấu hình không bí mật của lần đo: provider, model,
+          # region, phạm vi corpus.
+          docker run -d --name rag-candidate -p 127.0.0.1:8000:8000 --read-only \
+            --tmpfs /tmp --tmpfs /var/cache/rag:uid=10001,gid=10001 --env-file evaluation/runtime.env \
+            -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN \
+            -e ENVIRONMENT=dev -e RAG_TRAFFIC_CLASS=evaluation -e OTEL_TRACES_SAMPLER_ARG=0 \
+            "$(cat reports/image-ref.txt)"
+          python3 -m ci.smoke_test --base-url http://127.0.0.1:8000 --expect-release "$SHA" \
+            --expect-status ANSWERED --expect-status INSUFFICIENT_EVIDENCE --timeout 900 --output reports/smoke.json
+      - name: Run evaluator (isolated container) and quality gate
+        if: steps.contract.outputs.ready == 'true'
+        timeout-minutes: 35
+        env:
+          AWS_ACCESS_KEY_ID: ${{ steps.bedrock.outputs.aws-access-key-id }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.bedrock.outputs.aws-secret-access-key }}
+          AWS_SESSION_TOKEN: ${{ steps.bedrock.outputs.aws-session-token }}
+          SHA: ${{ steps.candidate.outputs.sha }}
+        run: |
+          # Repo mount read-only, chỉ reports/evaluator/ ghi được: evaluator không sửa được candidate,
+          # gate hay decision, và không thấy token OIDC, docker socket hay file lệnh của runner.
+          # Lỗi evaluator không dừng bước: gate nhận report thiếu và trả ERROR.
+          report=reports/evaluator/evaluation.json
+          mkdir -p reports/evaluator
+          evaluator_exit=0
+          docker run --rm --network host -v "$PWD:/work:ro" -v "$PWD/reports/evaluator:/work/reports/evaluator" \
+            -w /work -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY -e AWS_SESSION_TOKEN -e AWS_REGION \
+            -e PIP_DISABLE_PIP_VERSION_CHECK=1 -e PYTHONDONTWRITEBYTECODE=1 "$EVALUATOR_IMAGE" \
+            sh -c 'pip install --quiet --root-user-action=ignore -r evaluation/requirements.txt &&
+                   python -m evaluation.run --runtime-base-url http://127.0.0.1:8000 \
+                     --dataset evaluation/datasets/regression.jsonl --output "$1" --commit-sha "$0"' \
+            "$SHA" "$report" || evaluator_exit=$?
+          [ "$evaluator_exit" -eq 0 ] || echo "::warning::evaluator exited with $evaluator_exit"
+          gate_exit=0
+          python3 ci/quality_gate.py --report "$report" --baseline evaluation/baseline.json \
+            --policy ci/quality-policy.json --dataset evaluation/datasets/regression.jsonl \
+            --expected-commit "$SHA" > reports/gate.json || gate_exit=$?
+          inputs=(--input policy=ci/quality-policy.json --input dataset=evaluation/datasets/regression.jsonl
+                  --input baseline=evaluation/baseline.json)
+          [ -f "$report" ] && inputs+=(--input "report=$report")
+          python3 -m ci.delivery_records decision --candidate reports/candidate.json --run-url "$RUN_URL" \
+            --gate-output reports/gate.json --gate-exit "$gate_exit" "${inputs[@]}" --output reports/decision.json
+      - name: Stop the candidate
+        if: always() && steps.contract.outputs.ready == 'true'
+        run: |
+          docker logs rag-candidate > reports/container.log 2>&1 || true
+          docker rm -f rag-candidate >/dev/null 2>&1 || true
+      - name: Record an unexpected failure, timeout or cancellation as ERROR
+        if: (failure() || cancelled()) && hashFiles('reports/candidate.json') != '' && hashFiles('reports/decision.json') == ''
+        run: |
+          python3 -m ci.delivery_records decision --candidate reports/candidate.json --run-url "$RUN_URL" \
+            --error EVALUATION_FAILED --reason "a step failed, timed out or was cancelled before the gate decided" \
+            --output reports/decision.json
+      # Assume lại: session lúc đầu có thể đã gần hết hạn sau khi evaluator chạy lâu.
+      - name: Assume evaluate role to store the decision
+        id: store-aws
+        if: always() && hashFiles('reports/decision.json') != ''
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ steps.config.outputs.evaluate_role_arn }}
+          aws-region: ${{ steps.config.outputs.aws_region }}
+          allowed-account-ids: ${{ steps.config.outputs.aws_account_id }}
+          role-session-name: rag-store-${{ github.run_id }}
+          output-credentials: true
+          output-env-credentials: false
+      - name: Store gate decision
+        if: always() && hashFiles('reports/decision.json') != ''
+        env:
+          AWS_ACCESS_KEY_ID: ${{ steps.store-aws.outputs.aws-access-key-id }}
+          AWS_SECRET_ACCESS_KEY: ${{ steps.store-aws.outputs.aws-secret-access-key }}
+          AWS_SESSION_TOKEN: ${{ steps.store-aws.outputs.aws-session-token }}
+          BUCKET: ${{ steps.config.outputs.evidence_bucket }}
+          SHA: ${{ steps.candidate.outputs.sha }}
+        run: |
+          prefix="s3://$BUCKET/evaluations/$SHA/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          aws s3 cp reports/decision.json "$prefix.json" --only-show-errors
+          if [ -f reports/evaluator/evaluation.json ]; then
+            aws s3 cp reports/evaluator/evaluation.json "$prefix-report.json" --only-show-errors
+          fi
+          decision=$(python3 -c 'import json; d = json.load(open("reports/decision.json")); print(d["decision"] + ": " + d["reason"])')
+          echo "### Gate decision for \`${SHA:0:12}\`: $decision" >> "$GITHUB_STEP_SUMMARY"
+          echo "Stored at \`$prefix.json\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload gate summary (no questions or answers)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: evaluation-${{ steps.candidate.outputs.sha }}-${{ github.run_attempt }}
+          path: |
+            reports/decision.json
+            reports/gate.json
+            reports/smoke.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Fail unless the gate passed
+        run: |
+          python3 -c 'import json, sys; d = json.load(open("reports/decision.json")); sys.exit(0 if d["decision"] == "PASS" else 1)'

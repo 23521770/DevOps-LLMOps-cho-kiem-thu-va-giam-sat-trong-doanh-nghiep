@@ -1,0 +1,31 @@
+# Đề xuất cập nhật các pin (action SHA, base image digest, Python, Terraform provider) qua PR.
+# Không tự merge: mỗi PR đi qua CI/Security như thay đổi bình thường.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: docker
+    directory: /deployment
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+  - package-ecosystem: pip
+    directory: /llmops-model-eval-db-design/rag_prototype
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    ignore:
+      # Major version đổi hành vi model/thư viện; LLMOps chủ động nâng kèm đánh giá lại.
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: terraform
+    directory: /infrastructure/terraform/ci-delivery
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2

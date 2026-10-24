@@ -1,24 +1,120 @@
 name: Security
 
+# Secret scan, SAST, dependency audit và misconfiguration scan. Không cần credentials.
+# Chạy hằng tuần trên main để bắt lỗ hổng mới công bố cho các pin không đổi.
 on:
   pull_request:
-    branches: [main]
-  push:
-    branches: [main]
+  workflow_call:
   workflow_dispatch:
+  schedule:
+    - cron: "0 2 * * 1" # Thứ Hai 09:00 giờ Việt Nam
 
 permissions:
   contents: read
 
+concurrency:
+  group: security-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PYTHON_VERSION: "3.11"
+  GITLEAKS_IMAGE: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+  TRIVY_IMAGE: aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c
+
 jobs:
-  security-checks:
-    name: Security checks
-    runs-on: ubuntu-latest
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan the current tree
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo "$GITLEAKS_IMAGE" \
+            dir /repo --config /repo/.gitleaks.toml --no-banner --redact --exit-code 1
+      - name: Scan commits introduced by this change
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          range=""
+          if [ "$EVENT" = pull_request ]; then
+            range="$PR_BASE..$PR_HEAD"
+          elif [ -n "$PUSH_BEFORE" ] && [ "$PUSH_BEFORE" != 0000000000000000000000000000000000000000 ] \
+               && git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null; then
+            range="$PUSH_BEFORE..$GITHUB_SHA"
+          fi
+          if [ -z "$range" ]; then
+            echo "No commit range for this event; the tree scan above covers the current files."
+            exit 0
+          fi
+          # Một secret bị thêm rồi xóa trong cùng PR vẫn nằm trong history, nên quét từng commit mới.
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo "$GITLEAKS_IMAGE" \
+            git /repo --config /repo/.gitleaks.toml --log-opts="--no-merges $range" \
+            --no-banner --redact --exit-code 1
 
-      - name: Run security placeholder
-        run: echo "Add dependency, secret, and container scanning here."
+  sast:
+    name: SAST (Bandit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: ci/requirements-tools.txt
+      - run: python -m pip install -r ci/requirements-tools.txt
+      - name: Bandit (fail on high severity, medium+ confidence)
+        run: python -m bandit -c pyproject.toml -r . --severity-level high --confidence-level medium
+
+  dependencies:
+    name: Dependency audit (pip-audit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: ci/requirements-tools.txt
+      - run: python -m pip install -r ci/requirements-tools.txt
+      # Kiểm tra trực tiếp các pin (nhanh, không cài torch); --no-deps không đọc file lồng "-r" nên liệt kê
+      # từng file. Dependency bắc cầu được Trivy quét trong image candidate ở workflow Deploy.
+      - name: Audit pinned requirements
+        run: |
+          for file in llmops-model-eval-db-design/rag_prototype/requirements_runtime.txt \
+                      llmops-model-eval-db-design/rag_prototype/requirements_prototype.txt \
+                      llmops-model-eval-db-design/rag_prototype/requirements_observability.txt \
+                      ci/requirements-tools.txt; do
+            echo "::group::$file"
+            python -m pip_audit --requirement "$file" --no-deps --disable-pip --progress-spinner off
+            echo "::endgroup::"
+          done
+
+  iac:
+    name: Misconfiguration scan (Trivy config)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scan Dockerfiles, Terraform and Kubernetes manifests
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" -w /repo "$TRIVY_IMAGE" config \
+            --severity HIGH,CRITICAL --exit-code 1 --ignorefile /repo/.trivyignore.yaml /repo

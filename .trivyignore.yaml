@@ -1,0 +1,11 @@
+# Finding Trivy được chấp nhận có chủ đích. Mỗi mục ghi phạm vi (paths), lý do và ngày hết hạn;
+# sau expired_at finding lại chặn pipeline để buộc review lại. Không thêm mục chỉ để pipeline xanh.
+misconfigurations:
+  - id: AWS-0132
+    paths:
+      - "infrastructure/terraform/ci-delivery/main.tf"
+      - "infrastructure/terraform/bootstrap/main.tf"
+    statement: >-
+      Bucket state/evidence dùng SSE-S3 (AES256) theo lựa chọn chi phí của root bootstrap; chặn public,
+      bắt buộc HTTPS và quyền theo prefix. CMK KMS cần thiết kế key/quyền/chi phí riêng (Lân + CI/CD review).
+    expired_at: 2026-12-31

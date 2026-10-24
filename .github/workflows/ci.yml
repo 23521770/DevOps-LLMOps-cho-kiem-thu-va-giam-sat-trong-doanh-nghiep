@@ -1,32 +1,112 @@
 name: CI
 
+# PR chạy trên code chưa được tin cậy: chỉ quyền đọc, không có AWS/LLM credentials.
+# Trên main, workflow Deploy gọi lại workflow này trước khi build candidate.
 on:
   pull_request:
-    branches: [main]
-  push:
-    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PYTHON_VERSION: "3.11"
+  ACTIONLINT_IMAGE: rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+  KUBECONFORM_IMAGE: ghcr.io/yannh/kubeconform:v0.8.0@sha256:faffaf43f95aa6425306e1ab8d6fcad72acb9049158f38e574c085ea1ec0f64e
+
 jobs:
-  test:
-    name: Unit tests
-    runs-on: ubuntu-latest
+  lint:
+    name: Lint Python and workflows
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: "3.12"
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: ci/requirements-tools.txt
+      - name: Install lint tools
+        run: python -m pip install -r ci/requirements-tools.txt
+      - name: Ruff (syntax errors, undefined names)
+        run: python -m ruff check --output-format=github .
+      - name: actionlint (workflow syntax and embedded shell)
+        run: docker run --rm -v "$PWD:/repo" -w /repo "$ACTIONLINT_IMAGE" -color
 
-      - name: Install test tools
-        run: python -m pip install pytest
+  test:
+    name: Tests (Python 3.11, mock providers)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: llmops-model-eval-db-design/rag_prototype/requirements_*.txt
+      - name: Install pinned dependencies (CPU torch, same pins as the image)
+        run: |
+          requirements=llmops-model-eval-db-design/rag_prototype
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "$(grep '^torch==' "$requirements/requirements_runtime.txt")"
+          python -m pip install -r "$requirements/requirements_prototype.txt"
+          python -m pip install --no-deps .
+          python -m pip check
+      - name: Run all test suites (root, RAG prototype, evidence audit)
+        run: python -m pytest -ra --junitxml=reports/junit.xml
+      - name: CLI smoke test (mock embedding + mock LLM)
+        run: |
+          python llmops-model-eval-db-design/rag_prototype/run_prototype.py --fast-test \
+            --qdrant-mode memory --limit-docs 1 --limit-articles 5 --output reports/mock-smoke.json
+          python - <<'PY'
+          import json, sys
+          result = json.load(open("reports/mock-smoke.json", encoding="utf-8"))["result"]
+          if result["status"] != "DEMO_MOCK" or not result["retrieved_contexts"]:
+              sys.exit(f"unexpected mock result: {result['status']}")
+          print("mock smoke ok:", len(result["retrieved_contexts"]), "contexts")
+          PY
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-reports-${{ github.run_id }}-${{ github.run_attempt }}
+          path: reports/
+          if-no-files-found: warn
+          retention-days: 14
 
-      - name: Run tests
-        run: python -m pytest
+  gitops:
+    name: Validate GitOps manifests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Release components match release.json
+        run: python -m ci.delivery_records check
+      - name: Render and schema-check every environment
+        run: |
+          for env in dev staging production; do
+            echo "::group::$env"
+            kubectl kustomize "gitops/environments/$env" > "rendered-$env.yaml"
+            docker run --rm -i "$KUBECONFORM_IMAGE" -strict -summary - < "rendered-$env.yaml"
+            echo "::endgroup::"
+          done

@@ -1,0 +1,4 @@
+# Dùng bộ rule mặc định của gitleaks. Chỉ thêm allowlist khi đã xác minh một kết quả là
+# false positive, ghi rõ lý do; không allowlist để che một secret thật.
+[extend]
+useDefault = true
