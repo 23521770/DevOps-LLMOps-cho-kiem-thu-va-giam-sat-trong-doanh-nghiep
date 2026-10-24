@@ -1,0 +1,28 @@
+# Build context của deployment/Dockerfile là gốc repo: chỉ gửi phần image cần,
+# và không bao giờ đưa secrets/cấu hình local vào image.
+.git
+.github
+docs
+gitops
+infrastructure
+ci
+tests
+src
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.venv
+**/.env
+**/.env.*
+**/.hf-cache
+**/qdrant_storage
+**/outputs
+**/artifacts
+**/*.pem
+**/*.key
+llmops-model-eval-db-design/crawl_dataset
+llmops-model-eval-db-design/verify
+llmops-model-eval-db-design/docs
+llmops-model-eval-db-design/rag_prototype/tests
+llmops-model-eval-db-design/datasets_raw/*
+!llmops-model-eval-db-design/datasets_raw/bidding_knowledge_corpus.jsonl

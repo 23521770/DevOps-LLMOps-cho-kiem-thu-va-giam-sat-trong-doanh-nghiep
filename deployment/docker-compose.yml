@@ -1,7 +1,17 @@
+# Chạy image runtime ở chế độ mock (không tải BKAI, không gọi model trả phí) để kiểm tra nhanh tại máy:
+#   docker compose -f deployment/docker-compose.yml up --build
+# Đổi USE_MOCK_EMBEDDING/LLM_PROVIDER khi cần chạy thật; credentials lấy từ phiên AWS, không ghi vào file này.
 services:
   app:
     build:
       context: ..
       dockerfile: deployment/Dockerfile
+    environment:
+      ENVIRONMENT: dev
+      RELEASE_ID: local
+      RAG_TRAFFIC_CLASS: synthetic
+      USE_MOCK_EMBEDDING: "true"
+      LLM_PROVIDER: mock
+      QDRANT_MODE: memory
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
