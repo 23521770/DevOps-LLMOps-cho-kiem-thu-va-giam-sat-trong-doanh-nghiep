@@ -192,8 +192,8 @@ function global:terraform {
 }
 
 function Invoke-TestEntry {
-    param([string]$Action = 'Verify', [switch]$Approve, [string]$Profile, [string]$BackupDirectory = (Join-Path $testRoot 'backups'))
-    $lines = @(& $entry -Action $Action -BootstrapPath $global:BootstrapMock.Root -BackupDirectory $BackupDirectory -Profile $Profile -Approve:$Approve *>&1)
+    param([string]$Action = 'Verify', [switch]$Approve, [Alias('Profile')][string]$AwsProfile, [string]$BackupDirectory = (Join-Path $testRoot 'backups'))
+    $lines = @(& $entry -Action $Action -BootstrapPath $global:BootstrapMock.Root -BackupDirectory $BackupDirectory -AwsProfile $AwsProfile -Approve:$Approve *>&1)
     return @{ Code = $LASTEXITCODE; Text = (($lines | ForEach-Object { $_.ToString() }) -join "`n") }
 }
 
@@ -480,6 +480,23 @@ Test-Case 'Backup bên trong root bootstrap bị từ chối' {
     Assert-True ($result.Code -eq 1 -and $result.Text -match 'phải nằm ngoài') $result.Text
     Assert-True (-not (Test-Path -LiteralPath $directory)) 'Không tạo thư mục backup trong root.'
     Assert-True ((Get-TestCalls terraform init).Count -eq 0) 'Chưa có backup hợp lệ thì không migrate.'
+}
+
+Test-Case 'Backup vẫn chặn thư mục trong repo sau khi tách lib' {
+    Write-TestJson (Join-Path $global:BootstrapMock.Root 'terraform.tfstate') (New-TestState)
+    $global:BootstrapMock.RemoteExists = $false
+    $repositoryRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../../..')).ProviderPath
+    $directory = Join-Path $repositoryRoot ('must-not-create-backup-' + [guid]::NewGuid().ToString('N'))
+    $result = Invoke-TestEntry Migrate -BackupDirectory $directory
+    Assert-True ($result.Code -eq 1 -and $result.Text -match 'phải nằm ngoài') $result.Text
+    Assert-True (-not (Test-Path -LiteralPath $directory)) 'Không được tạo thư mục backup trong repo.'
+    Assert-True ((Get-TestCalls terraform init).Count -eq 0) 'Không migrate khi nơi backup bị chặn.'
+}
+
+Test-Case 'Entrypoint bootstrap vẫn nhận alias Profile cũ' {
+    $output = @(& $entry -Action Connect -BootstrapPath $global:BootstrapMock.Root -Profile 'legacy-profile-fixture' *>&1)
+    Assert-True ($LASTEXITCODE -eq 0) (($output | ForEach-Object { $_.ToString() }) -join [Environment]::NewLine)
+    Assert-True ((Get-TestCalls aws sts)[0].Profile -eq 'legacy-profile-fixture') 'Alias Profile không còn được dùng cho STS.'
 }
 
 Test-Case 'Migration kiểm cả resource IDs ngoài lineage' {

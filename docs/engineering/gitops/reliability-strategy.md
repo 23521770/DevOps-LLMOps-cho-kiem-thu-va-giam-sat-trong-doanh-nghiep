@@ -13,7 +13,7 @@
 
 ## 1. Purpose and Decision Status
 
-This document defines **how the team will evaluate, defend, and improve the reliability of the RAG application**. It complements the [SRE architecture](sre-architecture.md) and [health-check specification](health-checks.md).
+This document defines **how the team will evaluate, defend, and improve the reliability of the RAG application**. It complements the [SRE architecture](README.md#reliability-contract) and [health-check specification](health-checks.md).
 
 Reliability in this project means that a user can complete a critical task successfully and within an acceptable time—not merely that a container is `Running`, a Kubernetes Pod is `Ready`, or a monitoring endpoint responds with `200`.
 
@@ -103,7 +103,7 @@ Each box is a **logical role**, not necessarily a distinct deployed microservice
 
 ## 4. SLI/SLO Design — Provisional Objectives
 
-Targets below are **design candidates** copied consistently from `sre-architecture.md`. The group must approve them after collecting a baseline. A short demo is **not** evidence of meeting a 28-day SLO.
+Targets below are **design candidates**. This section is the detailed SLI/SLO source linked from the [GitOps/SRE overview](README.md#reliability-contract); the group must approve targets after collecting a baseline. A short demo is **not** evidence of meeting a 28-day SLO.
 
 ### 4.1. SLO candidates
 
@@ -450,7 +450,7 @@ Before adding a service, queue, cache, sidecar, controller, or new monitoring st
 
 | Phase / deadline | Scope owned by Phuc | Evidence / deliverable | Status |
 |---|---|---|---|
-| **GD1 — 04/10** | SRE architecture, health-check design, reliability strategy | `sre-architecture.md`, `health-checks.md`, **this file**, design review | **Documentation draft; review pending** |
+| **GD1 — 04/10** | SRE boundary, health-check design, reliability strategy | [GitOps/SRE overview](README.md), `health-checks.md`, **this file**, design review | **Documentation draft; review pending** |
 | **GD2 — 11/10** | Health endpoints and basic service checks | Endpoint tests, runtime health configuration, command output | **Implementation not verified** |
 | **GD3 — 18/10** | Service monitoring and basic alerting | Scrape evidence, basic rules, alert test | Planned |
 | **GD4 — 25/10** | SLI/SLO and actionable alerting | Approved `slo.md`, error-budget rules, Grafana SLO panels | Planned |
@@ -493,7 +493,7 @@ Deadlines come from the team plan. A document being created does **not** mean th
 
 **Internal documents**
 
-- [SRE architecture](sre-architecture.md) — Logical architecture and component boundaries.
+- [SRE architecture](README.md#reliability-contract) — Logical architecture and component boundaries.
 - [Health checks](health-checks.md) — Endpoint contracts, runtime probes, and HC-01–HC-10 validation plan.
 - `docs/engineering/gitops/slo.md` — Future approved SLO specifications and reporting definitions.
 - `docs/engineering/gitops/error-budget-policy.md` — Future separately approved policy if the team decides to split the policy from this draft.

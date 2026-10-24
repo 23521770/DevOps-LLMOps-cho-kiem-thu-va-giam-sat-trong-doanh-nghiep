@@ -41,7 +41,7 @@ Những thành phần hoặc thành viên liên quan.
 
 Cách chứng minh thiết kế hoạt động.
 
-Tách kế hoạch kiểm tra khỏi kết quả đã chạy. Kết quả ghi ngày, commit, môi trường, lệnh, exit code, đầu ra và giới hạn; liên kết báo cáo trong `docs/evidence/reports/`. Không lưu credentials hoặc raw secret trong evidence.
+Tách kế hoạch kiểm tra khỏi kết quả đã chạy. Cập nhật ID tương ứng trong [checklist chung](../evidence/README.md), ghi ngày, commit, môi trường, lệnh, exit code, đầu ra và giới hạn. Dẫn link artifact/run khi có; không tạo Markdown audit riêng cho mỗi lượt kiểm. Không lưu credentials hoặc raw secret trong evidence.
 
 ## 8. Open Questions
 

@@ -1,12 +1,12 @@
 # Hạ tầng dùng chung — network và compute
 
-**Cập nhật:** 21/10/2026. Network đã apply; **đợt tiếp theo là [compute: tạo ba EC2 Ubuntu](compute.md)**. Trang này giữ phần giải thích network và các bước đã thực hiện. Root hiện gọi cả network và compute; muốn plan sau thay đổi mới phải tạo public key theo walkthrough compute trước.
+**Mới nhất, tối 21/10:** người vận hành đã chạy shared Plan/Apply [dựng lại ba EC2, 3 add/0 change/0 destroy](../../../../docs/archive/reports/infrastructure-history.md#recovery). API lúc 21:55 giờ Việt Nam xác nhận running/System/Instance/EBS ok; còn Verify no-change và SSH/preflight trên máy mới. Dùng IDs/IP mới trong report; xác nhận SSH/preflight cũ là trước incident. [Ansible từ WSL](../../../../docs/engineering/infrastucture/ansible-bootstrap.md) chưa có playbooks; [hướng dẫn nghiệm thu](compute.md#6-nghiệm-thu-và-tắt-máy-cuối-buổi).
 
-**Đường chạy bằng script:** [tạo key và điều phối shared](scripts/README.md) đã có code, 30 case mô phỏng đạt; chưa chạy wrapper trên AWS thật. Script gọi cùng Terraform/root/state, tách Plan/Apply/Verify; hướng dẫn tay bên dưới được giữ để học và đối chiếu.
+**Đường chạy bằng script:** [tạo key và điều phối shared](scripts/README.md) có 43 case mô phỏng đạt; Plan/Apply recovery đã có log chạy AWS từ người vận hành. Script dùng cùng Terraform/root/state, tách Plan/Apply/Verify; hướng dẫn tay giữ để học. Chưa có log wrapper Status/Verify trên các máy mới, khác với phép đọc AWS health trực tiếp của trợ lý.
 
-Theo kết quả CLI người vận hành cung cấp, VPC/subnet đã tạo và routing đã hiện diện trên AWS: bảng `rtb-0e3c4fa34eaac9fb5`, IGW `igw-0bd362ad83b2f69d5`, default route `active`, association với subnet ở trạng thái `associated`. SG đã validate/plan/apply thành công: `6 added, 0 changed, 0 destroyed`. SG nodes là `sg-07b1bfc408d8fc28e`, SG control plane là `sg-0600d447735e66ee3`. Người vận hành xác nhận đã đối chiếu rules/no-change đạt; raw output hai kiểm tra cuối chưa đính kèm. [Báo cáo bằng chứng](../../../../docs/evidence/reports/network-apply-2026-10-21.md).
+Theo kết quả CLI người vận hành cung cấp, VPC/subnet đã tạo và routing đã hiện diện trên AWS: bảng `rtb-0e3c4fa34eaac9fb5`, IGW `igw-0bd362ad83b2f69d5`, default route `active`, association với subnet ở trạng thái `associated`. SG đã validate/plan/apply thành công: `6 added, 0 changed, 0 destroyed`. SG nodes là `sg-07b1bfc408d8fc28e`, SG control plane là `sg-0600d447735e66ee3`. Người vận hành xác nhận đã đối chiếu rules/no-change đạt; raw output hai kiểm tra cuối chưa đính kèm. [Báo cáo bằng chứng](../../../../docs/archive/reports/infrastructure-history.md#network).
 
-**Kiểm tra ngày 21/10:** định dạng Terraform và các liên kết local qua kiểm tra. Guard CIDR được kiểm tra bằng chính block biến trong workspace local riêng, không có AWS provider/backend: 6/6 trường hợp đạt (nhận IPv4 `/32` và network `/24`; từ chối `/0`, danh sách rỗng, IPv6 và CIDR chưa chuẩn). Phiên công cụ từng lỗi mTLS giữa CLI và plugin; người vận hành sau đó đã cung cấp full validate, plan và apply SG thành công trong terminal của mình. Chưa có bằng chứng SG đã gắn vào EC2 hoặc kiểm tra SSH/Kubernetes API/egress thực tế.
+**Kiểm tra ngày 21/10:** định dạng Terraform và liên kết local đã kiểm; guard CIDR đạt 6/6 trường hợp trong workspace local riêng, không AWS provider/backend. Người vận hành đã cung cấp validate/plan/apply SG, compute apply và xác nhận SSH/preflight sau đó. Trợ lý chưa đối chiếu ENI/SG live, Kubernetes API/CNI hoặc toàn bộ registry/image pull. Xem [preflight report](../../../../docs/archive/reports/infrastructure-history.md#preflight) để phân biệt ảnh control plane, xác nhận PASS và tests mô phỏng.
 
 ## 1. Cấu hình đã chốt
 
@@ -167,7 +167,7 @@ Kiểm tra SG thực tế sau apply:
 aws ec2 describe-security-groups --region ap-southeast-1 --filters "Name=tag:Project,Values=nt548-llmops" "Name=group-name,Values=nt548-g5-nodes,nt548-g5-control-plane" --query "SecurityGroups[].{GroupId:GroupId,GroupName:GroupName,VpcId:VpcId,Inbound:IpPermissions,Outbound:IpPermissionsEgress}" --output json --no-cli-pager
 ```
 
-Cần thấy SSH/API chỉ nhận các CIDR đã điền, rule nội bộ tham chiếu SG nodes, outbound IPv4 ở SG nodes. Chưa xác nhận đăng nhập SSH, Kubernetes API hoặc CNI hoạt động ở giai đoạn này; các phép thử đó thực hiện sau khi có EC2 và bootstrap cluster.
+Cần thấy SSH/API chỉ nhận các CIDR đã điền, rule nội bộ tham chiếu SG nodes, outbound IPv4 ở SG nodes. Phép kiểm SG này chỉ xác nhận rules; SSH/preflight đã có xác nhận riêng từ người vận hành, Ansible WSL và Kubernetes API/CNI còn cần nghiệm thu theo từng bước.
 
 Để chốt đợt SG sau apply, chạy thêm:
 

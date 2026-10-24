@@ -6,13 +6,15 @@
 
 **Quyết định đã chốt:** ba EC2 tổng cộng, 1 control plane + 2 worker, Argo CD; bỏ EKS. Chọn profile public cho lab: một subnet `10.50.0.0/24` trong VPC `10.50.0.0/16`, AZ `ap-southeast-1a`, region `ap-southeast-1`; ba EC2 dùng public IPv4 cho đường Internet, private IP cho giao tiếp nội bộ và Security Group giới hạn truy cập.
 
-**Trạng thái:** VPC/subnet đã apply theo kết quả người vận hành cung cấp; output AWS CLI đã xác nhận IGW/default route `active` và subnet association `associated`. SG đã validate/plan/apply thành công theo log người vận hành (`6 added`); người vận hành xác nhận đã đối chiếu rules và no-change plan, chưa đính kèm raw output hai phép kiểm tra cuối. Code EC2 đã viết, tạo máy và kiểm tra kết nối thực tế thuộc bước tiếp theo. [Bằng chứng ngày 21/10](../../evidence/reports/network-apply-2026-10-21.md), [walkthrough compute](../../../infrastructure/terraform/enviroment/shared/compute.md). Đây là topology lab một AZ, không có HA control plane.
+**Automation đã chọn:** [Ansible từ Ubuntu WSL](ansible-bootstrap.md) cấu hình OS/bootstrap qua SSH tới public IP live của đúng ba EC2; Terraform vẫn quản lý VPC/SG/instances. Một inventory shared dùng private IP cho cấu hình Kubernetes nội bộ; không đổi topology hoặc thêm EC2 điều khiển Ansible.
+
+**Trạng thái:** VPC/subnet/IGW/routes/SG và ba EC2 đã apply theo [log network](../../archive/reports/infrastructure-history.md#network), [log compute](../../archive/reports/infrastructure-history.md#compute). Người vận hành xác nhận SSH cả ba và báo [preflight PASS](../../archive/reports/infrastructure-history.md#preflight); raw output từng node của lần PASS, node-to-node/CNI/API và Ansible từ WSL chưa được nghiệm thu. Đây là topology lab một AZ, không có HA control plane.
 
 ## 1. Ranh giới quyết định
 
 Đọc [baseline ba EC2](kubernetes-on-ec2.md) trước. Cụm tự quản lý không có yêu cầu tối thiểu hai AZ như EKS. VPC/subnet/route/SG vẫn cấu hình trên AWS; runtime/CNI/CoreDNS và Kubernetes API do nhóm vận hành.
 
-Bản EKS trước đây được giữ trong [archive](../../archive/network-design-eks-2026-10-17.md). Hai public + hai private subnet là một phương án tham khảo, không tự chuyển thành yêu cầu cho ba EC2. Baseline mới chọn ba `m7i-flex.large` dùng Ubuntu 24.04 LTS amd64, gp3 30 GiB/máy và lịch 4 giờ/ngày. Kubernetes/runtime/CNI versions và provider/model vẫn cần chốt riêng theo owner.
+Bản EKS trước đây được giữ trong [archive](../../archive/README.md#platform). Hai public + hai private subnet là một phương án tham khảo, không tự chuyển thành yêu cầu cho ba EC2. Baseline mới chọn ba `m7i-flex.large` dùng Ubuntu 24.04 LTS amd64, gp3 30 GiB/máy và lịch 4 giờ/ngày. Runtime/Kubernetes pins theo thiết kế Ansible; CNI network implementation và provider/model còn cần chốt theo owner, kết quả theo checklist.
 
 ## 2. Profile đã chọn và phương án đối chiếu
 
@@ -54,12 +56,15 @@ Baseline đang triển khai chỉ gồm VPC `10.50.0.0/16` và một subnet `10.
 
 Kiểm tra trùng lặp với Pod CIDR, service CIDR, mạng máy quản trị/VPN và các mạng có thể kết nối. Chọn một AZ cho lab không phải HA; chọn hai AZ cũng chưa làm một control plane hoặc một database thành HA.
 
+**Thiết kế bootstrap D1, 23/10:** Pod CIDR `10.244.0.0/16`, Service CIDR `10.96.0.0/12`; đây là hai dải logic trong Kubernetes, không tạo thêm subnet AWS. API dùng private IP control plane từ inventory và SAN có private IP/localhost; public IP phục vụ SSH. Chọn Calico VXLAN với kube-proxy iptables cho cụm CNI kế tiếp; artifact chưa pin/cài trong D1. [Inputs, kiểm overlap, giới hạn và lệnh thực hành](../../../infrastructure/kubernetes/README.md#9-ansible-cụm-d1-khởi-tạo-control-plane).
+
 Nếu chọn private + public NAT zonal: public route `0.0.0.0/0 -> IGW`; private default route tới NAT đã tạo. Nếu dùng một NAT cho nhiều AZ, ghi phụ thuộc vào AZ đặt NAT và traffic liên AZ. Nếu public lab: chỉ gắn IGW route cho public subnet thật sự sử dụng, node-to-node dùng private IP.
 
 ## 5. Luồng kết nối và quyền
 
 ```text
 Người vận hành -> đường quản trị được phép -> Kubernetes API trên control-plane EC2
+Ansible trên laptop/WSL -> SSH TCP 22 được SG cho phép -> ba EC2
 Argo CD trên worker -> Kubernetes API -> reconcile ứng dụng
 Worker -> ECR/registries/artifacts; Argo CD -> GitHub
 API/ingestion -> Qdrant nội bộ và provider do Phú chọn
@@ -71,6 +76,7 @@ Kubeadm mặc định dùng TCP 6443 cho Kubernetes API. Nhóm cấu hình addre
 
 | Luồng | Cách giới hạn đề xuất |
 |---|---|
+| Ansible WSL -> EC2 SSH | Public IP live, TCP 22 từ nguồn quản trị đã cho phép; user/key, host fingerprint và sudo kiểm riêng |
 | Quản trị -> Kubernetes API | Source quản trị được duyệt, API certificate và RBAC |
 | Control plane <-> workers, node <-> node | Private IP/SG; port Kubernetes/CNI cần thiết sau khi pin version |
 | Pod -> DNS/services | Cho phép DNS và đúng dependency; thử allow/deny khi NetworkPolicy enforcement đã có |
@@ -87,7 +93,7 @@ API/health/query, Qdrant và admin backends dùng ClusterIP ở mốc đầu. Pu
 - SG `control-plane` chỉ gắn thêm cho control plane: Kubernetes API TCP 6443 từ cùng tập CIDR quản trị. Các allow rules được cộng khi máy nhận cả hai SG.
 - CIDR quản trị nằm trong `terraform.tfvars` local, ưu tiên public IPv4 `/32`; biến bắt buộc và từ chối nguồn `0.0.0.0/0`.
 - Rule nội bộ hiện cho mọi protocol/port từ chính SG nodes để dùng baseline lab khi CNI/runtime chưa chốt. Đây là nhóm máy tin cậy chung; sau khi chốt CNI/version phải thu gọn port matrix và kiểm tra NetworkPolicy cho ba môi trường.
-- Chưa có EC2 được tạo/gắn SG trong bước viết này; SG code/outputs và kế hoạch nghiệm thu ở [shared README, mục 5](../../../infrastructure/terraform/enviroment/shared/README.md#5-security-group-cho-ba-node--đợt-hiện-tại).
+- Đã có ba EC2 theo apply log; người vận hành xác nhận SSH/preflight, chưa có raw output từng node của lần PASS hoặc đối chiếu ENI/SG live từ trợ lý. Ansible WSL và Kubernetes API/CNI vẫn kiểm riêng. SG code/outputs ở [shared README, mục 5](../../../infrastructure/terraform/enviroment/shared/README.md#5-security-group-cho-ba-node--đợt-hiện-tại).
 
 ## 6. Thứ tự và nghiệm thu
 
@@ -108,7 +114,7 @@ API/health/query, Qdrant và admin backends dùng ClusterIP ở mốc đầu. Pu
 | Mất control plane | Ghi ảnh hưởng điều phối; thử phục hồi etcd/PKI, không gọi đây là HA |
 | Mất worker hoặc PV bị ràng buộc node/AZ | Ghi Pod rescheduling, storage constraints và restore app data |
 
-Chưa chạy các phép kiểm tra trên trong lần cập nhật tài liệu. Lưu kết quả theo ngày/commit/môi trường/lệnh/exit code tại [evidence/reports](../../evidence/reports/); không suy trạng thái triển khai từ tài liệu.
+Chưa chạy các phép kiểm tra trên trong lần cập nhật tài liệu. Cập nhật kết quả theo ngày/commit/môi trường/lệnh/exit code tại [checklist INF](../../evidence/README.md), dẫn artifact nếu có; không suy trạng thái triển khai từ tài liệu.
 
 ## 7. Các mục còn mở
 

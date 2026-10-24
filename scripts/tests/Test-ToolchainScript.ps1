@@ -7,7 +7,8 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 if ($MyInvocation.InvocationName -eq '.') { throw 'Chạy bằng pwsh -NoProfile -File; không dot-source bộ test.' }
-$entry = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../Test-Toolchain.ps1')).ProviderPath
+$entry = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../setup/Test-Toolchain.ps1')).ProviderPath
+$legacyEntry = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../Test-Toolchain.ps1')).ProviderPath
 $pinText = (Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../infrastructure/terraform/.terraform-version') -Raw).Trim()
 $pin = [version]$pinText
 $shellPath = (Get-Process -Id $PID).Path
@@ -57,7 +58,7 @@ function Invoke-CheckerCase {
     param(
         [string]$Name, [string]$Scope = 'Bootstrap', [int]$ExpectedExit = 0,
         [scriptblock]$ChangeFixture = {}, [scriptblock]$Check = {},
-        [string]$Format = 'Json', [switch]$InvalidPin
+        [string]$Format = 'Json', [switch]$InvalidPin, [switch]$CompatibilityEntry
     )
     $script:caseNumber++
     $fixturePath = Join-Path $testRoot "case-$script:caseNumber.json"
@@ -74,12 +75,12 @@ function Invoke-CheckerCase {
     try {
         & $ChangeFixture $fixture
         [IO.File]::WriteAllText($fixturePath, ($fixture | ConvertTo-Json -Depth 6))
-        $caseEntry = $entry
+        $caseEntry = if ($CompatibilityEntry) { $legacyEntry } else { $entry }
         if ($InvalidPin) {
             $caseRoot = Join-Path $testRoot 'invalid pin repo'
-            $null = New-Item -ItemType Directory -Path (Join-Path $caseRoot 'scripts') -Force
+            $null = New-Item -ItemType Directory -Path (Join-Path $caseRoot 'scripts/setup') -Force
             $null = New-Item -ItemType Directory -Path (Join-Path $caseRoot 'infrastructure/terraform') -Force
-            $caseEntry = Join-Path $caseRoot 'scripts/Test-Toolchain.ps1'
+            $caseEntry = Join-Path $caseRoot 'scripts/setup/Test-Toolchain.ps1'
             [IO.File]::Copy($entry, $caseEntry, $false)
             [IO.File]::WriteAllText((Join-Path $caseRoot 'infrastructure/terraform/.terraform-version'), 'not-a-version')
         }
@@ -149,6 +150,14 @@ Invoke-CheckerCase 'Output bảng dùng cho người đọc' -Format Table -Chec
 }
 Invoke-CheckerCase 'Pin không hợp lệ trả JSON lỗi và exit 1' -ExpectedExit 1 -InvalidPin -Check {
     param($report, $calls) Assert-Result ($report.error -and $calls.Count -eq 0) 'Lỗi cấu hình chưa được chặn.'
+}
+
+Invoke-CheckerCase 'Đường dẫn cũ giữ JSON và cùng tập lệnh version' -CompatibilityEntry -Check {
+    param($report, $calls)
+    Assert-Result ($report.checks.Count -eq 4 -and $calls.Count -eq 3) 'Shim làm đổi contract checker.'
+}
+Invoke-CheckerCase 'Đường dẫn cũ giữ scope và exit code lỗi' -CompatibilityEntry -Scope Kubernetes -ExpectedExit 1 -ChangeFixture {
+    param($fixture) $fixture.kubectl.Code = 7
 }
 
 Write-Host "Kết quả: $script:passed passed, $script:failed failed. Fixtures mô phỏng: $testRoot"

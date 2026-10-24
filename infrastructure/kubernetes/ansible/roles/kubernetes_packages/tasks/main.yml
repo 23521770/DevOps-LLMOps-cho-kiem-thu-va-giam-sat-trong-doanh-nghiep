@@ -1,0 +1,186 @@
+---
+- name: Tạo thư mục key công khai dùng cho kho APT
+  ansible.builtin.file:
+    path: /etc/apt/keyrings
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+# APT hỗ trợ ASCII-armored key với đuôi .asc; Signed-By giới hạn key vào kho này.
+- name: Tải key ký kho Kubernetes và kiểm SHA-256
+  ansible.builtin.get_url:
+    url: '{{ kubernetes_repository }}Release.key'
+    dest: /etc/apt/keyrings/nt548-kubernetes.asc
+    checksum: 'sha256:{{ kubernetes_key_sha256 }}'
+    owner: root
+    group: root
+    mode: '0644'
+    timeout: 60
+    validate_certs: true
+
+- name: Khai báo kho Kubernetes đúng minor bằng deb822
+  ansible.builtin.template:
+    src: kubernetes.sources.j2
+    dest: /etc/apt/sources.list.d/nt548-kubernetes.sources
+    owner: root
+    group: root
+    mode: '0644'
+    backup: true
+
+- name: Cài đúng năm package đã pin, chưa cho package tự start kubelet
+  ansible.builtin.apt:
+    name: '{{ kubernetes_package_pins.items() | map("join", "=") | list }}'
+    state: present
+    update_cache: true
+    allow_unauthenticated: false
+    allow_downgrade: false
+    allow_change_held_packages: false
+    fail_on_autoremove: true
+    auto_install_module_deps: false
+    lock_timeout: 120
+    policy_rc_d: 101
+  when: kubernetes_packages_missing | bool
+
+- name: Giữ các package Kubernetes cho đến khi review nâng cấp
+  ansible.builtin.dpkg_selections:
+    name: '{{ item }}'
+    selection: hold
+  loop: '{{ kubernetes_package_pins.keys() | list }}'
+
+# Kubelet cần cấu hình do kubeadm tạo; bước init/join sau sẽ khởi động nó.
+# Guard máy mới ở A/B ngăn task stopped này chạm node đã bootstrap cluster.
+- name: Enable kubelet cho boot sau nhưng giữ dừng trước kubeadm init hoặc join
+  ansible.builtin.systemd_service:
+    name: kubelet
+    enabled: true
+    state: stopped
+    daemon_reload: '{{ kubernetes_packages_missing | bool }}'
+
+- name: Cấu hình crictl nói chuyện đúng socket containerd
+  ansible.builtin.template:
+    src: crictl.yaml.j2
+    dest: /etc/crictl.yaml
+    owner: root
+    group: root
+    mode: '0644'
+    backup: true
+
+- name: Đọc lại package để xác nhận đủ version sau cài
+  ansible.builtin.package_facts:
+    manager: apt
+
+- name: Xác nhận package thực sự đúng pin
+  ansible.builtin.assert:
+    that:
+      - item.key in ansible_facts.packages
+      - ansible_facts.packages[item.key][0].version == item.value
+    fail_msg: '{{ item.key }} chưa có hoặc sai version sau cài; dừng trước bước init.'
+    quiet: true
+  loop: '{{ kubernetes_package_pins | dict2items }}'
+
+- name: Kiểm version kubeadm bằng binary thực
+  ansible.builtin.command:
+    argv: [/usr/bin/kubeadm, version, -o, short]
+  changed_when: false
+  register: kubeadm_binary_version
+
+- name: Kiểm version kubelet mà chưa chạy service
+  ansible.builtin.command:
+    argv: [/usr/bin/kubelet, --version]
+  changed_when: false
+  register: kubelet_binary_version
+
+- name: Kiểm kubectl client, không gọi API server chưa tồn tại
+  ansible.builtin.command:
+    argv: [/usr/bin/kubectl, version, --client, -o, json]
+  changed_when: false
+  register: kubectl_binary_version
+
+- name: Kiểm version crictl client
+  ansible.builtin.command:
+    argv: [/usr/bin/crictl, --version]
+  changed_when: false
+  register: crictl_binary_version
+
+- name: Gọi CRI Version RPC tới containerd
+  ansible.builtin.command:
+    argv: [/usr/bin/crictl, --config, /etc/crictl.yaml, version]
+  changed_when: false
+  register: cri_version
+
+# Lệnh runtime-config của crictl 1.36 trả text, không nhận cờ -o json.
+- name: Hỏi cgroup driver đang dùng qua CRI RuntimeConfig RPC
+  ansible.builtin.command:
+    argv: [/usr/bin/crictl, --config, /etc/crictl.yaml, runtime-config]
+  changed_when: false
+  register: cri_runtime_config
+
+- name: Đọc RuntimeReady qua CRI, không yêu cầu CNI đã sẵn sàng ở bước này
+  ansible.builtin.command:
+    argv: [/usr/bin/crictl, --config, /etc/crictl.yaml, info, --quiet, -o, json]
+  changed_when: false
+  register: cri_status
+
+- name: Xác nhận công cụ, CRI v1 và cgroup driver thực của runtime
+  ansible.builtin.assert:
+    that:
+      - kubeadm_binary_version.stdout | trim == 'v' + kubernetes_version
+      - kubelet_binary_version.stdout | trim == 'Kubernetes v' + kubernetes_version
+      - (kubectl_binary_version.stdout | from_json).clientVersion.gitVersion == 'v' + kubernetes_version
+      - crictl_binary_version.stdout | trim == 'crictl version v' + crictl_version
+      - cri_version.stdout is search('(?m)^RuntimeName:[ \t]+containerd[ \t]*$')
+      - cri_version.stdout is search('(?m)^RuntimeApiVersion:[ \t]+v1[ \t]*$')
+      - cri_version.stdout is search('(?m)^RuntimeVersion:[ \t]+v?' + (installed_containerd.stdout.split('-')[0] | regex_escape) + '[ \t]*$')
+      - cri_runtime_config.stdout is search('(?m)^cgroup driver:[ \t]+SYSTEMD[ \t]*$')
+      - (cri_status.stdout | from_json).status.conditions | selectattr('type', 'equalto', 'RuntimeReady') | map(attribute='status') | list == [true]
+    fail_msg: Version/CRI/RuntimeReady/cgroup chưa đạt; chưa được chuyển sang kubeadm init.
+    quiet: true
+
+- name: Lấy danh sách image do đúng kubeadm đã pin yêu cầu
+  ansible.builtin.command:
+    argv: [/usr/bin/kubeadm, config, images, list, --kubernetes-version, 'v{{ kubernetes_version }}']
+  changed_when: false
+  register: kubeadm_required_images
+
+- name: Đối chiếu sandbox image trước khi kiểm pull
+  ansible.builtin.assert:
+    that:
+      - kubeadm_required_images.stdout.splitlines() | select('match', '^registry\.k8s\.io/pause:') | list == [kubernetes_expected_pause]
+    fail_msg: Sandbox image của kubeadm khác baseline runtime; review pin/config trước, không tự thay image.
+    quiet: true
+
+- name: Đọc image cache qua CRI ImageService
+  ansible.builtin.command:
+    argv: [/usr/bin/crictl, --config, /etc/crictl.yaml, images, -o, json]
+  changed_when: false
+  register: cri_images_before
+
+- name: Pull sandbox image công khai qua CRI nếu chưa có trong cache
+  ansible.builtin.command:
+    argv: [/usr/bin/crictl, --config, /etc/crictl.yaml, --timeout, 120s, pull, '{{ kubernetes_expected_pause }}']
+  when: kubernetes_expected_pause not in ((cri_images_before.stdout | from_json).images | default([]) | map(attribute='repoTags', default=[]) | flatten)
+  changed_when: true
+  register: cri_pause_pull
+
+- name: Đọc lại image cache để kiểm kết quả pull
+  ansible.builtin.command:
+    argv: [/usr/bin/crictl, --config, /etc/crictl.yaml, images, -o, json]
+  changed_when: false
+  register: cri_images_after
+
+- name: Xác nhận sandbox image có trong cache
+  ansible.builtin.assert:
+    that:
+      - kubernetes_expected_pause in ((cri_images_after.stdout | from_json).images | default([]) | map(attribute='repoTags', default=[]) | flatten)
+    fail_msg: CRI không thấy sandbox image sau pull; không coi lệnh trả thành công là đã đạt.
+    quiet: true
+
+- name: Báo kết quả và giới hạn để người vận hành ghi evidence
+  ansible.builtin.debug:
+    msg: >-
+      {{ inventory_hostname }}: Kubernetes tools {{ kubernetes_version }}, CRI v1,
+      RuntimeReady=true, cgroup SYSTEMD, pause={{ kubernetes_expected_pause }};
+      pulled_this_run={{ cri_pause_pull.changed | default(false) }}.
+      Kubelet đang dừng trước init/join; NetworkReady có thể false khi chưa có CNI.
+      Chưa tạo cluster, chạy Pod hoặc kiểm networking giữa các node.

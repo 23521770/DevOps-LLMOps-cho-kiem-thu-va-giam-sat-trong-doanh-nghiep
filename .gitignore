@@ -31,3 +31,6 @@ backend.tf.bootstrap-disabled
 *.tfvars.json
 crash.log
 crash.*.log
+# Inventory live thay đổi theo stop/start; chỉ commit bản example.
+/infrastructure/kubernetes/ansible/inventories/shared/hosts.yml
+/infrastructure/kubernetes/ansible/inventories/shared/.inventory-*

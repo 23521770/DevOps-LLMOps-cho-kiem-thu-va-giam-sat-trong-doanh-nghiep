@@ -1,10 +1,14 @@
 # Chạy bootstrap bằng PowerShell
 
-Script chính: [Invoke-StateBootstrap.ps1](Invoke-StateBootstrap.ps1). Nó gom các lệnh đã thực hành vào quy trình có kiểm tra lỗi và kết quả cuối. Các hàm nội bộ nằm trong [StateBootstrap.Common.ps1](StateBootstrap.Common.ps1); không cần chạy file hàm riêng.
+Script chính: [Invoke-StateBootstrap.ps1](Invoke-StateBootstrap.ps1). Nó gom các lệnh đã thực hành vào quy trình có kiểm tra lỗi và kết quả cuối. [StateBootstrap.Common.ps1](StateBootstrap.Common.ps1) là loader, các hàm đã tách thành [6 nhóm trong lib](README.md#internal-library); không chạy riêng file nội bộ.
+
+Từ gốc repo có thể gọi ngắn: `pwsh -NoProfile -File ./ops.ps1 state verify` hoặc `state prepare/connect/migrate/create`. Điểm gọi ngắn chuyển action sang chính script này, không thay logic state. `create` vẫn gồm plan/review/apply rồi migrate với prompt; đây không phải một lệnh chỉ xem plan. Các tùy chọn nâng cao và bài học chạy tay bên dưới tiếp tục dùng entrypoint đầy đủ.
 
 [Danh mục script toàn đồ án](../../../../scripts/README.md) có lệnh kiểm tra toolchain local theo scope `Bootstrap`; [kiến trúc automation](../../../../docs/architecture/automation.md) quy định cách mở rộng script. Entry và các hàm bootstrap vẫn giữ vị trí/cách chạy hiện tại.
 
 Yêu cầu PowerShell **7.2 trở lên**, Terraform **1.16.x** (nhóm chọn 1.16.6), AWS CLI **v2** và phiên AWS/profile đã đăng nhập. Script kiểm tra phiên bản và đối chiếu STS Account với inputs trước khi thao tác. Không tự cài công cụ, tạo credentials hoặc cấp IAM.
+
+Tên chính của tham số chọn AWS profile là `-AwsProfile`; các ví dụ `-Profile` cũ vẫn được hỗ trợ bằng alias. Profile được áp dụng tạm qua `AWS_PROFILE` rồi khôi phục, không gán vào biến tự động `$PROFILE` của PowerShell.
 
 Ví dụ bên dưới chạy từ gốc repo. Script tự tìm root bootstrap theo vị trí của nó và tự khôi phục working directory/profile sau khi kết thúc. Không cần `cd` vào bootstrap khi gọi script bằng đường dẫn đầy đủ.
 
@@ -122,6 +126,21 @@ Script hiện chỉ hỗ trợ standard AWS partition và default workspace, cù
 pwsh -NoProfile -File .\infrastructure\terraform\bootstrap\tests\Test-StateBootstrapScripts.ps1
 ```
 
-Bộ kiểm tra thay toàn bộ `aws`/`terraform` bằng command giả lập, bỏ credentials/env overrides của process test và tạo fixtures dưới thư mục Temp riêng. Nó kiểm luồng thành công lẫn lỗi, bảo toàn state/config và phân biệt mã thoát; không tạo bucket hay gọi Terraform/AWS thật. Fixture chỉ chứa dữ liệu mô phỏng. Kết quả và giới hạn được ghi ở [báo cáo kiểm tra](../../../../docs/evidence/reports/bootstrap-validation-2026-10-20.md).
+Bộ kiểm tra thay toàn bộ `aws`/`terraform` bằng command giả lập, bỏ credentials/env overrides của process test và tạo fixtures dưới thư mục Temp riêng. Nó kiểm luồng thành công lẫn lỗi, bảo toàn state/config và phân biệt mã thoát; không tạo bucket hay gọi Terraform/AWS thật. Fixture chỉ chứa dữ liệu mô phỏng. Kết quả local nằm ở [lịch sử automation](../../../../docs/archive/reports/automation-history.md#refactor); kết quả chạy tay AWS ở [lịch sử bootstrap](../../../../docs/archive/reports/infrastructure-history.md#bootstrap).
 
 Nguồn hành vi CLI: [Terraform init/migrate](https://developer.hashicorp.com/terraform/cli/commands/init), [plan và detailed exit code](https://developer.hashicorp.com/terraform/cli/commands/plan), [S3 backend/locking/quyền](https://developer.hashicorp.com/terraform/language/backend/s3), [AWS HeadBucket](https://docs.aws.amazon.com/cli/latest/reference/s3api/head-bucket.html).
+
+
+<a id="internal-library"></a>
+## 8. Thư viện nội bộ
+
+Common chỉ nạp các file lib dưới đây; không chạy riêng từng file. Người dùng chạy entrypoint ở trên, người sửa code mở nhóm hàm tương ứng.
+
+| File | Khi nào cần mở? |
+|---|---|
+| [Bootstrap.Commands.ps1](lib/Bootstrap.Commands.ps1) | CLI runner, exit code, stdout và JSON |
+| [Bootstrap.Inputs.ps1](lib/Bootstrap.Inputs.ps1) | Bốn inputs, version tool, AWS account/profile/workspace guard |
+| [Bootstrap.S3.ps1](lib/Bootstrap.S3.ps1) | Bucket owner/region, versioning/encryption/public policy và đọc object state |
+| [Bootstrap.Backend.ps1](lib/Bootstrap.Backend.ps1) | Metadata backend, target key/account, tạo/kiểm backend.hcl và workspace |
+| [Bootstrap.State.ps1](lib/Bootstrap.State.ps1) | Danh sách sáu resources, lineage/serial/mapping và backup ngoài repo |
+| [Bootstrap.Workflows.ps1](lib/Bootstrap.Workflows.ps1) | Các bước Create, Migrate, Connect, Verify phối hợp với nhau |

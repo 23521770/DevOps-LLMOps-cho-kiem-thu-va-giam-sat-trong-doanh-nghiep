@@ -1,0 +1,160 @@
+---
+# Kiểm kết nối; không gọi lại các playbook cài đặt hoặc join.
+- name: Kiểm đầu vào trước bài thử mạng
+  ansible.builtin.import_playbook: 00-preflight.yml
+
+- name: Kiểm DNS và mạng ứng dụng trên hai worker
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  become_method: sudo
+  become_flags: "-H -n"
+  any_errors_fatal: true
+
+  vars:
+    kubectl_argv: [/usr/bin/kubectl, --kubeconfig, /etc/kubernetes/admin.conf]
+
+    # Pin phiên bản và digest để các lần chạy dùng cùng image.
+    probe_image: docker.io/library/busybox:1.37.0@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e
+
+    # Chỉ dùng namespace do API vừa tạo cho lần chạy này.
+    probe_namespace: "{{ (namespace_result.stdout | from_json).metadata.name }}"
+    probe_pods: "{{ (probe_pods_result.stdout | from_json)['items'] }}"
+    service_fqdn: "http.{{ probe_namespace }}.svc.cluster.local"
+
+  tasks:
+    - name: Chờ ba node Ready trước khi tạo workload thử
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['wait', '--for=condition=Ready', 'node/' + item, '--timeout=120s', '--request-timeout=130s'] }}"
+      loop: "{{ groups.kubernetes }}"
+      changed_when: false
+
+    - name: Chờ CoreDNS và Calico rollout
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['--namespace=' + item.namespace, 'rollout', 'status', item.resource, '--timeout=180s', '--request-timeout=190s'] }}"
+      loop:
+        - { namespace: kube-system, resource: deployment/coredns }
+        - { namespace: calico-system, resource: daemonset/calico-node }
+      changed_when: false
+
+    # block chứa phần tạo/thử; always phía dưới dọn namespace của lần chạy.
+    - name: Tạo môi trường tạm và thực hiện các phép thử
+      block:
+        - name: Tạo namespace riêng với tên sinh bởi Kubernetes API
+          ansible.builtin.command:
+            argv: "{{ kubectl_argv + ['create', '-f', '-', '-o', 'json', '--request-timeout=30s'] }}"
+            stdin: |
+              apiVersion: v1
+              kind: Namespace
+              metadata:
+                generateName: nt548-netcheck-
+                labels:
+                  app.kubernetes.io/managed-by: nt548-ansible
+          register: namespace_result
+          changed_when: true
+
+        - name: Tạo hai Pod và một Service từ template
+          ansible.builtin.command:
+            argv: "{{ kubectl_argv + ['create', '-f', '-', '--request-timeout=30s'] }}"
+            # Render trên controller, gửi manifest qua stdin cho kubectl.
+            stdin: "{{ lookup('ansible.builtin.template', '../templates/network-smoke.yaml.j2') }}"
+          changed_when: true
+
+        - name: Chờ cả hai Pod thử Ready
+          ansible.builtin.command:
+            argv: "{{ kubectl_argv + ['-n', probe_namespace, 'wait', '--for=condition=Ready', 'pod', '--all', '--timeout=180s', '--request-timeout=190s'] }}"
+          changed_when: false
+
+        - name: Đọc vị trí và Pod IP thực tế
+          ansible.builtin.command:
+            argv: "{{ kubectl_argv + ['-n', probe_namespace, 'get', 'pods', '-o', 'json', '--request-timeout=10s'] }}"
+          register: probe_pods_result
+          changed_when: false
+
+        - name: Kiểm mỗi worker có đúng Pod thử của mình
+          ansible.builtin.assert:
+            that:
+              - probe_pods | length == 2
+              - actual_pod.spec.nodeName == item
+              - actual_pod.status.podIP | length > 0
+            fail_msg: Pod không nằm đúng worker; không thể kết luận mạng liên node.
+            quiet: true
+          vars:
+            actual_pod: "{{ probe_pods | selectattr('metadata.name', 'equalto', 'probe-' + item) | first }}"
+          loop: "{{ groups.workers }}"
+
+        - name: Kiểm phân giải tên Service từ từng worker
+          ansible.builtin.command:
+            argv: "{{ kubectl_argv + ['-n', probe_namespace, 'exec', 'probe-' + item, '--request-timeout=20s', '--', 'nslookup', '-type=A', service_fqdn + '.'] }}"
+          loop: "{{ groups.workers }}"
+          register: dns_probe
+          changed_when: false
+          until: dns_probe.rc == 0
+          retries: 3
+          delay: 2
+
+        # Gọi Pod IP của worker đối diện, kiểm đường mạng giữa hai node.
+        - name: Kiểm HTTP trực tiếp giữa hai worker theo cả hai chiều
+          ansible.builtin.command:
+            argv: "{{ kubectl_argv + ['-n', probe_namespace, 'exec', 'probe-' + item, '--request-timeout=20s', '--', 'wget', '-q', '-T', '5', '-t', '1', '-O', '-', 'http://' + peer_pod.status.podIP + ':8080/'] }}"
+          vars:
+            peer_node: "{{ groups.workers | difference([item]) | first }}"
+            peer_pod: "{{ probe_pods | selectattr('spec.nodeName', 'equalto', peer_node) | first }}"
+          loop: "{{ groups.workers }}"
+          register: direct_http
+          changed_when: false
+          # Phải nhận đúng nội dung từ Pod đối diện.
+          until: direct_http.rc == 0 and direct_http.stdout | trim == peer_node
+          retries: 3
+          delay: 2
+
+        # Kiểm kết hợp DNS, ClusterIP và chuyển tiếp tới Pod đích.
+        - name: Kiểm HTTP qua tên Service từ cả hai worker
+          ansible.builtin.command:
+            argv: "{{ kubectl_argv + ['-n', probe_namespace, 'exec', 'probe-' + item, '--request-timeout=20s', '--', 'wget', '-q', '-T', '5', '-t', '1', '-O', '-', 'http://' + service_fqdn + ':8080/'] }}"
+          loop: "{{ groups.workers }}"
+          register: service_http
+          changed_when: false
+          until: service_http.rc == 0 and service_http.stdout | trim == (groups.workers | last)
+          retries: 3
+          delay: 2
+
+      # Thu thông tin trước khi cleanup rồi vẫn báo bài thử thất bại.
+      rescue:
+        - name: Thu tình trạng Pod và events nếu đã tạo namespace
+          ansible.builtin.command:
+            argv: "{{ kubectl_argv + ['-n', probe_namespace, 'get', item, '--request-timeout=10s'] }}"
+          loop: [pods, events]
+          when: namespace_result is defined and namespace_result.rc | default(1) == 0
+          register: probe_diagnostics
+          changed_when: false
+          failed_when: false
+
+        - name: Hiện thông tin chẩn đoán đã thu được
+          ansible.builtin.debug:
+            msg: "{{ item.stdout_lines | default([]) }}"
+          loop: "{{ probe_diagnostics.results | default([]) }}"
+
+        - name: Báo bài thử mạng chưa đạt
+          ansible.builtin.fail:
+            msg: Bài thử chưa đạt; xem task lỗi và chẩn đoán phía trên.
+
+      always:
+        # Xác minh tên trước khi thực hiện thao tác xóa.
+        - name: Xác minh tên namespace tạm trước khi xóa
+          ansible.builtin.assert:
+            that:
+              - probe_namespace is match('^nt548-netcheck-[a-z0-9]+$')
+            quiet: true
+          when: namespace_result is defined and namespace_result.rc | default(1) == 0
+
+        - name: Xóa namespace thử và chờ dọn tài nguyên
+          ansible.builtin.command:
+            argv: "{{ kubectl_argv + ['delete', 'namespace', probe_namespace, '--ignore-not-found=true', '--wait=true', '--timeout=120s', '--request-timeout=130s'] }}"
+          when: namespace_result is defined and namespace_result.rc | default(1) == 0
+          changed_when: true
+
+    # Chỉ kết luận sau khi phép thử và cleanup đều thành công.
+    - name: Tóm tắt phạm vi đã kiểm
+      ansible.builtin.debug:
+        msg: "ĐẠT: DNS từ hai worker, HTTP Pod-to-Pod hai chiều và HTTP qua Service. Namespace thử đã xóa; chưa kiểm NetworkPolicy."

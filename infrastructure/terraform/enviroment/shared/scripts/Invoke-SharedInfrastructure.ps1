@@ -4,19 +4,23 @@
 Điều phối Terraform cho foundation network/compute dùng chung.
 .DESCRIPTION
 Plan là mặc định: init, format check, validate và lưu kế hoạch để review.
-Apply chỉ dùng saved plan do script tạo, đúng root/code/inputs và không có delete/replacement.
+Apply dùng saved plan/receipt đúng root/code/inputs; ngoại lệ xoay CIDR chỉ nhận hai rule quản trị.
 Verify yêu cầu no-change; không kiểm chứng SSH hoặc Kubernetes Ready.
+Status đọc ID từ state rồi kiểm tra trạng thái EC2 bằng AWS CLI, không SSH hoặc sửa máy.
 .EXAMPLE
 pwsh -NoProfile -File ./infrastructure/terraform/enviroment/shared/scripts/Invoke-SharedInfrastructure.ps1 -Action Plan
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('Init', 'Validate', 'Plan', 'Apply', 'Verify', 'Outputs')]
+    [ValidateSet('Init', 'Validate', 'Plan', 'Apply', 'Verify', 'Outputs', 'Status')]
     [string]$Action = 'Plan',
     [string]$RootPath = (Split-Path -Parent $PSScriptRoot),
     [ValidatePattern('^[a-zA-Z0-9][a-zA-Z0-9_-]*\.tfplan$')]
     [string]$PlanName = 'shared.tfplan',
-    [string]$Profile
+    [Alias('Profile')]
+    [string]$AwsProfile,
+    [string]$Region = 'ap-southeast-1',
+    [switch]$RotateAdminCidr
 )
 
 Set-StrictMode -Version Latest
@@ -25,6 +29,8 @@ $ErrorActionPreference = 'Stop'
 $previousProfile = $env:AWS_PROFILE
 
 try {
+    if ($RotateAdminCidr -and $Action -notin @('Plan', 'Apply')) { throw '-RotateAdminCidr chỉ dùng với Plan/Apply.' }
+    $operation = if ($RotateAdminCidr) { 'admin-cidr-rotation' } else { 'baseline' }
     $root = (Resolve-Path -LiteralPath $RootPath -ErrorAction Stop).ProviderPath
     foreach ($name in @('main.tf', 'versions.tf', 'variables.tf', 'providers.tf', 'outputs.tf', 'backend.tf', 'backend.hcl', 'terraform.tfvars')) {
         if (-not (Test-Path -LiteralPath (Join-Path $root $name) -PathType Leaf)) { throw "Root shared thiếu $name; giữ inputs thật ngoài Git theo README." }
@@ -39,10 +45,11 @@ try {
     if ((Test-Path -LiteralPath $workspacePath) -and [IO.File]::ReadAllText($workspacePath).Trim() -ne 'default') {
         throw 'Root đang chọn workspace khác default; đối chiếu state trước khi chạy.'
     }
-    if ($Profile) { $env:AWS_PROFILE = $Profile }
+    if ($AwsProfile) { $env:AWS_PROFILE = $AwsProfile }
     $context = @{
-        Root = $root; Tool = (Get-Command terraform -ErrorAction Stop).Source; PlanName = $PlanName
+        Root = $root; Tool = (Get-Command terraform -ErrorAction Stop).Source; PlanName = $PlanName; Region = $Region
         PlanPath = Join-Path $root $PlanName; ReceiptPath = Join-Path $root "$PlanName.receipt.json"
+        RotateAdminCidr = $RotateAdminCidr.IsPresent
     }
 
     # Đánh dấu trước khi chạy để lỗi plan không làm saved plan cũ trông như mới.
@@ -66,7 +73,7 @@ try {
             $null = Read-SharedPlan $context
             if ((Get-SharedSourceHash $context) -cne $sourceHash) { throw 'Code/inputs đổi trong lúc plan; chạy Plan lại.' }
             Write-SharedReceipt $context @{
-                status = 'ready'; root = $root; source_sha256 = $sourceHash
+                status = 'ready'; root = $root; source_sha256 = $sourceHash; operation = $operation
                 plan_sha256 = (Get-FileHash -LiteralPath $context.PlanPath -Algorithm SHA256).Hash
                 created_at_utc = [DateTime]::UtcNow.ToString('o'); plan_exit_code = $result.Code
             }
@@ -78,6 +85,8 @@ try {
                 throw 'Thiếu saved plan/receipt của script; chạy -Action Plan. Không tự dùng compute.tfplan cũ.'
             }
             $receipt = [IO.File]::ReadAllText($context.ReceiptPath) | ConvertFrom-Json -AsHashtable
+            $receiptOperation = if ($receipt.ContainsKey('operation')) { $receipt.operation } else { 'baseline' }
+            if ($receiptOperation -cne $operation) { throw 'Chế độ Apply không khớp Plan; -RotateAdminCidr phải được chọn rõ ở cả hai bước.' }
             if ($receipt.status -cne 'ready' -or $receipt.root -cne $root -or
                 $receipt.source_sha256 -cne (Get-SharedSourceHash $context) -or
                 $receipt.plan_sha256 -cne (Get-FileHash -LiteralPath $context.PlanPath -Algorithm SHA256).Hash) {
@@ -98,6 +107,7 @@ try {
             Write-Host '[OK] No changes cho tài nguyên Terraform quản lý; chưa chứng minh SSH/Kubernetes hoạt động.'
         }
         'Outputs' { $null = Invoke-SharedTerraform $context @('output', 'nodes') }
+        'Status' { Test-SharedNodeStatus $context }
     }
     exit 0
 }

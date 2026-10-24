@@ -1,0 +1,2 @@
+# Script chạy trực tiếp trên Linux cần LF khi checkout trên Windows.
+*.sh text eol=lf

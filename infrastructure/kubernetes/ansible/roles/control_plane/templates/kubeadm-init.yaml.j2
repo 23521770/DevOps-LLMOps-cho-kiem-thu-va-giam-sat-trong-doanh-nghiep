@@ -1,0 +1,45 @@
+# Ansible quản lý: cấu hình khởi tạo, không chứa token cố định hoặc private key.
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: InitConfiguration
+bootstrapTokens:
+  # Kubeadm sinh token ngẫu nhiên; hết hạn sớm. Bước join sẽ cấp token mới.
+  - ttl: 15m
+localAPIEndpoint:
+  advertiseAddress: {{ node_private_ip }}
+  bindPort: 6443
+nodeRegistration:
+  name: control-plane
+  criSocket: unix:///run/containerd/containerd.sock
+  kubeletExtraArgs:
+    - name: node-ip
+      value: "{{ node_private_ip }}"
+  imagePullPolicy: IfNotPresent
+timeouts:
+  controlPlaneComponentHealthCheck: 5m
+  kubeletHealthCheck: 2m
+---
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: ClusterConfiguration
+clusterName: {{ cluster_name }}
+kubernetesVersion: v{{ kubernetes_version }}
+# Endpoint nội bộ giữ nguyên qua stop/start cùng EC2; recreate cần recovery riêng.
+controlPlaneEndpoint: "{{ node_private_ip }}:6443"
+imageRepository: registry.k8s.io
+networking:
+  podSubnet: {{ cluster_contract.pod_cidr }}
+  serviceSubnet: {{ cluster_contract.service_cidr }}
+  dnsDomain: cluster.local
+apiServer:
+  certSANs:
+    - "{{ node_private_ip }}"
+    - "127.0.0.1"
+    - localhost
+---
+apiVersion: kubelet.config.k8s.io/v1beta1
+kind: KubeletConfiguration
+cgroupDriver: systemd
+failSwapOn: true
+---
+apiVersion: kubeproxy.config.k8s.io/v1alpha1
+kind: KubeProxyConfiguration
+mode: iptables

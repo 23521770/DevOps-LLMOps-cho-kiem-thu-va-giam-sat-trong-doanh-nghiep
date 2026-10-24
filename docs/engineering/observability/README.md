@@ -4,6 +4,8 @@
 **Trạng thái:** đã bổ sung bản chạy local trong repository; chưa triển khai hoặc nghiệm thu trên Kubernetes/AWS.
 **Bàn giao ba môi trường:** dùng [environments.md](../../architecture/environments.md). Labels `environment=dev|staging|production` và `traffic_class=user|synthetic|evaluation` phải đến từ cấu hình/scrape đáng tin, không từ request header. Dashboard/SLI/alerts filter riêng theo environment; lỗi staging không được tính thành lỗi production.
 
+Shared backend cần quyền đọc nội dung phù hợp, không chỉ nhãn. Kiệt cùng Phú/Phúc nghiệm thu ENV-09 và theo dõi production khi fault staging.
+
 ## 1. Kiến trúc đã được nối trong repository
 
 ```text
@@ -150,9 +152,14 @@ Thay `0`, source và date bằng dữ liệu đã xác minh **trước khi dùng
 
 Mỗi kết quả thực chạy cần ghi commit, ngày, environment, lệnh/kịch bản, expected/actual, exit code, artifact/hash và giới hạn; không lưu secrets. Theo [evidence guide](../../evidence/README.md), thiết kế hoặc dashboard mẫu không phải evidence triển khai.
 
+Chỉ đưa stack lên theo tài nguyên/ngân sách đã đo.
+
 ## Tài liệu liên quan
 
 - [Observability, SLO và cost contract](../../architecture/overview.md#14-observability-và-experiment-tracking)
+- [Reliability, health và SLO](../../architecture/overview.md#15-reliability-health-và-slo)
+- [Capacity và chi phí](../../architecture/overview.md#16-capacity-scaling-và-chi-phí)
+- [Checklist hiện trạng OBS/REL](../../evidence/README.md)
 - [Ràng buộc AWS/credit](../../architecture/aws-account-constraints.md)
 - [Kế hoạch nhóm và mốc bàn giao](../../project/execution-plan.md)
 - [Hướng dẫn chạy prototype](../../../llmops-model-eval-db-design/rag_prototype/GUIDE.md)

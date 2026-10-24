@@ -20,7 +20,8 @@ param(
     [string]$Action = 'Verify',
     [string]$BootstrapPath = (Split-Path -Parent $PSScriptRoot),
     [string]$BackupDirectory,
-    [string]$Profile,
+    [Alias('Profile')]
+    [string]$AwsProfile,
     # Chỉ bỏ prompt review apply của Create; không tự trả lời prompt migration của Terraform.
     [switch]$Approve
 )
@@ -56,7 +57,7 @@ try {
         $inputs = Read-BootstrapInputs $inputsPath
         if (-not $BackupDirectory) { $BackupDirectory = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Terraform/state-backups' }
         $context = @{ Root = $root; Inputs = $inputs; BackupDirectory = $BackupDirectory }
-        if ($Profile) { $env:AWS_PROFILE = $Profile }
+        if ($AwsProfile) { $env:AWS_PROFILE = $AwsProfile }
         $env:AWS_PAGER = ''
         Push-Location -LiteralPath $root
         $locationPushed = $true

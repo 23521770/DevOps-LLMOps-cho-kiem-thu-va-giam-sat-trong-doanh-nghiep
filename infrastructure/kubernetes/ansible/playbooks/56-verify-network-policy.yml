@@ -1,0 +1,177 @@
+---
+- name: Kiểm kết nối trước bài thử NetworkPolicy
+  ansible.builtin.import_playbook: 00-preflight.yml
+
+- name: Kiểm ingress NetworkPolicy bằng ba Pod tạm
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  become_method: sudo
+  become_flags: "-H -n"
+  any_errors_fatal: true
+
+  vars:
+    kubectl_argv: [/usr/bin/kubectl, --kubeconfig, /etc/kubernetes/admin.conf]
+
+    # Dùng lại image đã pin ở cụm 55.
+    probe_image: docker.io/library/busybox:1.37.0@sha256:bdf57e528e45e4433820e045b29b4597825a1c9e38353532d90a01445013f82e
+
+    policy_namespace: "{{ (namespace_result.stdout | from_json).metadata.name }}"
+    actual_pods: "{{ (pods_result.stdout | from_json)['items'] }}"
+    server_pod: "{{ actual_pods | selectattr('metadata.name', 'equalto', 'server') | first }}"
+    server_url: "http://{{ server_pod.status.podIP }}:8080/"
+    policy_clients: [client-allowed, client-denied]
+
+    policy_pods:
+      - {
+          name: server,
+          node: "{{ groups.workers | last }}",
+          role: server,
+          access: none,
+        }
+      - {
+          name: client-allowed,
+          node: "{{ groups.workers | first }}",
+          role: client,
+          access: allowed,
+        }
+      - {
+          name: client-denied,
+          node: "{{ groups.workers | first }}",
+          role: client,
+          access: denied,
+        }
+
+    # Giữ nguyên Pod và IP trong cả bốn giai đoạn.
+    policy_stages:
+      - name: baseline
+        mode: open
+        expected: { client-allowed: ALLOW, client-denied: ALLOW }
+
+      - name: deny
+        mode: deny
+        expected: { client-allowed: BLOCK, client-denied: BLOCK }
+
+      - name: selective
+        mode: selective
+        expected: { client-allowed: ALLOW, client-denied: BLOCK }
+
+      - name: restored
+        mode: restore
+        expected: { client-allowed: ALLOW, client-denied: ALLOW }
+
+    # Chỉ timeout từ wget bên trong Pod mới được phân loại BLOCK.
+    # Lỗi API/exec, connection refused hoặc sai nội dung đều phải báo lỗi.
+    policy_probe_script: |
+      if result="$(wget -q -T 3 -t 1 -O - "$1" 2>&1)"; then
+        [ "$result" = "server" ] || exit 20
+        printf 'ALLOW\n'
+      else
+        case "$result" in
+          *"timed out"*) printf 'BLOCK\n' ;;
+          *) printf '%s\n' "$result" >&2; exit 21 ;;
+        esac
+      fi
+
+  tasks:
+    - name: Chờ ba node Ready
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['wait', '--for=condition=Ready', 'node/' + item, '--timeout=120s', '--request-timeout=130s'] }}"
+      loop: "{{ groups.kubernetes }}"
+      changed_when: false
+
+    - name: Chờ Calico sẵn sàng
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['-n', 'calico-system', 'rollout', 'status', 'daemonset/calico-node', '--timeout=180s', '--request-timeout=190s'] }}"
+      changed_when: false
+
+    - name: Tạo môi trường tạm và kiểm bốn trạng thái policy
+      block:
+        - name: Tạo namespace riêng cho lần thử
+          ansible.builtin.command:
+            argv: "{{ kubectl_argv + ['create', '-f', '-', '-o', 'json', '--request-timeout=30s'] }}"
+            stdin: |
+              apiVersion: v1
+              kind: Namespace
+              metadata:
+                generateName: nt548-policycheck-
+                labels:
+                  app.kubernetes.io/managed-by: nt548-ansible
+          register: namespace_result
+          changed_when: true
+
+        - name: Tạo server và hai client
+          ansible.builtin.command:
+            argv: "{{ kubectl_argv + ['create', '-f', '-', '--request-timeout=30s'] }}"
+            stdin: "{{ lookup('ansible.builtin.template', '../templates/network-policy-probes.yaml.j2') }}"
+          changed_when: true
+
+        - name: Chờ ba Pod Ready
+          ansible.builtin.command:
+            argv: "{{ kubectl_argv + ['-n', policy_namespace, 'wait', '--for=condition=Ready', 'pod', '--all', '--timeout=180s', '--request-timeout=190s'] }}"
+          changed_when: false
+
+        - name: Đọc vị trí và IP của Pod
+          ansible.builtin.command:
+            argv: "{{ kubectl_argv + ['-n', policy_namespace, 'get', 'pods', '-o', 'json', '--request-timeout=10s'] }}"
+          register: pods_result
+          changed_when: false
+
+        - name: Kiểm ba Pod nằm đúng node đã chỉ định
+          ansible.builtin.assert:
+            that:
+              - actual_pods | length == 3
+              - actual_pod.spec.nodeName == item.node
+              - actual_pod.status.podIP | length > 0
+            quiet: true
+          vars:
+            actual_pod: "{{ actual_pods | selectattr('metadata.name', 'equalto', item.name) | first }}"
+          loop: "{{ policy_pods }}"
+          loop_control:
+            label: "{{ item.name }}"
+
+        # Vòng ngoài dùng policy_stage.
+        # Vòng bên trong file task vẫn có thể dùng item mà không ghi đè vòng ngoài.
+        - name: Chạy các giai đoạn theo đúng thứ tự
+          ansible.builtin.include_tasks: tasks/network-policy-stage.yml
+          loop: "{{ policy_stages }}"
+          loop_control:
+            loop_var: policy_stage
+            label: "{{ policy_stage.name }}"
+
+      rescue:
+        - name: Thu tình trạng Pod, policy và events trước cleanup
+          ansible.builtin.command:
+            argv: "{{ kubectl_argv + ['-n', policy_namespace, 'get', item, '--request-timeout=10s'] }}"
+          loop: [pods, networkpolicies, events]
+          when: namespace_result is defined and namespace_result.rc | default(1) == 0
+          register: policy_diagnostics
+          changed_when: false
+          failed_when: false
+
+        - name: Hiện thông tin chẩn đoán
+          ansible.builtin.debug:
+            msg: "{{ item.stdout_lines | default([]) }}"
+          loop: "{{ policy_diagnostics.results | default([]) }}"
+
+        - name: Báo bài thử policy chưa đạt
+          ansible.builtin.fail:
+            msg: NetworkPolicy chưa đạt; xem task lỗi và chẩn đoán phía trên.
+
+      always:
+        - name: Kiểm tên namespace tạm trước khi xóa
+          ansible.builtin.assert:
+            that:
+              - policy_namespace is match('^nt548-policycheck-[a-z0-9]+$')
+            quiet: true
+          when: namespace_result is defined and namespace_result.rc | default(1) == 0
+
+        - name: Xóa namespace và toàn bộ tài nguyên thử
+          ansible.builtin.command:
+            argv: "{{ kubectl_argv + ['delete', 'namespace', policy_namespace, '--ignore-not-found=true', '--wait=true', '--timeout=120s', '--request-timeout=130s'] }}"
+          when: namespace_result is defined and namespace_result.rc | default(1) == 0
+          changed_when: true
+
+    - name: Tóm tắt phạm vi đã kiểm
+      ansible.builtin.debug:
+        msg: "ĐẠT ingress NetworkPolicy: baseline ALLOW/ALLOW; deny BLOCK/BLOCK; selective ALLOW/BLOCK; restored ALLOW/ALLOW. Namespace thử đã xóa; chưa kiểm egress."

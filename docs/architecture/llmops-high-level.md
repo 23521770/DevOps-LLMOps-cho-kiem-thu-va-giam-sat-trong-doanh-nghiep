@@ -2,7 +2,9 @@
 
 **Bổ sung ba môi trường 20/10:** xem [sơ đồ topology và flow chi tiết](environments.md). Candidate dev tích hợp nội bộ được smoke trước evaluation; gate kiểm soát promotion staging/production. Sơ đồ tổng quát bên dưới gom ba môi trường thành một khối runtime; không thể hiện ba cluster hoặc ba lần build.
 
-**Nhóm:** 5 — NT548.R11. **Ngày cập nhật:** 20/10/2026.\
+**Foundation, cập nhật 23/10:** Terraform quản lý AWS, [Ansible từ WSL](../engineering/infrastucture/ansible-bootstrap.md) cấu hình Ubuntu/bootstrap cluster, Argo CD nhận workload sau handoff. Các hình dưới giữ mức flow LLMOps; sơ đồ chi tiết Terraform → Ansible → Argo nằm trong tài liệu Ansible. Phạm vi automation và kết quả local/remote theo [checklist](../evidence/README.md); chưa có cluster được nghiệm thu.
+
+**Nhóm:** 5 — NT548.R11. **Ngày cập nhật tài liệu:** 21/10/2026; hình flow LLMOps giữ bản 20/10.\
 **Trạng thái:** kiến trúc đích đề xuất; không phải sơ đồ xác nhận hạ tầng đã chạy.\
 **Phạm vi:** quản lý thay đổi, evaluation, quality gate, GitOps, vận hành và học từ phản hồi. RAG được giữ là một khối ứng dụng; Phú quyết định implementation, model/provider sau.
 

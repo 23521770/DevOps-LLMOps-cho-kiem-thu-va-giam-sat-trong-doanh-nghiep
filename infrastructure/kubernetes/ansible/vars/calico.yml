@@ -1,0 +1,16 @@
+---
+# Cố định phiên bản để các lần chạy lấy cùng bộ cài.
+calico_version: "3.33.0"
+
+# Đây là đường dẫn trên EC2 control plane.
+calico_manifest_dir: "/var/lib/nt548/calico/{{ calico_version }}"
+
+calico_manifest_base_url: "https://raw.githubusercontent.com/projectcalico/calico/v{{ calico_version }}/manifests"
+
+# SHA-256 phát hiện file tải về khác với bản đã kiểm.
+calico_manifests:
+  - name: v3_projectcalico_org.yaml
+    sha256: "5306c2c6d9fd6762d804f9da51c049b8269c33498a364c5df0eed555aba026bd"
+
+  - name: tigera-operator.yaml
+    sha256: "aef423b36aef8cf86567f92bbe5eea4b4ca105a6fc7dbf43de599c6fa70388ba"

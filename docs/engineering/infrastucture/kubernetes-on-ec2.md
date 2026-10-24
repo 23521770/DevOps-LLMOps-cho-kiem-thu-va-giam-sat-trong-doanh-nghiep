@@ -1,10 +1,14 @@
 # Baseline Kubernetes tự quản lý trên ba EC2
 
+**Trạng thái, cập nhật 23/10:** [ba EC2 đã tạo lại](../../archive/reports/infrastructure-history.md#recovery); có log run đầu D1 tạo/kiểm một control plane đạt, chờ rerun và CNI/join hai worker. Kết quả và phạm vi giữ tại [checklist INF/K8S](../../evidence/README.md). ID/IP và SSH/preflight trước incident bên dưới là lịch sử; mốc 4 giờ chưa có scheduler.
+
 **Ba môi trường bắt buộc — cập nhật cùng ngày:** đề xuất một cluster/ba EC2 dùng chung, tách `rag-dev`, `rag-staging`, `rag-production` có app/data/PVC/config/SA/policy riêng. Một control plane không phải môi trường dev; một worker không đồng nghĩa một môi trường. [Thiết kế, capacity và nghiệm thu](../../architecture/environments.md).
 
 **Quyết định nền tảng:** người dùng chốt ngày 20/10/2026: dùng ba EC2 tự dựng Kubernetes, bỏ EKS; giữ AWS và Argo CD.
 
-**Trạng thái, 21/10/2026:** người vận hành đã cung cấp kết quả tạo VPC/subnet, output AWS CLI xác nhận routing/association và log validate/plan/apply SG thành công (`6 added`), sau đó xác nhận đã kiểm tra rules/no-change plan (chưa đính kèm raw output hai phép kiểm tra cuối). Compute đã có code cho ba máy Ubuntu, chưa apply; Kubernetes chưa bootstrap. [Bằng chứng network](../../evidence/reports/network-apply-2026-10-21.md), [hướng dẫn tạo EC2](../../../infrastructure/terraform/enviroment/shared/compute.md).
+**Cập nhật automation 23/10/2026:** [Ansible từ Ubuntu WSL](ansible-bootstrap.md) có source đến D1/init control plane và kiểm API; run đầu D1 có log đạt từ người vận hành, chưa có join/CNI network implementation. Bằng chứng và phạm vi chưa triển khai/nghiệm thu giữ tại [checklist](../../evidence/README.md).
+
+**Trạng thái, 21/10/2026:** network/compute đã apply theo log và [bằng chứng](../../archive/reports/infrastructure-history.md#compute). Người vận hành xác nhận SSH cả ba và báo preflight PASS sau sửa Registry HTTP 401; chưa có raw output/exit code từng node của lần PASS hoặc status checks/no-change sau compute apply. Kubernetes chưa bootstrap. [Preflight report](../../archive/reports/infrastructure-history.md#preflight), [network report](../../archive/reports/infrastructure-history.md#network), [hướng dẫn EC2](../../../infrastructure/terraform/enviroment/shared/compute.md).
 
 **Owner:** Lân — IaC/bootstrap; Phúc — Kubernetes/GitOps/recovery. Kiệt review chi phí/tài nguyên; Vân review CI/identity; Phú bàn giao nhu cầu runtime/RAG.
 
@@ -15,9 +19,10 @@
 | AWS và ba EC2 tổng cộng cho Kubernetes | Đã chốt; không tạo EKS trong thiết kế mới |
 | Một control plane và hai worker | Baseline đã chọn; chưa có HA control plane |
 | Argo CD và flow evaluation/gate trước promotion | Giữ nguyên |
-| Free account plan, credit | API ngày 21/10: FREE/ACTIVE, còn 199.27 USD, plan expiry 09/03/2027; snapshot trong [discovery report](../../evidence/reports/compute-discovery-2026-10-21.md) |
-| Ubuntu / kubeadm + containerd | Ubuntu Server 24.04 LTS amd64 đã chọn và pin AMI; kubeadm/containerd còn là đề xuất, versions chốt ở bước bootstrap |
-| CNI, automation bootstrap, AWS integration | Cần thiết kế và thử; không mặc định dùng các managed add-on của EKS |
+| Free account plan, credit | API ngày 21/10: FREE/ACTIVE, còn 199.27 USD, plan expiry 09/03/2027; snapshot trong [discovery report](../../archive/reports/infrastructure-history.md#discovery) |
+| Ubuntu / kubeadm + containerd | Ubuntu 24.04 LTS amd64 đã pin AMI; containerd 2.3.6 và Kubernetes 1.36.5/crictl 1.36.0 đã pin ở source Ansible; chờ nghiệm thu thực |
+| Automation bootstrap | Ansible từ Ubuntu WSL; một inventory shared. Source/phạm vi theo thiết kế Ansible; cluster cần nghiệm thu, kết quả theo checklist |
+| CNI và AWS integration | Chọn kế hoạch Calico VXLAN/kube-proxy iptables, Pod 10.244.0.0/16 và Service 10.96.0.0/12 ở D1; pin/cài CNI và AWS integration còn cần triển khai/kiểm, không dùng EKS managed add-ons |
 | Region/AZ/subnet/egress | Đã chọn public lab: `ap-southeast-1`, một AZ `ap-southeast-1a`, subnet `10.50.0.0/24`, IGW; chưa tạo NAT |
 | Loại EC2/RAM/disk và lịch chạy | Ba `m7i-flex.large` (2 vCPU/8 GiB mỗi máy), encrypted gp3 30 GiB/máy; 4 giờ/ngày rồi chủ động stop, dự toán ~53.53 USD/30 ngày cho EC2/EBS/IPv4 |
 | Model/provider, embedding, retrieval, judge | Phú quyết định; tài liệu hạ tầng chỉ nhận runtime/network contract |
@@ -51,7 +56,11 @@ Một control plane không có HA. Nếu máy đó lỗi, các Pod đang chạy 
 | Recovery | Etcd snapshot/restore, PKI/config cần bảo toàn, thay worker, khôi phục dữ liệu ứng dụng |
 | Chi phí | Inventory ba máy và disk/IP/network, số giờ dự kiến, credit/expiry và tài nguyên còn sót |
 
-Terraform quản lý tài nguyên AWS; automation/bootstrap quản lý OS/runtime/Kubernetes; Argo CD quản lý workload đã bàn giao. Ba lớp cần phân ranh giới sở hữu và trình tự khởi tạo. Chưa chốt dùng cloud-init, Ansible hay script bootstrap; không giả định Terraform tự cài Kubernetes chỉ vì đã tạo EC2.
+Terraform quản lý AWS; Ansible quản lý OS/runtime và bootstrap Kubernetes; Argo CD quản lý workload đã bàn giao. Ubuntu cloud-init vẫn hoàn tất khởi tạo image; cấu hình cluster tiếp theo đặt trong playbooks, không duy trì thêm bộ cài cloud-init/Bash cho cùng cấu hình. Phạm vi và handoff CNI/Argo được ghi trong [thiết kế Ansible](ansible-bootstrap.md).
+
+**Bước đang thực hiện:** theo [README Kubernetes](../../../infrastructure/kubernetes/README.md) và checklist để chọn đúng cụm đã đủ điều kiện; người vận hành tự chạy, gửi recap và kết quả rerun. Bash probe được tái dùng trước thay đổi; chưa coi package/runtime đã cài là cluster Ready.
+
+Ảnh control plane và lỗi phân loại Registry HTTP 401 được giữ trong [preflight report](../../archive/reports/infrastructure-history.md#preflight); người vận hành sau đó báo PASS. Đây chưa phải kết quả Ansible hoặc cluster Ready.
 
 ## 4. Network và truy cập
 
@@ -96,17 +105,18 @@ Local/CI mock có nhãn rõ; candidate RAG thật phải được đánh giá tr
 | Inventory và plan | Lân + Kiệt | Region/quyền/credit/expiry, network profile, dự toán ba máy và phần bổ sung được ghi |
 | App contract/local image | Phú + Lân, Phúc review health | Start command, port/config/storage, image/query/health hoạt động; mock có nhãn |
 | Terraform foundation | Lân | Backend/lock, VPC/network, IAM/ECR, ba EC2 và disks có plan/apply evidence |
-| Bootstrap cluster | Lân + Phúc | 1 control plane + 2 worker Ready; DNS/CNI/node-to-node và API access đúng quyền |
+| Ansible controller và inventory | Lân, Phúc/Vân review | Đúng ba node/role, SSH/Python và sudo đã kiểm; chưa cần cài package |
+| Bootstrap cluster bằng Ansible | Lân + Phúc | 1 control plane + 2 worker Ready; DNS/CNI/node-to-node/API đúng quyền, rerun không init/join lại |
 | GitOps ba môi trường | Phúc + Vân + Phú | ECR pull không phụ thuộc cache; ba Applications/data/bindings; cùng digest được promote, query/version và deny cross-env đúng |
 | Storage + recovery | Lân + Phúc + Phú | Thay Pod không mất dữ liệu; thử restore app data; etcd snapshot/restore ở bài kiểm tra riêng |
 | LLMOps integration | Vân + Phú + Kiệt + Phúc | PASS/FAIL/ERROR của gate, đúng artifact tới runtime, trace/metrics và rollback được xác minh |
 
-Các kiểm tra trên chưa chạy trong lần viết này. Kết quả phải lưu trong [evidence/reports](../../evidence/reports/) với ngày/commit/môi trường/lệnh/exit code và giới hạn. SLO dài ngày hoặc HA không được suy từ một buổi demo.
+Các kiểm tra trên chưa chạy trong lần viết này. Kết quả cập nhật tại [checklist K8S/ENV/REL](../../evidence/README.md), ghi ngày/commit/môi trường/lệnh/exit code, artifact và giới hạn. SLO dài ngày hoặc HA không được suy từ một buổi demo.
 
 ## 8. Việc cần chốt tiếp
 
-1. Lân/Phúc: Kubernetes/runtime versions tương thích Ubuntu 24.04 đã chọn, CNI, bootstrap automation và API endpoint/SAN phù hợp public IP đổi sau stop/start.
-2. Lân/Kiệt: review compute plan, kiểm tra SSH/egress sau tạo máy; đo capacity của baseline đã chọn và theo dõi lịch 4 giờ/ngày/credit.
+1. Lân/Phúc: triển khai Ansible theo [cụm A–E](ansible-bootstrap.md); pin Kubernetes/runtime/CNI, CIDRs và API endpoint/SAN phù hợp stop/start trước init.
+2. Lân/Kiệt: tiếp tục evidence SSH/preflight/node, đo capacity và theo dõi lịch 4 giờ/ngày/credit; status/no-change kiểm lại sau thay đổi hoặc ở phiên vận hành cần đối soát mới.
 3. Lân/Vân/Phú: ECR pull và AWS identity cho từng principal, không dùng node admin role làm mặc định.
 4. Lân/Phúc: lịch backup/restore etcd/PKI, storage retention và cách thay node.
 5. Phú: runtime/RAG contract; vẫn tự quyết định provider/model.

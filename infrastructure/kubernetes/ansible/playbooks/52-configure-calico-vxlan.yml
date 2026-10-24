@@ -1,0 +1,100 @@
+---
+- name: Kiểm đầu vào và Operator
+  ansible.builtin.import_playbook: 51-install-calico-operator.yml
+
+- name: Cấu hình Calico VXLAN
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  become_method: sudo
+  become_flags: "-H -n"
+  any_errors_fatal: true
+
+  vars_files:
+    - ../vars/calico.yml
+    - ../vars/cluster.yml
+
+  vars:
+    calico_installation_path: "{{ calico_manifest_dir }}/installation.yaml"
+
+    calico_kubectl_argv:
+      - /usr/bin/kubectl
+      - --kubeconfig
+      - /etc/kubernetes/admin.conf
+
+  tasks:
+    - name: Đọc cấu hình mạng đã dùng khi kubeadm init
+      ansible.builtin.command:
+        argv: >-
+          {{ calico_kubectl_argv + [
+            'get', 'configmap', 'kubeadm-config',
+            '--namespace=kube-system', '-o', 'json',
+            '--request-timeout=30s'
+          ] }}
+      register: kubeadm_config
+      changed_when: false
+
+    - name: Chặn cấu hình Calico khác mạng của cluster
+      ansible.builtin.assert:
+        that:
+          - cluster_network.cni_plan == 'calico-vxlan'
+          - actual_cluster.clusterName == cluster_name
+          - actual_cluster.networking.podSubnet == cluster_network.pod_cidr
+          - actual_cluster.networking.serviceSubnet == cluster_network.service_cidr
+        fail_msg: Tên cluster hoặc CIDR không khớp; dừng để kiểm cấu hình.
+        quiet: true
+      vars:
+        actual_cluster: "{{ (kubeadm_config.stdout | from_json).data.ClusterConfiguration | from_yaml }}"
+
+    - name: Tạo manifest Installation từ template
+      ansible.builtin.template:
+        src: ../templates/calico-installation.yaml.j2
+        dest: "{{ calico_installation_path }}"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: So sánh Installation với cluster
+      ansible.builtin.command:
+        argv: >-
+          {{ calico_kubectl_argv + [
+            'diff', '--request-timeout=60s', '--server-side',
+            '--field-manager=nt548-calico',
+            '-f', calico_installation_path
+          ] }}
+      register: installation_diff
+      changed_when: false
+      failed_when: installation_diff.rc not in [0, 1]
+
+    - name: Apply Installation khi có khác biệt
+      ansible.builtin.command:
+        argv: >-
+          {{ calico_kubectl_argv + [
+            'apply', '--request-timeout=60s', '--server-side',
+            '--field-manager=nt548-calico',
+            '-f', calico_installation_path
+          ] }}
+      when: installation_diff.rc == 1
+      changed_when: true
+
+    - name: Chờ control plane Ready sau khi CNI được cấu hình
+      ansible.builtin.command:
+        argv: >-
+          {{ calico_kubectl_argv + [
+            'wait', '--for=condition=Ready',
+            'node/' + inventory_hostname, '--timeout=300s'
+          ] }}
+      changed_when: false
+
+    - name: Chờ calico-node rollout thành công
+      ansible.builtin.command:
+        argv: >-
+          {{ calico_kubectl_argv + [
+            'rollout', 'status', 'daemonset/calico-node',
+            '--namespace=calico-system', '--timeout=300s'
+          ] }}
+      changed_when: false
+
+    - name: Tóm tắt phạm vi đã kiểm
+      ansible.builtin.debug:
+        msg: "Control plane Ready và calico-node rollout đạt. Chưa join worker hoặc kiểm mạng liên node."

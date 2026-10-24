@@ -1,0 +1,25 @@
+# Ansible render cấu hình riêng cho mỗi worker.
+# Không điền token thật trực tiếp vào template này.
+apiVersion: kubeadm.k8s.io/v1beta4
+kind: JoinConfiguration
+
+discovery:
+  bootstrapToken:
+    # Endpoint nội bộ, token và CA hash lấy từ control plane.
+    apiServerEndpoint: "{{ api_endpoint }}"
+    token: "{{ join_parts[4] }}"
+    caCertHashes:
+      - "{{ join_parts[6] }}"
+
+nodeRegistration:
+  # Đặt tên Node là worker-1/worker-2; không đổi hostname Ubuntu.
+  name: "{{ join_node_name }}"
+
+  # Kubelet giao tiếp với containerd đã cài qua socket này.
+  criSocket: unix:///run/containerd/containerd.sock
+
+  kubeletExtraArgs:
+    - name: node-ip
+      value: "{{ hostvars[join_node_name].node_private_ip }}"
+
+  imagePullPolicy: IfNotPresent

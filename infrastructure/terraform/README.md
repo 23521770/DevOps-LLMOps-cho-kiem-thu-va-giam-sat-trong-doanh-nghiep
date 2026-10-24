@@ -2,9 +2,9 @@
 
 **Toolchain:** Terraform 1.16.6, AWS Provider 6.69.1. **Trạng thái:** đã có buổi chạy tay bootstrap/migrate S3 với kết quả `No changes` do người vận hành cung cấp; có script PowerShell để chạy lại các bước. Script được kiểm tra bằng CLI mô phỏng, chưa chạy lại quy trình tạo mới trên AWS.
 
-**Network, 21/10/2026:** VPC/subnet đã tạo; output AWS CLI xác nhận IGW/default route active và subnet association. Người vận hành đã cung cấp validate/plan/apply SG thành công (`6 added`), sau đó xác nhận kiểm tra rules/no-change đạt; raw output hai phép kiểm tra cuối chưa đính kèm. [Bằng chứng](../../docs/evidence/reports/network-apply-2026-10-21.md).
+**Network, 21/10/2026:** VPC/subnet đã tạo; output AWS CLI xác nhận IGW/default route active và subnet association. Người vận hành đã cung cấp validate/plan/apply SG thành công (`6 added`), sau đó xác nhận kiểm tra rules/no-change đạt; raw output hai phép kiểm tra cuối chưa đính kèm. [Bằng chứng](../../docs/archive/reports/infrastructure-history.md#network).
 
-**Đợt tiếp theo — compute:** code ba `m7i-flex.large`, Ubuntu 24.04 LTS amd64, encrypted gp3 30 GiB/máy và public key mới; chưa apply. Người dùng chọn 4 giờ/ngày, stop sau lab, dự toán ~53.53 USD/30 ngày cho EC2/EBS/IPv4. Đọc [walkthrough compute](enviroment/shared/compute.md), [shared/network](enviroment/shared/README.md) và [discovery AWS](../../docs/evidence/reports/compute-discovery-2026-10-21.md).
+**Compute, 21/10/2026:** đã apply theo log người vận hành, `4 added, 0 changed, 0 destroyed`; ba `m7i-flex.large`, Ubuntu 24.04 LTS amd64, encrypted gp3 30 GiB/máy và public key mới. [Bằng chứng apply](../../docs/archive/reports/infrastructure-history.md#compute); status checks/SSH/no-change sau apply còn chờ. Người dùng chọn 4 giờ/ngày, stop sau lab, dự toán ~53.53 USD/30 ngày cho EC2/EBS/IPv4. Đọc [walkthrough compute](enviroment/shared/compute.md), [shared/network](enviroment/shared/README.md) và [discovery AWS](../../docs/archive/reports/infrastructure-history.md#discovery).
 
 ```text
 infrastructure/terraform/
@@ -25,7 +25,9 @@ infrastructure/terraform/
 
 Để giảm thao tác lặp, dùng [script bootstrap](bootstrap/scripts/README.md): `Create` cho lần tạo mới, `Migrate` cho state local đã có, `Connect` cho người clone repo dùng state S3 hiện có và `Verify` để kiểm tra lại. `Prepare` tạo mẫu inputs; các file đã điền được giữ nguyên.
 
-Từ network/compute dùng [script shared](enviroment/shared/scripts/README.md): tạo key một lần, `Plan` để init/validate/lập kế hoạch, `Apply` riêng sau review, `Verify` yêu cầu no-change. Có 30 case CLI mô phỏng đạt, chưa chạy wrapper lên AWS thật. Chạy tay theo walkthrough vẫn dùng được; hai cách quản lý cùng root/state.
+Từ network/compute dùng [script shared](enviroment/shared/scripts/README.md): tạo key một lần, `Plan`, `Apply` sau review, `Verify` yêu cầu no-change, `Status` đọc trạng thái EC2. Có 43 case mô phỏng đạt; người vận hành đã chạy Plan/Apply [dựng lại ba máy sau incident](../../docs/archive/reports/infrastructure-history.md#recovery). API lúc 21:55 giờ Việt Nam xác nhận health; cần Verify và SSH/preflight trên máy mới. Chạy tay và script dùng cùng root/state.
+
+**Bàn giao sau AWS foundation:** [Ansible từ Ubuntu WSL](../../docs/engineering/infrastucture/ansible-bootstrap.md) được chọn cho cấu hình Ubuntu/runtime và bootstrap Kubernetes. Terraform cung cấp IDs/role/IP để đối soát inventory shared; không cài OS bằng provisioner hoặc tạo thêm state/cluster theo ba app namespaces. Bộ Ansible chưa có code; điểm vào domain là [Kubernetes README](../kubernetes/README.md).
 
 `.terraform-version` ghi version convention; `required_version` trong mỗi root mới được Terraform enforce. Root `bootstrap` có provider lock file sau init; commit lock/code/examples, giữ state/plan/inputs thật/backend config/credentials ngoài Git theo `.gitignore`.
 

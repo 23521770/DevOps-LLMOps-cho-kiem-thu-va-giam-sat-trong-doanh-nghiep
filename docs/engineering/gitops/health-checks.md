@@ -10,7 +10,7 @@
 > **Phases:** GD1 design (04/10/2026) → GD2 basic health-check implementation (11/10/2026)  
 > **Last updated:** 2026-10-11  
 > **Reviewers:** Tran Phu (RAG API), Lan (Infrastructure), Kiet (Observability), Tuong Van (CI/CD)  
-> **Related design:** [`sre-architecture.md`](sre-architecture.md)
+> **Related design:** [GitOps/SRE boundary](README.md#reliability-contract), [SLI/SLO definitions](reliability-strategy.md#4-slislo-design--provisional-objectives)
 
 ## 1. Purpose and scope
 
@@ -253,7 +253,7 @@ The ingestion worker **may not host HTTP endpoints** and should not automaticall
 
 ## 7. Observability interfaces and SLO boundaries
 
-Health checks are **operational signals**. They do not replace the Chapter 2–5 **user-facing SLO model** documented in [`sre-architecture.md`](sre-architecture.md).
+Health checks are **operational signals**. They do not replace the **user-facing SLO model** documented in [reliability strategy](reliability-strategy.md#4-slislo-design--provisional-objectives).
 
 | Signal | Proposed source / metric | Interpretation | Owner |
 |---|---|---|---|
@@ -376,7 +376,7 @@ More detailed incident runbooks will be added under `docs/engineering/gitops/run
 
 ## 12. References and design basis
 
-- [SRE architecture baseline](sre-architecture.md) — the project's initial logical architecture and SLO assumptions.
+- [SRE architecture baseline](README.md#reliability-contract) — the project's initial logical architecture and SLO assumptions.
 - Google SRE Workbook, Chapter 2 — *Implementing SLOs*: user-centric reliability indicators and measurement boundaries.
 - Google SRE Workbook, Chapter 3 — *SLO Engineering Case Studies*: external probing and user experience.
 - Google SRE Workbook, Chapter 4 — *Monitoring*: symptoms vs diagnostics, metrics and operational signals.

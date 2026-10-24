@@ -1,0 +1,114 @@
+---
+# Dùng gói .deb chính thức, pin cả version và SHA-256. Không cài Docker Engine.
+- name: Tạo nơi lưu gói runtime đã xác minh
+  ansible.builtin.file:
+    path: /var/cache/nt548
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Tải gói containerd.io và kiểm SHA-256
+  ansible.builtin.get_url:
+    url: '{{ containerd_deb_url }}'
+    dest: '{{ containerd_deb_cache }}'
+    checksum: 'sha256:{{ containerd_deb_sha256 }}'
+    owner: root
+    group: root
+    mode: '0644'
+    timeout: 60
+    validate_certs: true
+  when: "'containerd.io' not in ansible_facts.packages"
+
+- name: Cài đúng gói runtime, giữ kiểm chữ ký dependencies của APT
+  ansible.builtin.apt:
+    deb: '{{ containerd_deb_cache }}'
+    state: present
+    update_cache: true
+    allow_unauthenticated: false
+    allow_downgrade: false
+    fail_on_autoremove: true
+    auto_install_module_deps: false
+    lock_timeout: 120
+  when: "'containerd.io' not in ansible_facts.packages"
+  notify: Khởi động lại containerd khi cấu hình hoặc package thay đổi
+
+# Hold tránh một apt upgrade thông thường làm lệch baseline. Upgrade là flow riêng.
+- name: Giữ version containerd.io cho đến khi có review nâng cấp
+  ansible.builtin.dpkg_selections:
+    name: containerd.io
+    selection: hold
+
+- name: Tạo thư mục cấu hình containerd
+  ansible.builtin.file:
+    path: /etc/containerd
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Ghi TOML v3 và kiểm cú pháp bằng chính containerd trước khi thay file
+  ansible.builtin.template:
+    src: config.toml.j2
+    dest: /etc/containerd/config.toml
+    owner: root
+    group: root
+    mode: '0644'
+    backup: true
+    validate: /usr/bin/containerd --config %s config dump
+  notify: Khởi động lại containerd khi cấu hình hoặc package thay đổi
+
+- name: Bật containerd cùng hệ điều hành và bảo đảm service đang chạy
+  ansible.builtin.systemd_service:
+    name: containerd
+    enabled: true
+    state: started
+
+- name: Áp dụng handler trước khi kiểm runtime
+  ansible.builtin.meta: flush_handlers
+
+- name: Đọc lại version package được cài
+  ansible.builtin.command:
+    expand_argument_vars: false
+    argv: [/usr/bin/dpkg-query, -W, '-f=${Version}', containerd.io]
+  changed_when: false
+  register: installed_containerd
+
+- name: Đọc trạng thái service containerd
+  ansible.builtin.command:
+    argv: [/usr/bin/systemctl, is-active, containerd]
+  changed_when: false
+  register: containerd_active
+
+- name: Kiểm client và server qua socket containerd
+  ansible.builtin.command:
+    argv: [/usr/bin/ctr, --address, /run/containerd/containerd.sock, version]
+  changed_when: false
+  register: containerd_server
+
+- name: Đọc cấu hình hiệu lực từ file bằng parser containerd
+  ansible.builtin.command:
+    argv: [/usr/bin/containerd, --config, /etc/containerd/config.toml, config, dump]
+  changed_when: false
+  register: containerd_config
+
+- name: Kiểm plugin images và runtime của CRI đã khởi tạo
+  ansible.builtin.command:
+    argv: [/usr/bin/ctr, --address, /run/containerd/containerd.sock, plugins, ls]
+  changed_when: false
+  register: containerd_plugins
+
+- name: Xác nhận version, service, cgroup và plugin runtime
+  ansible.builtin.assert:
+    that:
+      - installed_containerd.stdout | trim == containerd_package_version
+      - containerd_active.stdout | trim == 'active'
+      - containerd_server.stdout is search('(?s)Server:\s+Version:\s+v?' + (containerd_version | regex_escape) + '(?:\s|$)')
+      - "'SystemdCgroup = true' in containerd_config.stdout"
+      - containerd_plugins.stdout is search('(?m)^io\.containerd\.cri\.v1[ \t]+images[ \t]+.*[ \t]+ok[ \t]*$')
+      - containerd_plugins.stdout is search('(?m)^io\.containerd\.cri\.v1[ \t]+runtime[ \t]+.*[ \t]+ok[ \t]*$')
+    success_msg: >-
+      {{ inventory_hostname }}: containerd {{ containerd_version }} active, socket
+      trả lời, file có SystemdCgroup=true và hai plugin CRI đạt. Chưa gọi CRI bằng crictl,
+      chưa pull/chạy container, cài kubelet/kubeadm/kubectl hoặc init/join cluster.
+    quiet: true

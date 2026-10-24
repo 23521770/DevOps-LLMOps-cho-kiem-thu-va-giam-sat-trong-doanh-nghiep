@@ -1,0 +1,64 @@
+---
+# Chạy lại A/B trước khi cài runtime; chỉ dùng khi ba máy chưa bootstrap cluster.
+- name: Kiểm kết nối và nền OS trước runtime
+  ansible.builtin.import_playbook: 10-prepare-nodes.yml
+
+- name: Cài containerd đã pin trên ba EC2 mới
+  hosts: kubernetes
+  gather_facts: false
+  become: true
+  become_method: sudo
+  become_flags: '-H -n'
+  any_errors_fatal: true
+  vars_files:
+    - ../vars/bootstrap-versions.yml
+
+  pre_tasks:
+    - name: Đọc package đã cài trước mọi thay đổi runtime
+      ansible.builtin.package_facts:
+        manager: apt
+
+    - name: Chặn runtime xung đột hoặc phiên bản khác pin
+      ansible.builtin.assert:
+        that:
+          - "'containerd' not in ansible_facts.packages"
+          - "'runc' not in ansible_facts.packages"
+          - "'docker.io' not in ansible_facts.packages"
+          - "'docker-ce' not in ansible_facts.packages"
+          - "'podman-docker' not in ansible_facts.packages"
+          - "'containerd.io' not in ansible_facts.packages or ansible_facts.packages['containerd.io'][0].version == containerd_package_version"
+        fail_msg: >-
+          Có runtime/package xung đột hoặc containerd.io khác pin. Dừng để review,
+          không tự gỡ package, nâng/hạ version hoặc bỏ hold trên máy của bạn.
+        quiet: true
+
+    - name: Kiểm binary containerd cài tay ngoài package
+      ansible.builtin.stat:
+        path: /usr/local/bin/containerd
+        get_checksum: false
+        get_mime: false
+      register: manual_containerd
+
+    - name: Dừng nếu phát hiện đường cài containerd song song
+      ansible.builtin.assert:
+        that:
+          - not manual_containerd.stat.exists
+        fail_msg: Có /usr/local/bin/containerd; review nguồn cài và systemd trước, không ghi chồng.
+        quiet: true
+
+    - name: Kiểm cấu hình containerd có sẵn nhưng chưa thuộc package
+      ansible.builtin.stat:
+        path: /etc/containerd/config.toml
+        get_checksum: false
+        get_mime: false
+      register: unmanaged_containerd_config
+
+    - name: Giữ cấu hình cài tay để review thay vì ghi đè
+      ansible.builtin.assert:
+        that:
+          - "not unmanaged_containerd_config.stat.exists or 'containerd.io' in ansible_facts.packages"
+        fail_msg: Có config.toml nhưng chưa có containerd.io; review nguồn cài trước khi giao file cho role.
+        quiet: true
+
+  roles:
+    - role: container_runtime

@@ -1,0 +1,222 @@
+---
+# Chạy lại 53 trong cùng lần chạy để có worker_needs_join cho từng host.
+- name: Kiểm worker trước khi join
+  ansible.builtin.import_playbook: 53-preflight-workers.yml
+
+- name: Join hai worker và kiểm ba node
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  become_method: sudo
+  become_flags: "-H -n"
+  any_errors_fatal: true
+
+  vars_files:
+    - ../vars/bootstrap-versions.yml
+
+  vars:
+    # Đọc IP control plane một cách tường minh để không nhầm sang IP
+    # của worker khi task được delegate sang worker.
+    api_endpoint: "{{ hostvars[groups.control_plane | first].node_private_ip }}:6443"
+
+    kubectl_argv:
+      - /usr/bin/kubectl
+      - --kubeconfig
+      - /etc/kubernetes/admin.conf
+
+    # Lấy những worker mà 53 xác nhận chưa có cấu hình cluster.
+    pending_workers: "{{ groups.workers | map('extract', hostvars) | selectattr('worker_needs_join') | map(attribute='inventory_hostname') | list }}"
+
+    # Biến được đánh giá khi sử dụng, sau task tạo token.
+    # Kết quả được giữ trên host control plane dù task sau chạy qua delegation.
+    join_parts: "{{ hostvars[groups.control_plane | first].join_command.stdout.split() }}"
+
+    # Chỉ lấy những file tạm đã tạo thành công để có thể dọn khi lỗi.
+    join_files: "{{ (hostvars[groups.control_plane | first].join_temp_files | default({})).get('results', []) | selectattr('path', 'defined') | list }}"
+
+  tasks:
+    - name: Đọc các node đã đăng ký trên API
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['get', 'nodes', '-o', 'json', '--request-timeout=10s'] }}"
+      register: nodes_before_join
+      changed_when: false
+
+    - name: Chặn node ngoài topology ba máy đã chốt
+      ansible.builtin.assert:
+        that:
+          - observed_names | difference(groups.kubernetes) | length == 0
+        fail_msg: API có node ngoài inventory; dừng để kiểm tra.
+        quiet: true
+      vars:
+        observed_names: "{{ (nodes_before_join.stdout | from_json)['items'] | map(attribute='metadata.name') | list }}"
+
+    # Worker mới không được trùng tên với một Node đang có trên API.
+    # Worker đã có cấu hình phải có Node tương ứng và đúng private IP.
+    - name: Chặn tên worker cũ hoặc đăng ký không khớp private IP
+      ansible.builtin.assert:
+        that:
+          - >-
+            (hostvars[item].worker_needs_join and registered_node | length == 0)
+            or
+            (not hostvars[item].worker_needs_join
+             and registered_node | length == 1
+             and (registered_node[0].status.addresses
+                  | selectattr('type', 'equalto', 'InternalIP')
+                  | map(attribute='address') | list) == [hostvars[item].node_private_ip])
+        fail_msg: "Node {{ item }} không khớp trạng thái local/IP; dừng, không tự xóa node hoặc reset."
+        quiet: true
+      vars:
+        registered_node: "{{ (nodes_before_join.stdout | from_json)['items'] | selectattr('metadata.name', 'equalto', item) | list }}"
+      loop: "{{ groups.workers }}"
+
+    # Khi cả hai worker đã hợp lệ, bỏ qua toàn bộ phần tạo token/join.
+    - name: Cấp token và join các worker còn thiếu
+      when: pending_workers | length > 0
+      block:
+        - name: Cấp token 15 phút và lấy lệnh join có CA hash
+          ansible.builtin.command:
+            argv:
+              - /usr/bin/kubeadm
+              - token
+              - create
+              - --ttl=15m
+              - --print-join-command
+              - --kubeconfig=/etc/kubernetes/admin.conf
+          register: join_command
+          changed_when: true
+          # stdout có token: không in ra terminal hoặc debug biến này.
+          no_log: true
+
+        # Tách lệnh kubeadm trả về thành danh sách đối số.
+        # Chỉ dùng token/hash sau khi kiểm đúng định dạng và endpoint.
+        - name: Kiểm định dạng lệnh join trước khi lấy token và CA hash
+          ansible.builtin.assert:
+            that:
+              - join_parts | length == 7
+              - join_parts[:2] == ['kubeadm', 'join']
+              - join_parts[2] == api_endpoint
+              - join_parts[3] == '--token'
+              - join_parts[4] is match('^[a-z0-9]{6}\.[a-z0-9]{16}$')
+              - join_parts[5] == '--discovery-token-ca-cert-hash'
+              - join_parts[6] is match('^sha256:[a-f0-9]{64}$')
+            quiet: true
+          no_log: true
+
+        - name: Tạo file cấu hình tạm riêng trên từng worker
+          ansible.builtin.tempfile:
+            state: file
+            path: /run
+            prefix: nt548-kubeadm-join-
+            suffix: .yaml
+          loop: "{{ pending_workers }}"
+          delegate_to: "{{ item }}"
+          register: join_temp_files
+
+        - name: Ghi cấu hình join và kiểm schema bằng kubeadm
+          ansible.builtin.template:
+            src: ../templates/kubeadm-join.yaml.j2
+            dest: "{{ item.path }}"
+            owner: root
+            group: root
+            mode: "0600"
+            # Chỉ nhận cấu hình khi kubeadm xác nhận đúng schema.
+            validate: /usr/bin/kubeadm config validate --config %s
+          vars:
+            join_node_name: "{{ item.item }}"
+          loop: "{{ join_files }}"
+          loop_control:
+            label: "{{ item.item }}"
+          delegate_to: "{{ item.item }}"
+          no_log: true
+          diff: false
+
+        - name: Join worker bằng cấu hình đã kiểm
+          ansible.builtin.command:
+            argv:
+              - /usr/bin/kubeadm
+              - join
+              - --config
+              - "{{ item.path }}"
+          loop: "{{ join_files }}"
+          loop_control:
+            label: "{{ item.item }}"
+          delegate_to: "{{ item.item }}"
+          changed_when: true
+          no_log: true
+
+      # always vẫn chạy sau lỗi task thông thường.
+      # Mất kết nối hoặc controller bị dừng có thể làm việc dọn dẹp không hoàn tất.
+      always:
+        - name: Thu hồi token rồi bảo đảm dọn file tạm
+          block:
+            - name: Thu hồi token do lần chạy này vừa cấp
+              ansible.builtin.command:
+                argv:
+                  - /usr/bin/kubeadm
+                  - token
+                  - delete
+                  - "{{ join_parts[4] }}"
+                  - --kubeconfig=/etc/kubernetes/admin.conf
+              when:
+                - join_command is defined
+                - join_command.rc | default(1) == 0
+                - join_parts | length > 4
+                - join_parts[4] is match('^[a-z0-9]{6}\.[a-z0-9]{16}$')
+              changed_when: true
+              no_log: true
+          always:
+            # Vẫn thử xóa file ngay cả khi task thu hồi token thất bại.
+            - name: Xóa các file tạm chứa token trên worker
+              ansible.builtin.file:
+                path: "{{ item.path }}"
+                state: absent
+              loop: "{{ join_files }}"
+              loop_control:
+                label: "{{ item.item }}"
+              delegate_to: "{{ item.item }}"
+              no_log: true
+              diff: false
+
+    - name: Chờ cả ba node Ready
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['wait', '--for=condition=Ready', 'node/' + item, '--timeout=300s', '--request-timeout=310s'] }}"
+      loop: "{{ groups.kubernetes }}"
+      changed_when: false
+
+    - name: Đọc lại danh sách node sau khi join
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['get', 'nodes', '-o', 'json', '--request-timeout=10s'] }}"
+      register: nodes_after_join
+      changed_when: false
+
+    - name: Kiểm đúng ba tên node trong inventory
+      ansible.builtin.assert:
+        that:
+          - (nodes_after_join.stdout | from_json)['items'] | map(attribute='metadata.name') | sort == groups.kubernetes | sort
+        quiet: true
+
+    - name: Đối chiếu private IP và version kubelet trên từng node
+      ansible.builtin.assert:
+        that:
+          - (actual_node.status.addresses | selectattr('type', 'equalto', 'InternalIP') | map(attribute='address') | list) == [hostvars[item].node_private_ip]
+          - actual_node.status.nodeInfo.kubeletVersion == 'v' + kubernetes_version
+        fail_msg: "Node {{ item }} không khớp IP hoặc version đã pin."
+        quiet: true
+      vars:
+        actual_node: "{{ (nodes_after_join.stdout | from_json)['items'] | selectattr('metadata.name', 'equalto', item) | first }}"
+      loop: "{{ groups.kubernetes }}"
+
+    - name: Tóm tắt phạm vi đã kiểm
+      ansible.builtin.debug:
+        msg: "Ba node Ready, tên/private IP/version khớp. Chưa nghiệm thu CoreDNS, Pod-to-Pod hoặc NetworkPolicy."
+        # Hoàn thiện tiện ích quản trị sau khi kiểm cluster đạt.
+    - name: Lưu lệnh k cho user ubuntu trên control plane
+      become: false
+      ansible.builtin.blockinfile:
+        path: /home/ubuntu/.bashrc
+        create: false
+        marker: "# {mark} NT548 kubectl shortcut"
+        validate: /bin/bash -n %s
+        block: |
+          # Gõ k thay cho lệnh kubectl quản trị đầy đủ.
+          alias k='sudo /usr/bin/kubectl --kubeconfig=/etc/kubernetes/admin.conf'

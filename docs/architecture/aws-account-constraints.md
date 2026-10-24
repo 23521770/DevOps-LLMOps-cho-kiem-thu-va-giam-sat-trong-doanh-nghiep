@@ -16,7 +16,9 @@ Cập nhật: **21/10/2026**. Lân phụ trách hạ tầng, Kiệt review chi p
 | Lịch chạy | Người dùng chốt **4 giờ/ngày**, chủ động stop sau buổi lab; chưa có scheduler/hard cap |
 | ECR/S3/model/provider và các tính năng khác | Xác minh riêng theo account, region, IAM/quota; Phú quyết định model/provider |
 
-Giữ Free account plan; không tự nâng Paid plan. Kiểm tra dịch vụ/tính năng được phép và expiry thực tế; $200 credit không chứng minh mọi dịch vụ đều dùng được. Free Tier eligible vẫn có thể tiêu credit theo usage. [AWS account plans](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html), [EC2 eligibility](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-free-tier-usage.html). [Báo cáo discovery ngày 21/10](../evidence/reports/compute-discovery-2026-10-21.md).
+Giữ Free account plan; không tự nâng Paid plan. Kiểm tra dịch vụ/tính năng được phép và expiry thực tế; $200 credit không chứng minh mọi dịch vụ đều dùng được. Free Tier eligible vẫn có thể tiêu credit theo usage. [AWS account plans](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/free-tier-plans.html), [EC2 eligibility](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-free-tier-usage.html). [Báo cáo discovery ngày 21/10](../archive/reports/infrastructure-history.md#discovery).
+
+Sau snapshot discovery chưa có EC2, người vận hành đã [apply ba máy và key pair](../archive/reports/infrastructure-history.md#compute), xác nhận SSH cả ba và báo [preflight PASS](../archive/reports/infrastructure-history.md#preflight) trước incident. Số dư/quota trong bảng vẫn là snapshot trước apply, chưa phải usage/credit sau khi máy chạy. Ngày 23/10 có Status/Verify cho ba máy tạo lại: healthy/no-change, ghi tại [INF-04](../evidence/README.md#1-aws-foundation--lân-phúc-review). SSH/preflight Ansible trên máy mới và Kubernetes vẫn cần kiểm.
 
 Thông tin trước đây đã dùng được EKS chỉ là lịch sử. Nếu tài khoản còn EKS hoặc tài nguyên cũ, phải ghi riêng inventory/cost/lifecycle; quyết định bỏ EKS trong thiết kế không tự xóa hoặc dừng tính phí tài nguyên đang tồn tại. Không thực hiện xóa cloud trong lần cập nhật docs này.
 
@@ -43,16 +45,16 @@ Baseline đã chọn để bắt đầu lab, chưa phải sizing đã chứng mi
 | EBS | 8.640 |
 | **Tổng baseline** | **53.532 ≈ 53.53** |
 
-Đây là dự toán EC2 + root disks + public IPv4; chưa gồm các khoản còn lại trong công thức trên. 8 giờ/ngày khoảng 98.42 USD, 24/7 khoảng 277.99 USD. Chi tiết SKU, truy vấn và giới hạn trong [discovery report](../evidence/reports/compute-discovery-2026-10-21.md). Dừng EC2 không đồng nghĩa toàn bộ chi phí bằng 0: EBS và tài nguyên khác có lifecycle riêng. [EC2 pricing](https://aws.amazon.com/ec2/pricing/on-demand/), [EBS pricing](https://aws.amazon.com/ebs/pricing/), [VPC pricing](https://aws.amazon.com/vpc/pricing/).
+Đây là dự toán EC2 + root disks + public IPv4; chưa gồm các khoản còn lại trong công thức trên. 8 giờ/ngày khoảng 98.42 USD, 24/7 khoảng 277.99 USD. Mốc discovery và giới hạn kiểm chứng trong [lịch sử hạ tầng](../archive/reports/infrastructure-history.md#discovery). Dừng EC2 không đồng nghĩa toàn bộ chi phí bằng 0: EBS và tài nguyên khác có lifecycle riêng. [EC2 pricing](https://aws.amazon.com/ec2/pricing/on-demand/), [EBS pricing](https://aws.amazon.com/ebs/pricing/), [VPC pricing](https://aws.amazon.com/vpc/pricing/).
 
-Bảng phí EKS và ngân sách cũ giữ trong [archive ngày 16/10](../archive/aws-account-constraints-eks-2026-10-16.md); không cộng khoản EKS đó vào dự toán mới, trừ khi inventory xác nhận tài nguyên EKS cũ còn tồn tại và phát sinh chi phí riêng.
+[Quyết định bỏ EKS](../archive/README.md#platform) đã thay dự toán EKS cũ; không cộng khoản EKS đó vào dự toán mới, trừ khi inventory xác nhận tài nguyên EKS cũ còn tồn tại và phát sinh chi phí riêng.
 
 ## 3. Phương án triển khai vừa phạm vi đồ án
 
 | Thành phần | Baseline / trạng thái |
 |---|---|
 | Compute | Ba `m7i-flex.large`: 1 control plane + 2 worker, một cluster lab chung cho dev/staging/production; chưa đo capacity ứng dụng |
-| Bootstrap | Ubuntu 24.04 LTS amd64 đã chọn; kubeadm/containerd đề xuất, Kubernetes/runtime/CNI versions chốt ở bước bootstrap |
+| Bootstrap | Ubuntu 24.04 LTS amd64; [Ansible từ WSL](../engineering/infrastucture/ansible-bootstrap.md) giữ nguồn pins và cách triển khai; kết quả theo checklist K8S, CNI network implementation còn cần chốt |
 | Argo CD | Bản mã nguồn mở trong cluster; truy cập nội bộ và quyền giới hạn |
 | API/Qdrant | Ba app env, mỗi env API và DB/PVC/credential riêng; đo tổng RAM/concurrency, rollout headroom và recovery; Phú quyết định RAG |
 | Ingestion/evaluation | Chạy theo đợt; PR mock có nhãn, real evaluation có budget/cap |
@@ -95,4 +97,4 @@ Lân/Kiệt ghi: `region`, `service/feature`, `resource`, `quantity`, `unit pric
 4. Lân + Vân + Phú: identity AWS cho CI/workload theo nhiệm vụ; model access/quota do Phú xác minh sau khi chọn provider.
 5. Cả nhóm: nghiệm thu một release qua Argo CD, query/version và rollback; lưu evidence và giới hạn, không suy từ workflow xanh.
 
-Đối chiếu [audit hiện trạng theo ngày](../evidence/reports/project-audit-2026-10-16.md), [kiến trúc](overview.md) và [kế hoạch nhóm](../project/execution-plan.md). Những thành phần mở rộng giữ trạng thái đề xuất cho tới khi được review và có bằng chứng.
+Đối chiếu [audit hiện trạng theo ngày](../archive/reports/rag-review-history.md#repository-16-10), [kiến trúc](overview.md) và [kế hoạch nhóm](../project/execution-plan.md). Những thành phần mở rộng giữ trạng thái đề xuất cho tới khi được review và có bằng chứng.

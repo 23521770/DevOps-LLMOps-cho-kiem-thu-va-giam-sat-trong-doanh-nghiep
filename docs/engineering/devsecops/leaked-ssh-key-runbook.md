@@ -1,6 +1,6 @@
 # Xử lý private key SSH bị lộ
 
-**Owner:** chủ tài khoản/máy còn cho phép khóa; Lân phối hợp hạ tầng, Vân phối hợp Git. **Cập nhật:** 20/10/2026. Kết quả xử lý trường hợp hiện tại nằm trong [báo cáo khắc phục](../../evidence/reports/ssh-key-remediation-2026-10-20.md).
+**Owner:** chủ tài khoản/máy còn cho phép khóa; Lân phối hợp hạ tầng, Vân phối hợp Git. **Cập nhật tài liệu:** 22/10/2026. [Lịch sử xử lý 20/10](#incident-2026-10-20) được gộp cuối runbook; chưa phải xác nhận đã đóng sự việc.
 
 Mục tiêu là vô hiệu quyền truy cập của khóa đã lộ, giữ đường truy cập hợp lệ và ngăn tái đưa khóa vào Git. File `.pem` đang xét là khóa SSH; không dùng nó làm bằng chứng rằng AWS IAM access key cũng đã bị lộ.
 
@@ -52,3 +52,16 @@ Nếu phải scrub history: thống nhất thời điểm với nhóm, kiểm tr
 - Commit bỏ private key và quy tắc ignore đã lên remote cần bảo vệ.
 - Quyết định xử lý history được ghi lại; báo cáo phân biệt phần đã xác minh với phần còn chưa biết.
 - Nhóm dùng khóa mới cho các lần triển khai sau, duy trì secret scanning/push protection khi được cấu hình; không tái sử dụng khóa đã lộ.
+
+<a id="incident-2026-10-20"></a>
+## 6. Lịch sử trường hợp trong đồ án — 20/10/2026
+
+Phát hiện file devops-cloudstack-key.pem đã nằm trong commit `1f0e2879973015a51865fd2719d737a0ec2b37a8` ngày 12/10 và lịch sử origin/main tại lúc kiểm. Chỉ phân loại marker, không in payload. Người vận hành chưa rõ khóa còn được dùng ở đâu.
+
+Ở working tree main trên nền `d8ea79b4eb0fba9c55e55492cc4ae83f1d0ce144`, đã bỏ key khỏi Git index nhưng giữ file local; ignore chặn key và .env thật, giữ examples. Đây là trạng thái tại lúc xử lý, không khẳng định commit xóa đã lên remote hôm nay.
+
+Sau STS account guard, API chỉ đọc ở **17/17 region đã bật** của account bootstrap trả tổng **0 EC2 và 0 key pair** tại ngày 20/10, gồm cả kiểm instance không chỉ running. TLS vẫn được xác minh bằng CA bundle tạm từ Windows trust store; không sửa AWS config lâu dài. Không kiểm account khác, public key cài thủ công hoặc AMI/máy ngoài AWS. Thử trích public key bị từ chối bởi quyền file; không thay ACL hoặc dùng private key để SSH thử.
+
+Rà trước push cùng ngày: 116 file text theo mẫu không có thêm mẫu secret được tìm; 22 ignore probes và 48 test mô phỏng đạt. Pattern scan snapshot không phải scan toàn Git history hoặc bằng chứng thu hồi quyền khóa.
+
+**Còn mở:** chưa có bằng chứng khóa cũ bị gỡ ở mọi nơi, chưa scrub/rewrite history hoặc force-push. Không có EC2 trong account lúc đó để rotate; cần chủ khóa tiếp nhận phần ngoài phạm vi. Theo dõi tại SEC-01 trong [checklist](../../evidence/README.md), không tick Done chỉ vì file đã ra khỏi snapshot.

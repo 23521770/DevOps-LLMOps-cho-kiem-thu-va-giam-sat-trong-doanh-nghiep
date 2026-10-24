@@ -1,8 +1,8 @@
 # Tạo ba máy Ubuntu cho Kubernetes — đợt compute
 
-**Draft triển khai, 21/10/2026.** Network đã apply theo log người vận hành; người vận hành xác nhận đã đối chiếu SG và no-change plan. Người vận hành đã init/validate compute thành công; lượt plan đầu dừng do thiếu public key ở đường dẫn input, chưa có compute plan thành công hoặc apply được cung cấp. Các lệnh dưới đây chạy từ **gốc repo bằng PowerShell**.
+**Mới nhất, tối 21/10/2026:** người vận hành đã [dựng lại ba EC2 bằng shared Plan/Apply](../../../../docs/archive/reports/infrastructure-history.md#recovery), **3 added, 0 changed, 0 destroyed**, giữ network/key pair. API lúc 21:55 giờ Việt Nam xác nhận cả ba running/System/Instance/EBS ok; còn Verify, SSH/preflight trên máy mới. [Apply ban đầu 4 resources](../../../../docs/archive/reports/infrastructure-history.md#compute) và SSH/preflight trước incident là lịch sử. [Ansible](../../../../docs/engineering/infrastucture/ansible-bootstrap.md) chưa có playbooks/cluster Ready. Các lệnh Terraform bên dưới chạy từ **gốc repo bằng PowerShell**.
 
-Đã có [script key và foundation](scripts/README.md) với 30 case CLI mô phỏng đạt. Script dùng cùng root/state; các lệnh tay trong bài vẫn được giữ để học. Script chưa chạy trên AWS thật trong đợt kiểm tra này.
+Đã có [script key và foundation](scripts/README.md), 43 case mô phỏng đạt; người vận hành đã chạy Plan/Apply recovery lên AWS thật. Script dùng cùng root/state; giữ lệnh tay để học. Chưa có log wrapper Status/Verify sau recovery.
 
 ## 1. Đợt này tạo những gì?
 
@@ -65,7 +65,7 @@ Người dùng chốt **4 giờ/ngày, chủ động stop sau buổi lab**. Vớ
 | EBS giữ đủ tháng | `3 × 30 × 0.096` | 8.640 |
 | **Tổng ước tính** | | **53.532 ≈ 53.53** |
 
-Chưa gồm S3 state, ECR/snapshots, traffic, model/judge và dịch vụ khác. Credit kiểm tra ngày 21/10 là **199.27 USD**, Free plan ACTIVE, expiry **09/03/2027 09:17 giờ Việt Nam**. Đây là số dư tại thời điểm đọc, không phải cam kết đủ ngân sách. Giá/quota và nguồn truy vấn ở [báo cáo discovery](../../../../docs/evidence/reports/compute-discovery-2026-10-21.md).
+Chưa gồm S3 state, ECR/snapshots, traffic, model/judge và dịch vụ khác. Credit kiểm tra ngày 21/10 là **199.27 USD**, Free plan ACTIVE, expiry **09/03/2027 09:17 giờ Việt Nam**. Đây là số dư tại thời điểm đọc, không phải cam kết đủ ngân sách. Giá/quota và nguồn truy vấn ở [báo cáo discovery](../../../../docs/archive/reports/infrastructure-history.md#discovery).
 
 Free Tier eligible có nghĩa được hỗ trợ trong chương trình tài khoản này, **vẫn tiêu credit theo usage**. Lịch 4 giờ/ngày là quy ước vận hành; code chưa có scheduler hoặc hard spending cap.
 
@@ -132,7 +132,7 @@ Plan: 4 to add, 0 to change, 0 to destroy.
 
 Data source AMI là thao tác đọc, không tính thêm AWS resource. Plan cần hiện đúng ba máy, AMI, disk gp3 30 GiB encrypted, public IP và SG theo vai trò. Network không được bị xóa/thay thế. Nếu khác kỳ vọng, đọc nguyên nhân trước apply; không dùng `-target` để bỏ qua phần plan chưa hiểu.
 
-**Dừng ở plan để review trong lượt hướng dẫn hiện tại.** Khi plan được xác nhận đúng, lệnh áp dụng saved plan là:
+Khi plan được xác nhận đúng, lệnh áp dụng saved plan là (lượt 21/10 người vận hành đã hoàn tất bước này):
 
 ```powershell
 terraform "-chdir=.\infrastructure\terraform\enviroment\shared" apply "compute.tfplan"
@@ -143,12 +143,23 @@ terraform "-chdir=.\infrastructure\terraform\enviroment\shared" output nodes
 
 ## 6. Nghiệm thu và tắt máy cuối buổi
 
+Sau apply, kiểm tra EC2 và cấu hình Terraform bằng script có sẵn; không cần chạy lại Apply:
+
+```powershell
+pwsh -NoProfile -File .\infrastructure\terraform\enviroment\shared\scripts\Invoke-SharedInfrastructure.ps1 -Action Status
+pwsh -NoProfile -File .\infrastructure\terraform\enviroment\shared\scripts\Invoke-SharedInfrastructure.ps1 -Action Verify
+```
+
+`Status` cần ba dòng running, System/OS ok; EBS ok nếu được API trả về. Nếu initializing, chờ rồi chạy lại. `Verify` cần no-change; hai phép kiểm tra có mục tiêu khác nhau và chưa chứng minh SSH/Kubernetes. Chạy riêng từng lệnh để đọc kết quả.
+
 Sau apply, kiểm tra từng máy trên EC2 Console: `running`, status checks đạt, đúng loại/AMI/SG/root disk mã hóa. Thử SSH theo public IP thực từ output:
 
 ```powershell
 # Thay PUBLIC_IP_THUC bằng public IP của từng máy.
 ssh -i "$env:USERPROFILE\.ssh\nt548-g5-k8s-2026" ubuntu@PUBLIC_IP_THUC
 ```
+
+Lần đầu SSH, đối chiếu fingerprint hiện trong terminal với EC2 Console → chọn đúng instance → Actions → Monitor and troubleshoot → Get system log, mục SSH HOST KEY FINGERPRINTS; khớp rồi xác nhận. Đây là host key của máy chủ, khác cặp key quản trị dùng đăng nhập. Chưa tự động hóa việc chấp nhận host key khi chưa có quy ước trust; script Status không SSH hoặc bỏ kiểm tra host key. [AWS hướng dẫn fingerprint](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/connection-prereqs-general.html#connection-prereqs-fingerprint).
 
 Trong phiên SSH kiểm tra `cat /etc/os-release`, `nproc`, `free -h`, `lsblk` và `curl -I https://github.com`. Đối chiếu cả ba máy; user `ubuntu`, nguồn SSH phải còn khớp CIDR quản trị. Lấy plan sau apply để kiểm tra no-change. Lưu kết quả/commit/ngày/region trong evidence; không lưu private key hoặc state.
 
@@ -158,6 +169,6 @@ Sau khi có Kubernetes/stateful workloads, cần quy trình dừng/khởi độn
 
 ## 7. Ranh giới kiểm chứng
 
-Đã kiểm tra AWS chỉ đọc về plan account, credit, quota, type/AZ và AMI ngày 21/10; đã viết cấu hình, format và kiểm tra schema đầy đủ trên bản sao WSL không có backend/credentials/key thật: **valid true, 0 errors, 0 warnings**. Chi tiết trong [báo cáo discovery](../../../../docs/evidence/reports/compute-discovery-2026-10-21.md). Bổ sung log người vận hành: init/validate thành công, plan đầu dừng do public key chưa có tại đường dẫn input. Chưa có compute plan thành công, apply, SSH/egress hoặc cluster Ready được cung cấp. Script mới có [30 case mô phỏng đạt](../../../../docs/evidence/reports/shared-automation-validation-2026-10-21.md), chưa chạy wrapper lên AWS. Kiểm tra schema/mô phỏng không chứng minh launch permission, capacity hay hành vi vận hành.
+Schema và discovery 21/10 được ghi ở [báo cáo riêng](../../../../docs/archive/reports/infrastructure-history.md#discovery). Apply ban đầu, SSH/preflight trước incident là lịch sử. [Recovery report](../../../../docs/archive/reports/infrastructure-history.md#recovery) có shared Plan/Apply thành công từ người vận hành và API health trực tiếp cho ba IDs mới; còn Verify no-change/SSH/preflight mới, chưa có Ansible/cluster Ready. Wrapper có 43 case mô phỏng trước đó; không chạy lại tests trong đợt chỉ ghi nhận apply này. Mỗi loại bằng chứng chỉ xác nhận đúng phạm vi của nó.
 
 Đối chiếu schema AWS provider đã khóa: [aws_instance](https://github.com/hashicorp/terraform-provider-aws/blob/v6.69.1/website/docs/r/instance.html.markdown), [aws_key_pair](https://github.com/hashicorp/terraform-provider-aws/blob/v6.69.1/website/docs/r/key_pair.html.markdown), [aws_ami](https://github.com/hashicorp/terraform-provider-aws/blob/v6.69.1/website/docs/d/ami.html.markdown). [Quay lại shared](README.md).

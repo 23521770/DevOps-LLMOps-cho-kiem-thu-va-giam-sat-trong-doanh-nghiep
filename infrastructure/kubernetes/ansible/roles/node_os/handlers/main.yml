@@ -1,0 +1,5 @@
+---
+# Chỉ gọi khi đã sửa dòng swap trong fstab; không restart service hoặc reboot.
+- name: Nạp lại systemd khi khai báo mount thay đổi
+  ansible.builtin.systemd_service:
+    daemon_reload: true

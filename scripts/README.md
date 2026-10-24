@@ -1,15 +1,74 @@
 # Danh mục script của đồ án
 
-**Cập nhật:** 21/10/2026. **Đầu mối danh mục/quy ước:** Tường Vân; owner từng phần ở bảng dưới. Thiết kế chung: [kiến trúc automation](../docs/architecture/automation.md). Quy ước cho trợ lý trong repo: [AGENTS.md](../AGENTS.md).
+**Cập nhật:** 23/10/2026. **Đầu mối danh mục/quy ước:** Tường Vân; owner từng phần ở bảng dưới. Thiết kế chung: [kiến trúc automation](../docs/architecture/automation.md). Quy ước cho trợ lý trong repo: [AGENTS.md](../AGENTS.md).
 
-Đây là điểm tìm lệnh cho cả nhóm. Script chuyên môn nằm cạnh code mà nó quản lý; `scripts/` ở gốc chỉ chứa công cụ dùng chung. Tất cả ví dụ bên dưới chạy từ gốc repo bằng PowerShell **7.2+**.
+Đây là điểm tìm lệnh cho cả nhóm. Dùng [ops.ps1](../ops.ps1) ở gốc để gọi task ngắn; script chuyên môn vẫn nằm cạnh code mà nó quản lý. `scripts/setup/` chứa checker laptop, `scripts/quality/` chứa kiểm source, `scripts/tests/` chứa runners. Các lệnh vận hành `ops.ps1` chạy bằng PowerShell **7.2+**; lint PowerShell cần **7.2.11+**. Probe Bash chạy trên EC2 được ghi riêng.
+
+## 0. Chọn việc cần làm
+
+Từ gốc repo, bắt đầu bằng lệnh chỉ hiện hướng dẫn, không gọi AWS/Terraform:
+
+```powershell
+pwsh -NoProfile -File .\ops.ps1 help
+```
+
+Trong terminal PowerShell 7 có thể viết ngắn `./ops.ps1 help`. Các ví dụ dùng `pwsh -NoProfile -File` để chạy trong process riêng và nhận exit code rõ ràng. Từ thư mục khác, gọi đường dẫn tuyệt đối tới `ops.ps1`; không cần đổi working directory.
+
+| Bạn muốn làm gì? | Lệnh từ gốc repo | Chạy ở đâu / tác động |
+|---|---|---|
+| Kiểm công cụ cho Terraform | `pwsh -File ./ops.ps1 check -Scope Bootstrap` | Laptop; chỉ lệnh version |
+| Tạo mẫu inputs S3 state | `pwsh -File ./ops.ps1 state prepare` | Laptop; tạo file local nếu thiếu |
+| Kết nối state đã có trên máy mới | `pwsh -File ./ops.ps1 state connect` | Laptop; init backend và kiểm AWS/plan |
+| Kiểm S3 state hiện có | `pwsh -File ./ops.ps1 state verify` | Laptop; đọc AWS/state và plan, có S3 lock |
+| Tạo bootstrap mới | `pwsh -File ./ops.ps1 state create` | Tạo bucket rồi backup/migrate/verify; có prompt và chi phí nếu có |
+| Chuyển state local có sẵn lên S3 | `pwsh -File ./ops.ps1 state migrate` | Backup ngoài repo, migration có prompt |
+| Tạo/kiểm cặp SSH key ngoài repo | `pwsh -File ./ops.ps1 key create` | Laptop; keygen có prompt, giữ cặp đã có |
+| Xem kế hoạch network/compute | `pwsh -File ./ops.ps1 infra plan -PlanName shared.tfplan` | Laptop; init/validate/plan, lưu plan/receipt; chưa apply |
+| Áp dụng đúng plan đã review | `pwsh -File ./ops.ps1 infra apply -PlanName shared.tfplan` | Thay đổi AWS, có thể bắt đầu tính phí EC2 |
+| Kiểm Terraform không còn drift | `pwsh -File ./ops.ps1 infra verify` | Refresh/plan; phải no-change; có S3 lock |
+| Đổi IP quản trị /32 | `pwsh -File ./ops.ps1 infra plan -PlanName admin-ip.tfplan -RotateAdminCidr` | Chỉ plan hai cặp rule SSH/API; review rồi Apply riêng với cùng cờ; [hướng dẫn](../infrastructure/terraform/enviroment/shared/scripts/README.md#9-đổi-ip-quản-trị-khi-ssh-timeout) |
+| Xem EC2 health | `pwsh -File ./ops.ps1 infra status` | Đọc AWS cho đúng IDs từ state; chưa kiểm SSH/Kubernetes |
+| Xem output nodes trong state | `pwsh -File ./ops.ps1 infra outputs` | IP có thể là snapshot cũ sau stop/start |
+| Kiểm bộ script PowerShell | `pwsh -File ./ops.ps1 test powershell` | Bốn bộ mô phỏng local, dừng khi bộ đầu lỗi |
+| Kiểm riêng điểm gọi ngắn | `pwsh -File ./ops.ps1 test entrypoint` | Dùng script domain giả; không gọi cloud hoặc tạo key thật |
+| Kiểm syntax và policy PowerShell | `pwsh -File ./ops.ps1 lint powershell` | Laptop/CI; cần analyzer 1.25.0, chỉ đọc source |
+| Kiểm syntax/lint/format Bash | `bash scripts/quality/check-bash.sh` | WSL/Linux; cần ShellCheck/shfmt đúng pin, không chạy probe |
+| Kiểm Ubuntu trước cài Kubernetes | `bash /home/ubuntu/check-node-prerequisites.sh` | Trên **từng EC2**, sau khi chép file; [hướng dẫn](../infrastructure/kubernetes/README.md) |
+| Chuẩn bị Ansible controller | `bash infrastructure/kubernetes/ansible/scripts/setup-controller.sh` | Ubuntu WSL; venv ngoài repo + inventory mẫu, không SSH; [điều kiện](../infrastructure/kubernetes/README.md#52-bước-1--chuẩn-bị-controller-local) |
+| Lấy IP live và cập nhật inventory | `pwsh -File ./infrastructure/kubernetes/ansible/scripts/Update-ClusterInventory.ps1` | Windows AWS session + WSL venv; chỉ đọc AWS/state, sửa chín giá trị local; [contract](../infrastructure/kubernetes/README.md#53-bước-2--chuẩn-bị-key-và-điền-đúng-ba-máy) |
+| Lấy host fingerprint trước SSH | Thêm `-ShowHostFingerprints` vào lệnh cập nhật inventory | Đọc console output đúng ba EC2, in đầy đủ ED25519; người vận hành đối chiếu khi SSH, không tự sửa known_hosts |
+| Kiểm inputs Ansible không SSH | `ansible-playbook infrastructure/kubernetes/ansible/playbooks/00-preflight.yml --tags inventory` | WSL đã activate/export config; kiểm topology, inputs và metadata key local |
+| Kiểm Ansible tới ba EC2 | `ansible-playbook infrastructure/kubernetes/ansible/playbooks/00-preflight.yml` | WSL qua SSH; ping/facts/sudo chỉ đọc sau đối soát inputs và host fingerprint; [hướng dẫn](../infrastructure/kubernetes/README.md#55-bước-4--chạy-preflight-từ-wsl) |
+
+`infra init`/`infra validate` cũng được hỗ trợ. Thiếu action ở `state`, `infra`, `key`, `test`, `lint` chỉ hiện help; không tự chọn thao tác cloud. `check` mặc định kiểm Bootstrap theo checker gốc. `infra apply` yêu cầu ghi rõ `-PlanName`; lựa chọn file không thay việc đọc/review plan. Có thể dùng cùng tên `recreate-compute.tfplan` cho Plan rồi Apply theo runbook recovery.
+
+`-AwsProfile` dùng cho `state`/`infra`; tên cũ `-Profile` là alias tương thích. `-Region` dùng cho `infra`; `-PlanName` và `-RotateAdminCidr` chỉ dùng với `infra plan/apply`. Cờ xoay CIDR chỉ nhận hai cặp rule quản trị /32, không mở quyền delete chung; Plan/Apply phải cùng mode trong receipt. `-KeyPath` và `-WhatIf` chỉ dùng với `key create`; `-WhatIf` không phải dry-run cho các task cloud. `-AnalyzerPath` chỉ dùng với `lint powershell`. Tùy chọn đặt nhầm task bị báo lỗi. Help và `-Help` không gọi script domain. Exit code của script con được giữ nguyên, không đổi lỗi thành thành công.
+
+Chưa có lệnh deploy ứng dụng, cluster health hoặc rollout verify. Các file `.github/workflows/deploy.yml`, `evaluation.yml`, `security.yml` còn bước placeholder; tên workflow không chứng minh đã triển khai chức năng. Test PowerShell ở trên không bao gồm test Linux/Bash; xem mục 3.
+
+### Tên ngắn gọi vào đâu?
+
+| Nhóm task | Implementation / nơi đọc khi cần sửa |
+|---|---|
+| `check` | [setup/Test-Toolchain.ps1](setup/Test-Toolchain.ps1); [đường dẫn cũ](Test-Toolchain.ps1) chỉ là shim |
+| `state` | [Invoke-StateBootstrap.ps1](../infrastructure/terraform/bootstrap/scripts/Invoke-StateBootstrap.ps1), Common nạp [6 nhóm hàm](../infrastructure/terraform/bootstrap/scripts/README.md#internal-library) |
+| `infra` | [Invoke-SharedInfrastructure.ps1](../infrastructure/terraform/enviroment/shared/scripts/Invoke-SharedInfrastructure.ps1), Common nạp [4 nhóm hàm](../infrastructure/terraform/enviroment/shared/scripts/README.md#internal-library) |
+| `key` | [New-AdminSshKey.ps1](../infrastructure/terraform/enviroment/shared/scripts/New-AdminSshKey.ps1) |
+| `test` | Tests cạnh domain và [Test-OpsEntrypoint.ps1](tests/Test-OpsEntrypoint.ps1) |
+| `lint powershell` | [quality/Test-PowerShell.ps1](quality/Test-PowerShell.ps1); [điều kiện và policy](quality/README.md) |
+
+Các file `*.Common.ps1` là thư viện nội bộ, không chạy riêng. Không sao chép chúng hoặc logic Terraform vào `ops.ps1`. Các tùy chọn nâng cao chưa có trên tên ngắn như `-BootstrapPath`, `-RootPath`, `-BackupDirectory`, `-Approve`, `-Comment` tiếp tục dùng script gốc và README domain.
+
+Common hiện là loader nhỏ cho `lib/`; mở file theo trách nhiệm trong lib khi cần sửa logic. Test `.ps1` hiện là runner độc lập, không dùng Pester hoặc đổi sang đuôi `.Tests.ps1`. Bảng đổi vị trí/tương thích và lý do giữ các tên `Invoke-*`, `enviroment` nằm trong [báo cáo refactor](../docs/archive/reports/automation-history.md#refactor).
+
+Các CLI Python trong `llmops-model-eval-db-design/` phục vụ RAG/corpus/provider, giữ cạnh code và theo hướng dẫn của Phú: [prototype](../llmops-model-eval-db-design/rag_prototype/README.md), [verify evidence](../llmops-model-eval-db-design/verify/verify_evidence_README.md). `check_bedrock.py` gọi model thật và có thể tính phí; không nằm trong `ops check` hoặc test offline.
 
 ## 1. Người mới bắt đầu ở đâu?
 
 Kiểm tra công cụ cho phần bootstrap trước:
 
 ```powershell
-pwsh -NoProfile -File .\scripts\Test-Toolchain.ps1 -Scope Bootstrap
+pwsh -NoProfile -File .\ops.ps1 check -Scope Bootstrap
 ```
 
 Script chỉ chạy lệnh version của công cụ local. Exit **0** khi đạt; exit **1** khi thiếu công cụ, version không phù hợp hoặc lệnh lỗi. `WARN` vẫn exit 0: Terraform cùng major/minor nhưng khác patch được chấp nhận, nhóm ưu tiên pin trong [.terraform-version](../infrastructure/terraform/.terraform-version). Root bootstrap vẫn tự enforce yêu cầu riêng khi chạy.
@@ -27,8 +86,8 @@ Checker chọn executable đầu tiên trong PATH; với Python hãy kích hoạ
 Ví dụ cho người làm ứng dụng, hoặc lấy dữ liệu cho CI:
 
 ```powershell
-pwsh -NoProfile -File .\scripts\Test-Toolchain.ps1 -Scope Python
-pwsh -NoProfile -File .\scripts\Test-Toolchain.ps1 -Scope Bootstrap -OutputFormat Json
+pwsh -NoProfile -File .\ops.ps1 check -Scope Python
+pwsh -NoProfile -File .\ops.ps1 check -Scope Bootstrap -OutputFormat Json
 ```
 
 JSON có `schema_version`, `scope`, `passed` và `checks`; từng check gồm tool/version/requirement/status/message/path. Đọc exit code ngay sau lệnh nếu gọi từ script khác; không suy PASS từ việc xuất được JSON. Lỗi cấu hình checker có thêm `error` và exit 1. Checker không tự cài/cập nhật tool, đăng nhập hoặc sửa PATH/cấu hình.
@@ -37,7 +96,11 @@ JSON có `schema_version`, `scope`, `passed` và `checks`; từng check gồm to
 
 | Lệnh/quy trình | Owner | Đầu vào chính | Tác động | Hướng dẫn |
 |---|---|---|---|---|
+| `ops.ps1` | Vân; Lân review state/infra/key | Task/action và tùy chọn trong mục 0 | Chỉ gọi entrypoint cố định; tác động theo domain | Mục 0; [audit](../docs/archive/reports/automation-history.md#cli) |
+| `Test-OpsEntrypoint.ps1` | Vân; Lân review routing | Scripts giả/fixtures trong temp riêng | Kiểm help, tham số, action, exit code, fail-fast; không cloud | Mục 3 |
 | `Test-Toolchain.ps1` | Vân; Lân/Phú review yêu cầu tool | `-Scope`, `-OutputFormat` | Đọc version local | Phần 1 ở trên |
+| `quality/Test-PowerShell.ps1` | Vân | PSScriptAnalyzer 1.25.0, policy, source local | Parse và phân tích tĩnh, không thực thi script được kiểm | [Quality](quality/README.md) |
+| `quality/check-bash.sh` | Vân; Phúc review | Bash, ShellCheck 0.11.0, shfmt v3.12.0 | Kiểm syntax/lint/format, không chạy source | [Quality](quality/README.md) |
 | `Invoke-StateBootstrap.ps1 -Action Prepare` | Lân | Templates trong bootstrap | Tạo inputs mẫu nếu chưa có | [Bootstrap scripts](../infrastructure/terraform/bootstrap/scripts/README.md) |
 | `... -Action Create` | Lân | Inputs đã review, phiên AWS đúng account | Plan/apply bucket mới, backup và migrate state; có prompt | [Tạo bootstrap](../infrastructure/terraform/bootstrap/scripts/README.md#4-tạo-bootstrap-mới) |
 | `... -Action Migrate` | Lân | State local tương ứng, bucket đã tạo | Backup và chuyển local state sang S3; có prompt | [Tiếp tục từ buổi chạy tay](../infrastructure/terraform/bootstrap/scripts/README.md#5-tiếp-tục-từ-bước-đã-chạy-tay) |
@@ -48,8 +111,16 @@ JSON có `schema_version`, `scope`, `passed` và `checks`; từng check gồm to
 | `New-AdminSshKey.ps1` | Lân | Đường dẫn key ngoài repo; passphrase nhập trong terminal | Tạo key mới hoặc giữ cặp đã có; không gọi AWS | [Shared scripts](../infrastructure/terraform/enviroment/shared/scripts/README.md#1-tạo-key-một-lần-giữ-khi-chạy-lại) |
 | `Invoke-SharedInfrastructure.ps1 -Action Plan` | Lân; Vân review | Shared inputs/backend, phiên AWS, public key | Init/format/validate/plan, tạo S3 lock và saved plan/receipt; không tự apply | [Plan foundation](../infrastructure/terraform/enviroment/shared/scripts/README.md#2-plan-là-đường-chạy-mặc-định) |
 | `... -Action Apply` | Lân | Saved plan/receipt từ script đã review, cùng code/file inputs | Terraform apply, có thể tạo EC2 và tiêu credit | [Apply foundation](../infrastructure/terraform/enviroment/shared/scripts/README.md#3-apply-kế-hoạch-đã-đọc) |
-| `... -Action Init/Validate/Verify/Outputs` | Lân | Root shared và phiên AWS tương ứng | Các action hẹp; Verify yêu cầu no-change, không xác minh SSH/Kubernetes | [Verify và outputs](../infrastructure/terraform/enviroment/shared/scripts/README.md#4-verify-và-outputs) |
-| `Test-SharedInfrastructureScripts.ps1` | Lân; Vân review test | CLI/inputs/key fixtures | 30 case mô phỏng trong process/temp riêng, không AWS/key thật | [Kiểm tra shared](../infrastructure/terraform/enviroment/shared/scripts/README.md#6-kiểm-tra-không-dùng-awskey-thật) |
+| `... -Action Init/Validate/Status/Verify/Outputs` | Lân | Root shared và phiên AWS tương ứng | Status đọc EC2 health; Verify yêu cầu no-change; chưa xác minh SSH/Kubernetes | [Status, Verify và outputs](../infrastructure/terraform/enviroment/shared/scripts/README.md#4-status-verify-và-outputs) |
+| `Test-SharedInfrastructureScripts.ps1` | Lân; Vân review test | CLI/inputs/key fixtures | 43 case mô phỏng trong process/temp riêng, không AWS/key thật | [Kiểm tra shared](../infrastructure/terraform/enviroment/shared/scripts/README.md#6-kiểm-tra-không-dùng-awskey-thật) |
+| `check-node-prerequisites.sh` | Lân + Phúc | Chạy trực tiếp trên từng EC2 Ubuntu 24.04, không tham số | Đọc OS/tài nguyên/cloud-init/swap/NTP/cgroup/IP/route; kiểm HTTPS và phân loại challenge Registry V2 HTTP 401; không cài Kubernetes | [Node preflight](../infrastructure/kubernetes/README.md) |
+| `ansible/scripts/setup-controller.sh` | Lân; Vân review | WSL Python 3.12–3.14, SSH, venv; tùy chọn `--venv`, `--key-source` ngoài repo | Cài core pin vào venv, tùy chọn copy key Linux 0600, tạo mẫu khi thiếu; giữ inputs/key cũ | [Controller](../infrastructure/kubernetes/README.md#52-bước-1--chuẩn-bị-controller-local) |
+| `ansible/scripts/Update-ClusterInventory.ps1` | Lân; Phúc/Vân review | Phiên AWS Windows, backend shared, Ubuntu WSL/venv mặc định; `-AwsProfile`, `-CaBundle`, `-ShowHostFingerprints` tùy chọn | Đối soát account/IDs/network rồi đọc IP live; tùy chọn đọc ED25519 từ console. Helper sửa inventory, không SSH/apply/key/known_hosts | [Inventory và kiểm lại](../infrastructure/kubernetes/README.md#53-bước-2--chuẩn-bị-key-và-điền-đúng-ba-máy) |
+| `ansible/playbooks/00-preflight.yml` | Lân; Phúc review | WSL controller đã chuẩn bị, đúng ba node live, key/fingerprint; `--tags inventory` kiểm local | SSH/Python/Ubuntu/private IP/sudo; không cấu hình OS hoặc bootstrap cluster | [Preflight Ansible](../infrastructure/kubernetes/README.md#55-bước-4--chạy-preflight-từ-wsl) |
+| `ansible/playbooks/10-prepare-nodes.yml` | Lân; Phúc/Vân review | Cụm A đạt, đúng ba máy mới; không check/limit/tags | Kiểm probe/danh tính/cluster cũ trước role `node_os`; fstab swap, overlay, IPv4 forwarding và kiểm lại; không runtime/reboot | [Chuẩn bị OS](../infrastructure/kubernetes/README.md#6-ansible-cụm-b-chuẩn-bị-hệ-điều-hành) |
+| `ansible/playbooks/20-install-containerd.yml` | Lân; Phúc/Vân review | Cụm B đạt, Ubuntu 24.04 amd64 mới; pin version/URL/SHA-256 trong vars/bootstrap-versions.yml | Import A/B, guard package, cài/hold containerd.io, TOML v3 và service/socket/plugin; không Kubernetes/init/join | [Containerd C1](../infrastructure/kubernetes/README.md#7-ansible-cụm-c1-cài-và-kiểm-containerd) |
+| `ansible/playbooks/30-install-kubernetes-tools.yml` | Lân; Phúc/Vân review | C1 đạt, chưa bootstrap; pins trong vars/bootstrap-versions.yml | Import A/B/C1; cài/hold Kubernetes tools và CNI binaries, giữ kubelet dừng, CRI v1/SYSTEMD/RuntimeReady và cache/pull pause; không init/join | [Công cụ C2](../infrastructure/kubernetes/README.md#8-ansible-cụm-c2-công-cụ-kubernetes-và-kiểm-cri) |
+| `ansible/playbooks/40-init-control-plane.yml` | Lân; Phúc/Vân review | C2 đạt, đúng ba node; vars/cluster.yml và pins dùng chung | Import A rồi kiểm chỉ đọc cả ba máy; init riêng control plane, verify API/Pod/config/node và receipt; rerun không init lại. Không CNI/join/reset; exit 0 khi D1 đạt, khác 0 khi guard/task/API lỗi | [Control plane D1](../infrastructure/kubernetes/README.md#9-ansible-cụm-d1-khởi-tạo-control-plane) |
 
 Bucket nhóm đã tạo và migrate trong buổi chạy tay. Người đang kết nối dùng `Verify`; người clone repo mới theo `Prepare` → điền inputs → `Connect`. Lệnh kiểm tra lại:
 
@@ -59,7 +130,22 @@ pwsh -NoProfile -File .\infrastructure\terraform\bootstrap\scripts\Invoke-StateB
 
 File `StateBootstrap.Common.ps1` là hàm nội bộ, không phải entrypoint. Chi tiết quyền, prompts, state và xử lý lỗi giữ trong README bootstrap thay vì sao chép vào danh mục này.
 
+Nếu EC2 bị xóa ngoài Terraform, dùng cùng entrypoint với `-PlanName recreate-compute.tfplan` theo [runbook tạo lại máy](../infrastructure/terraform/enviroment/shared/scripts/README.md#7-tạo-lại-ec2-bị-xóa-ngoài-terraform). Plan mới rồi review trước Apply; không thêm script tạo EC2 bằng AWS CLI hoặc tự dùng saved plan cũ.
+
 ## 3. Kiểm tra checker
+
+Kiểm riêng một bộ bằng `ops.ps1 test toolchain`, `test state`, `test infra`, `test entrypoint`; chạy cả bốn bộ PowerShell bằng `test powershell`. Bộ entrypoint sao chép `ops.ps1` vào temp và thay mọi script đích bằng fixture; kiểm cả đường dẫn có khoảng trắng, JSON, lỗi, Apply không tự Plan và task không được hỗ trợ.
+
+Test Linux chạy riêng từ gốc repo trong WSL; suite inventory cần venv Ansible từ [bước chuẩn bị controller](../infrastructure/kubernetes/README.md#52-bước-1--chuẩn-bị-controller-local), thiếu core sẽ SKIP phần đó:
+
+```bash
+bash -n infrastructure/kubernetes/scripts/linux/check-node-prerequisites.sh
+python -m unittest discover -s infrastructure/kubernetes/tests -v
+```
+
+[Refactor đợt 2 ngày 22/10](../docs/archive/reports/automation-history.md#refactor) ghi kết quả gần nhất. [automation.yml](../.github/workflows/automation.yml) đã gọi runners và checker quality đúng paths; kết quả chạy local tách riêng với một run GitHub Actions thực.
+
+Collector IP/inventory có suite riêng `pwsh -File ./infrastructure/kubernetes/tests/Test-ClusterInventory.ps1`; chưa nằm trong bốn suites của `ops.ps1 test powershell`. CI Windows gọi suite này riêng; writer Python nằm trong unittest discovery của domain Kubernetes.
 
 ```powershell
 pwsh -NoProfile -File .\scripts\tests\Test-ToolchainScript.ps1
@@ -67,7 +153,7 @@ pwsh -NoProfile -File .\scripts\tests\Test-ToolchainScript.ps1
 
 Bộ test chạy checker trong PowerShell con với command discovery/CLI mô phỏng, kiểm scope, thiếu tool, version sai, command lỗi, WARN, JSON/exit code và cách chạy từ ngoài repo. Không gọi AWS/Terraform/Docker/kubectl thật. Kết quả mô phỏng không thay việc kiểm tra công cụ thật trên máy thành viên.
 
-[Kết quả kiểm tra ngày 20/10/2026](../docs/evidence/reports/automation-validation-2026-10-20.md): 14 case mô phỏng đạt; checker `All` chạy với CLI thật trên máy hiện tại đạt 8 mục. Đây là snapshot local, chưa kiểm AWS/cluster hoặc chạy trên CI.
+[Kết quả kiểm tra ngày 20/10/2026](../docs/archive/reports/automation-history.md#toolchain): 14 case mô phỏng đạt; checker `All` chạy với CLI thật trên máy hiện tại đạt 8 mục. Đây là snapshot local, chưa kiểm AWS/cluster hoặc chạy trên CI.
 
 ## 4. Khi thêm script mới
 
@@ -75,4 +161,8 @@ Bộ test chạy checker trong PowerShell con với command discovery/CLI mô ph
 
 Chỉ thêm entrypoint thực sự dùng được. Cluster/GitOps/evaluation chưa có script tích hợp thì giữ trong roadmap của tài liệu kiến trúc; chưa tạo thư mục/file placeholder để thể hiện hoàn thành. Cập nhật yêu cầu checker khi baseline của phần đó được chốt, cùng thay đổi ở code/config nguồn.
 
+Khi tác vụ đã đủ điều kiện đưa vào giao diện chung, thêm route cố định trong `ops.ps1`, help, bảng mục 0, README domain và fixture test cùng đợt. Chọn tên theo ý định: `check`, `verify`, `plan`, `apply`; tên `deploy` chỉ dùng khi đã có quy trình triển khai cụ thể với target và ownership rõ. Điểm gọi chung không tự thêm một đường deploy cạnh Argo CD.
+
 Theo [AGENTS.md](../AGENTS.md), task triển khai/vận hành có bước tay lặp lại phải cập nhật script + README + danh mục + kiểm tra trong cùng đợt, không chờ người dùng nhắc. Task chỉ giải thích khái niệm không cần script mới.
+
+**OS/Kubernetes:** code A–D1 ở domain [infrastructure/kubernetes](../infrastructure/kubernetes/README.md); thiết kế tại [Ansible từ Ubuntu WSL](../docs/engineering/infrastucture/ansible-bootstrap.md). Playbook là entrypoint, không thêm wrapper chỉ để gọi nó. Có roles `node_os`/`container_runtime`/`kubernetes_packages`/`control_plane` và fixtures được discovery bởi Linux/CI; CNI/join/verify toàn cluster chưa có. Sau init không dùng 10/20/30 làm bảo trì. Phân biệt người vận hành báo, output remote đầy đủ và kiểm local tại [checklist](../docs/evidence/README.md).

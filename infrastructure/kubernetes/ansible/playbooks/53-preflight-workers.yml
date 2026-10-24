@@ -1,0 +1,172 @@
+---
+# Mục đích: kiểm tra hai worker trước bước kubeadm join.
+# Chạy Ansible từ Ubuntu WSL trên laptop; Ansible SSH tới các EC2.
+# Playbook này chỉ đọc trạng thái: không tạo token, join, reset hoặc sửa file trên EC2.
+# Thứ tự: kiểm kết nối -> đọc thông tin control plane -> phân loại từng worker.
+# Cách chạy từ gốc repo, trong phiên đã kích hoạt venv và ANSIBLE_CONFIG:
+# ansible-playbook infrastructure/kubernetes/ansible/playbooks/53-preflight-workers.yml
+# Play đầu nhập lại toàn bộ 00: kiểm đúng ba máy, SSH, Python, OS/private IP và sudo.
+# import_playbook nhập các play từ file khác; không phải gọi một role.
+# Không nhập 10/20/30/40 vì đây là bước kiểm sau khi control plane đã được init.
+- name: Kiểm kết nối trước khi chuẩn bị join
+  ansible.builtin.import_playbook: 00-preflight.yml
+
+- name: Kiểm cấu hình worker trước khi join
+  # Các task mặc định chạy trên từng host thuộc nhóm workers trong inventory.
+  # Hai task có delegate_to bên dưới được chuyển riêng sang control plane.
+  hosts: workers
+  # Không thu facts tự động lần nữa; playbook 00 đã kiểm các thông tin cần thiết.
+  gather_facts: false
+  # SSH bằng user ubuntu nhưng dùng sudo để đọc file Kubernetes thuộc root.
+  become: true
+  become_method: sudo
+  # -H: dùng HOME của user đích; -n: sudo không hỏi mật khẩu tương tác, thiếu quyền thì lỗi.
+  become_flags: "-H -n"
+  # Nếu một host lỗi, dừng play cho cả nhóm sau task/batch hiện tại.
+  any_errors_fatal: true
+
+  vars:
+    # groups chứa các nhóm inventory; first lấy alias control plane duy nhất đã được 00 kiểm.
+    control_plane_host: "{{ groups.control_plane | first }}"
+    # hostvars đọc biến của host khác; dùng private IP để các node liên lạc nội bộ VPC.
+    # Đây là địa chỉ API mong đợi để đối chiếu cấu hình, không phải địa chỉ SSH public.
+    expected_api_server: "https://{{ hostvars[control_plane_host].node_private_ip }}:6443"
+
+  tasks:
+    # CA là chứng thư công khai; không đọc private key.
+    # stat trả metadata như exists/isreg/checksum, không in nội dung chứng thư.
+    # Checksum SHA-256 ở đây so sánh toàn bộ file CA giữa các máy.
+    # KHÔNG dùng checksum file này làm discovery-token-ca-cert-hash cho kubeadm join:
+    # mã dùng khi join được tính từ public key của CA theo cách khác (SPKI).
+    - name: Đọc checksum file CA công khai trên control plane
+      ansible.builtin.stat:
+        path: /etc/kubernetes/pki/ca.crt
+        # Không đi theo symlink; bước assert sau sẽ chỉ chấp nhận file thường.
+        follow: false
+        get_checksum: true
+        checksum_algorithm: sha256
+        # Không cần xác định loại MIME vì chỉ kiểm file và checksum.
+        get_mime: false
+      # Dù play nhắm tới workers, riêng thao tác này chạy trên control plane.
+      delegate_to: "{{ control_plane_host }}"
+      # CA gốc dùng chung nên chỉ đọc một lần trong play này, không đọc lại cho mỗi worker.
+      run_once: true
+      # Lưu kết quả stat vào biến; kết quả run_once dùng được cho hai worker trong play.
+      register: control_plane_ca
+
+    # /readyz là endpoint kiểm API server đã sẵn sàng phục vụ request hay chưa.
+    # Lệnh chạy trên control plane: chưa chứng minh từng worker kết nối được tới API.
+    - name: Kiểm Kubernetes API trước khi join worker
+      ansible.builtin.command:
+        # argv truyền từng đối số trực tiếp cho chương trình, không chạy qua shell.
+        argv:
+          - /usr/bin/kubectl
+          # Dùng kubeconfig quản trị có sẵn trên control plane; không tải về laptop.
+          - --kubeconfig
+          - /etc/kubernetes/admin.conf
+          # Giới hạn thời gian request để không chờ API vô hạn.
+          - --request-timeout=10s
+          - get
+          - --raw=/readyz
+      delegate_to: "{{ control_plane_host }}"
+      run_once: true
+      # Kết quả command có rc (exit code), stdout (đầu ra) và stderr (thông báo lỗi).
+      register: join_api_health
+      # command thường báo changed khi chạy; lệnh chỉ đọc này phải được ghi nhận không đổi.
+      changed_when: false
+      # >- ghép các dòng YAML thành một chuỗi biểu thức.
+      # Chỉ đạt khi exit code = 0 và nội dung sau khi bỏ khoảng trắng đầu/cuối là "ok".
+      failed_when: >-
+        join_api_health.rc != 0 or
+        (join_api_health.stdout | trim) != 'ok'
+
+    # loop chạy stat ba lần trên mỗi worker; item là đường dẫn của lần đang chạy.
+    - name: Kiểm dấu vết cluster trên từng worker
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        follow: false
+        # Chỉ tính checksum cho CA; hai file cấu hình còn lại chỉ kiểm sự tồn tại/loại file.
+        get_checksum: "{{ item == '/etc/kubernetes/pki/ca.crt' }}"
+        checksum_algorithm: sha256
+        get_mime: false
+      loop:
+        # Kubeconfig của kubelet: địa chỉ API và thông tin xác thực của node.
+        - /etc/kubernetes/kubelet.conf
+        # Chứng thư CA để nhận biết cluster; đây là chứng thư công khai.
+        - /etc/kubernetes/pki/ca.crt
+        # Cấu hình hoạt động của kubelet, khác với thông tin kết nối trong kubelet.conf.
+        - /var/lib/kubelet/config.yaml
+      # Với loop, register tạo danh sách .results theo đúng thứ tự ba đường dẫn trên.
+      register: worker_cluster_files
+
+    # Chỉ chấp nhận chưa có cấu hình hoặc có đủ cấu hình cùng cluster.
+    # assert kiểm các điều kiện trong that; gặp điều kiện sai thì dừng, không tự sửa/xóa file.
+    - name: Chặn cấu hình dở dang hoặc CA của cluster khác
+      ansible.builtin.assert:
+        that:
+          # isreg = file thường; default(false) coi trường thiếu là không đạt.
+          - control_plane_ca.stat.isreg | default(false)
+          # 0 file: chưa có ba dấu vết này. 3 file: cần đối chiếu tiếp.
+          # Có 1 hoặc 2 file có thể là cấu hình dở dang nên không cho join đè.
+          - present_files | int in [0, 3]
+          # Lọc file tồn tại -> lấy những mục không phải file thường -> đếm phải bằng 0.
+          # Điều này chặn đường dẫn là thư mục hoặc symlink, kể cả khi đường dẫn có tồn tại.
+          - worker_cluster_files.results | selectattr('stat.exists') | rejectattr('stat.isreg', 'equalto', true) | list | length == 0
+          # Worker mới được bỏ qua phép so CA. Nếu đã có cấu hình thì CA phải giống control plane.
+          # results[1] là mục thứ hai trong loop, tức /etc/kubernetes/pki/ca.crt.
+          - present_files | int == 0 or worker_cluster_files.results[1].stat.checksum | default('') == control_plane_ca.stat.checksum
+        fail_msg: Worker có cấu hình thiếu hoặc CA không khớp; dừng để kiểm tra, không join đè.
+        # Không in thông báo thành công dài của từng assert; lỗi vẫn hiện fail_msg.
+        quiet: true
+      vars:
+        # selectattr giữ các kết quả có stat.exists = true; list | length đếm số mục đó.
+        # Biến này chỉ phục vụ task assert hiện tại; int phía trên đảm bảo so sánh dạng số.
+        present_files: "{{ worker_cluster_files.results | selectattr('stat.exists') | list | length }}"
+
+    - name: Ghi nhận worker nào cần join
+      ansible.builtin.set_fact:
+        # true nếu chưa có cả ba file; false nếu có đủ và đã vượt qua kiểm CA ở trên.
+        # set_fact lưu biến cho từng host trong lần chạy Ansible; không ghi file trên worker.
+        # Không bật cacheable: không chủ động lưu kết quả này vào fact cache lâu dài.
+        worker_needs_join: "{{ worker_cluster_files.results | selectattr('stat.exists') | list | length == 0 }}"
+
+    # Chỉ đọc kubeconfig của worker đã có cấu hình; worker mới không có file để đọc.
+    # kubectl config view đọc file local trên worker, không gửi request tới Kubernetes API.
+    - name: Đọc địa chỉ API trong cấu hình worker đã có
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/kubectl
+          - config
+          - view
+          - --kubeconfig=/etc/kubernetes/kubelet.conf
+          # Chỉ giữ phần cấu hình của context đang được chọn trong kubeconfig.
+          - --minify
+          - -o
+          # Chỉ xuất địa chỉ server; không xuất toàn bộ kubeconfig hoặc thông tin xác thực.
+          - jsonpath={.clusters[0].cluster.server}
+      # when quyết định task có chạy không; worker mới sẽ thấy task này là skipped.
+      when: not worker_needs_join
+      register: existing_worker_api
+      changed_when: false
+
+    - name: Chặn worker đang trỏ tới API khác
+      ansible.builtin.assert:
+        that:
+          # Cùng CA chưa đủ: cấu hình còn phải trỏ tới đúng private endpoint dự kiến.
+          - existing_worker_api.stdout | trim == expected_api_server
+        fail_msg: Worker đang trỏ tới API khác; dừng để kiểm tra.
+        quiet: true
+      # Giữ cùng điều kiện với task đọc file để không dùng stdout của một task bị skipped.
+      when: not worker_needs_join
+
+    - name: Báo trạng thái cấu hình của worker
+      ansible.builtin.debug:
+        # inventory_hostname là alias worker trong inventory, không nhất thiết là hostname Ubuntu.
+        # Biểu thức if/else chọn thông báo theo worker_needs_join của chính worker đó.
+        # Cấu hình khớp chưa chứng minh node đã đăng ký trên API, Ready hoặc mạng Pod hoạt động.
+        # Những kiểm tra đó thuộc bước join/verify tiếp theo; bước 53 không thực hiện join.
+        msg: >-
+          {{ inventory_hostname }}:
+          {{ 'chưa có cấu hình cluster, cần join'
+             if worker_needs_join
+             else 'đã có cấu hình cùng CA và endpoint; bước tiếp sẽ kiểm node trên API' }}

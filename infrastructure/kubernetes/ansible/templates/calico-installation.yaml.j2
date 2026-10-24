@@ -1,0 +1,27 @@
+# Cấu hình mong muốn; Tigera Operator triển khai các thành phần mạng.
+apiVersion: operator.tigera.io/v1
+kind: Installation
+metadata:
+  name: default
+
+spec:
+  variant: Calico
+
+  cni:
+    type: Calico
+
+  calicoNetwork:
+    linuxDataplane: Iptables
+    bgp: Disabled
+
+    # Dùng private IP mà Kubernetes ghi nhận cho từng node.
+    nodeAddressAutodetectionV4:
+      kubernetes: NodeInternalIP
+
+    ipPools:
+      - name: default-ipv4-ippool
+        blockSize: 26
+        cidr: "{{ cluster_network.pod_cidr }}"
+        encapsulation: VXLAN
+        natOutgoing: Enabled
+        nodeSelector: all()

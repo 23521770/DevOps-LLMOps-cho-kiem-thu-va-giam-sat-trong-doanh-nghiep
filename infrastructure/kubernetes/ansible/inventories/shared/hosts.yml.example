@@ -1,0 +1,27 @@
+# Thay các REPLACE bằng dữ liệu live đã đối soát với đúng ba EC2 của Terraform.
+# Bản hosts.yml thật được Git ignore; không điền private key/token vào YAML.
+all:
+  children:
+    kubernetes:
+      vars:
+        ansible_connection: ssh
+        ansible_user: ubuntu
+        ansible_python_interpreter: /usr/bin/python3
+        ansible_ssh_private_key_file: ~/.ssh/nt548-g5-k8s-2026
+      children:
+        control_plane:
+          hosts:
+            control-plane:
+              ansible_host: REPLACE_CONTROL_PLANE_PUBLIC_IPV4
+              node_private_ip: REPLACE_CONTROL_PLANE_PRIVATE_IPV4
+              ec2_instance_id: REPLACE_CONTROL_PLANE_INSTANCE_ID
+        workers:
+          hosts:
+            worker-1:
+              ansible_host: REPLACE_WORKER_1_PUBLIC_IPV4
+              node_private_ip: REPLACE_WORKER_1_PRIVATE_IPV4
+              ec2_instance_id: REPLACE_WORKER_1_INSTANCE_ID
+            worker-2:
+              ansible_host: REPLACE_WORKER_2_PUBLIC_IPV4
+              node_private_ip: REPLACE_WORKER_2_PRIVATE_IPV4
+              ec2_instance_id: REPLACE_WORKER_2_INSTANCE_ID

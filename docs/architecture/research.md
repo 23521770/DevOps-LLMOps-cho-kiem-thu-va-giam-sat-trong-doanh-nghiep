@@ -2,7 +2,7 @@
 
 **Bổ sung nghiên cứu 20/10 — ba môi trường:** [environments.md](environments.md) tổng hợp quyết định shared cluster, namespace/RBAC/NetworkPolicy/quota, AppProjects, promotion và Terraform state với nguồn Kubernetes/Argo/HashiCorp/GitHub chính thức. Các ghi chép ngày 16/10 bên dưới là cơ sở nghiên cứu theo thời điểm; baseline môi trường hiện hành đọc tài liệu mới.
 
-Ngày đối chiếu: 16/10/2026. Áp dụng cho [kiến trúc tổng thể](overview.md); v0.2 bổ sung [audit repo](../evidence/reports/project-audit-2026-10-16.md) và [ràng buộc AWS Free plan/$200](aws-account-constraints.md). Các lựa chọn dịch vụ bên dưới cần đọc cùng profile lab, không phải danh sách dịch vụ đã được tài khoản cấp quyền.
+Ngày đối chiếu: 16/10/2026. Áp dụng cho [kiến trúc tổng thể](overview.md); v0.2 bổ sung [audit repo](../archive/reports/rag-review-history.md#repository-16-10) và [ràng buộc AWS Free plan/$200](aws-account-constraints.md). Các lựa chọn dịch vụ bên dưới cần đọc cùng profile lab, không phải danh sách dịch vụ đã được tài khoản cấp quyền.
 
 > **Cập nhật 20/10/2026:** các nguồn EKS trong bản nghiên cứu gốc giữ để đối chiếu, không còn là hướng dẫn cấu hình hiện hành. Baseline hiện tại và các ràng buộc cloud integration được ghi ở [Kubernetes trên ba EC2](../engineering/infrastucture/kubernetes-on-ec2.md).
 
@@ -121,7 +121,7 @@ Các URL dưới đây được đọc/đối chiếu trong ngày 16/10/2026. T�
 
 ## 5. Các giới hạn chưa được giải quyết bằng nghiên cứu giấy
 
-- Cập nhật 21/10: đã bỏ EKS trong baseline; discovery API xác nhận Free plan ACTIVE, credit 199.27 USD, expiry và điều kiện type/AMI/quota Singapore. Chưa tạo EC2 hoặc kiểm tra quyền/model/profile khác; phân biệt snapshot mới trong [AWS constraints](aws-account-constraints.md) với bối cảnh nghiên cứu EKS trước đây.
+- Cập nhật 23/10: đã bỏ EKS; discovery/credit/type/AMI/quota là snapshot có ngày trong [AWS constraints](aws-account-constraints.md). [Compute apply và recovery](../archive/reports/infrastructure-history.md#recovery) là bằng chứng lịch sử. Ansible có source/hướng dẫn cạnh code; kết quả local/remote trên máy mới giữ tại [checklist](../evidence/README.md). Chưa có cluster Ready; quyền/model/profile khác vẫn cần kiểm.
 - Chưa xác minh Python/dependency tương thích, image size/RAM, runner capacity và startup time.
 - Chưa chạy corpus coverage, judge calibration, benchmark hoặc quality gate thật cho bản kiến trúc này.
 - Chưa có thử nghiệm EKS persistent storage, backup/restore, rollout/rollback hoặc SLO dài ngày.
@@ -138,3 +138,16 @@ Những giới hạn này được đưa thành decision/deep dive trong tài li
 - [AWS EBS CSI installation](https://github.com/kubernetes-sigs/aws-ebs-csi-driver/blob/master/docs/install.md): tích hợp storage ngoài EKS managed add-on.
 - [AWS NAT instances](https://docs.aws.amazon.com/vpc/latest/userguide/VPC_NAT_Instance.html): NAT EC2 riêng là tài nguyên bổ sung ngoài ba máy Kubernetes, nếu được chọn.
 - Cấu hình public/private, số AZ, egress, workload identity và Kubernetes/CNI version vẫn Open; nghiên cứu này không xác nhận triển khai AWS hoặc phép đo mới.
+
+## Bổ sung nghiên cứu Ansible ngày 21/10/2026
+
+Quyết định áp dụng cho nhóm: Terraform quản lý AWS, Ansible từ Ubuntu WSL cấu hình OS/runtime/bootstrap Kubernetes, Argo CD tiếp nhận workload sau handoff. [Thiết kế và tiêu chí nghiệm thu](../engineering/infrastucture/ansible-bootstrap.md) là nguồn hiện hành; đoạn platform 20/10 phía trên giữ bối cảnh của ngày đó. Profile public một AZ và ba EC2 nay đã có evidence riêng.
+
+- [Installation/control and managed nodes](https://docs.ansible.com/projects/ansible/latest/installation_guide/intro_installation.html): controller WSL; managed EC2 dùng SSH/Python, không cần thêm Ansible controller EC2.
+- [Playbooks và idempotency](https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_intro.html): cấu hình có thể review/chạy lại; command init/join vẫn cần guard và verify theo trạng thái thực.
+- [Inventory](https://docs.ansible.com/projects/ansible/latest/inventory_guide/intro_inventory.html): groups/host variables; một inventory shared cho cùng cluster, không biến ba app namespaces thành ba cluster.
+- [Check/diff mode](https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_checkmode.html): mô phỏng theo hỗ trợ module; không thay apply/verify hoặc tương đương saved Terraform plan.
+- [Ping module](https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/ping_module.html): kiểm transport/login/Python; quyền sudo và Kubernetes kiểm riêng.
+- [Handlers](https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_handlers.html): tác vụ khi được notify do thay đổi, hữu ích cho service restart.
+
+Đợt nghiên cứu/docs này không cài Ansible, không tạo playbook, không gọi AWS/SSH hoặc sửa Terraform. Pin versions/CNI/endpoint và kết quả controller/preflight/apply/rerun sẽ bổ sung khi triển khai.

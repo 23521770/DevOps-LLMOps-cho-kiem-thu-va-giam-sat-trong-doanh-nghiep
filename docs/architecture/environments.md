@@ -87,12 +87,14 @@ contracts/                   # schema candidate/release/deployment/evaluation
 | Phạm vi | Chủ sở hữu công cụ | Người chịu trách nhiệm |
 |---|---|---|
 | Backend, VPC/subnets/routes/SG, ba EC2, AWS IAM/ECR/storage resources | Terraform | Lân; Kiệt review cost, Vân review identity |
-| OS/containerd/kubeadm/CNI, ban đầu đưa Argo lên | Bootstrap automation đã chọn | Lân + Phúc |
+| OS/containerd/kubeadm/CNI, ban đầu đưa Argo lên | Ansible từ Ubuntu WSL, một inventory `shared`; [thiết kế](../engineering/infrastucture/ansible-bootstrap.md). 23/10 có preflight cụm A, còn roles cấu hình và kết quả remote | Lân, Phúc review |
 | Namespace labels, quota, LimitRange, RBAC, NetworkPolicy | GitOps platform app sau bootstrap handoff | Phúc; Lân/Vân review, app contributors không tự sửa guard |
 | Ba ứng dụng và dependencies riêng của môi trường | Argo CD | Phúc rollout; Phú bàn giao runtime/data; Vân promotion |
 | Trace/metric/log/evaluation views | GitOps cấu hình backend và app instrumentation | Kiệt + Phú; Phúc review SLI |
 
 Mỗi object thật có một nơi sở hữu. Không cho Terraform Kubernetes/Helm provider và Argo cùng quản lý namespace/chart đó. Data content được ingestion quản lý theo contract, Argo không sở hữu từng vector.
+
+Ba nhóm host Ansible `kubernetes`/`control_plane`/`workers` thể hiện vai trò máy của cùng cluster, không phải ba app env. Khi CNI hoặc Argo được bàn giao từ bootstrap sang GitOps, phải tắt task Ansible ghi object đó; không để hai lớp cùng reconcile.
 
 State key đề xuất: `nt548/shared/infrastructure.tfstate`; bootstrap key vẫn riêng. Không dùng ba Terraform workspaces dev/staging/production cho root ba EC2 rồi apply ba lần. CLI workspace tách state, không tự tách credentials/access controls. [HashiCorp workspaces](https://developer.hashicorp.com/terraform/cli/workspaces).
 

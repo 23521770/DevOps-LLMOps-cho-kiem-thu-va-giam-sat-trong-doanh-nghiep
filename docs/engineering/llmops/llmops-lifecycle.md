@@ -73,7 +73,7 @@ Phần cần đào sâu nhất so với ghi chú là **sự gắn kết giữa c
 | Evaluation/deploy workflows có bước `echo` placeholder | Có vị trí để nối công việc | Chưa chạy evaluator hoặc deployment thực |
 | Nhiều tài liệu kiến trúc, CI/CD và SRE | Đã có định hướng | Cần một đường đi có đầu ra đủ cho phần sau và bằng chứng thực thi |
 
-Kết quả 18 test prototype, 17 test verify, 4 test chunking và lỗi root CI nằm trong [audit ngày 16/10](../../evidence/reports/project-audit-2026-10-16.md); không gắn các kết quả lịch sử đó thành kết quả test mới của tài liệu này. Thông tin EKS từng dùng được thuộc bối cảnh cũ; ngày 20/10 đã chốt bỏ EKS, chưa kiểm kê hạ tầng live.
+Kết quả 18 test prototype, 17 test verify, 4 test chunking và lỗi root CI nằm trong [audit ngày 16/10](../../archive/reports/rag-review-history.md#repository-16-10); không gắn các kết quả lịch sử đó thành kết quả test mới của tài liệu này. Thông tin EKS từng dùng được thuộc bối cảnh cũ; ngày 20/10 đã chốt bỏ EKS, chưa kiểm kê hạ tầng live.
 
 ## 4. Hình dung hệ thống bằng bốn vòng vận hành
 
@@ -530,4 +530,4 @@ Các nguồn chính thức dưới đây hỗ trợ nguyên tắc hoặc khả n
 | [GitHub — OIDC in AWS](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws) | Danh tính tạm và trust policy cho workflow cloud |
 | [Argo CD — Automated sync](https://argo-cd.readthedocs.io/en/stable/user-guide/auto_sync/) | Reconcile và giới hạn rollback khi auto-sync bật |
 
-Đầu vào nội bộ: ghi chú do người dùng gửi ngày 17/10/2026; [audit 16/10](../../evidence/reports/project-audit-2026-10-16.md); source/workflows ở snapshot nêu tại mục 3; kiến trúc, kế hoạch và hướng dẫn hiện có. Không chạy model trả phí, không thay cấu hình AWS và không triển khai code trong đợt viết tài liệu này.
+Đầu vào nội bộ: ghi chú do người dùng gửi ngày 17/10/2026; [audit 16/10](../../archive/reports/rag-review-history.md#repository-16-10); source/workflows ở snapshot nêu tại mục 3; kiến trúc, kế hoạch và hướng dẫn hiện có. Không chạy model trả phí, không thay cấu hình AWS và không triển khai code trong đợt viết tài liệu này.
