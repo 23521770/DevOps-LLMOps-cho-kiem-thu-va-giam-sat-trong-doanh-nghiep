@@ -1,0 +1,23 @@
+# Overlay dev: namespace, cấu hình và release do CI promote (component release/).
+# Người phụ trách GitOps sở hữu file này; CI chỉ ghi release/kustomization.yaml và release/release.json.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: rag-dev
+labels:
+  - pairs:
+      app.kubernetes.io/environment: dev
+resources:
+  - ../../apps/rag/base
+components:
+  - release
+configMapGenerator:
+  - name: rag-api-config
+    literals:
+      - ENVIRONMENT=dev
+      - RAG_TRAFFIC_CLASS=synthetic
+      - USE_MOCK_EMBEDDING=true
+      # Pod chưa có AWS identity để gọi Bedrock (A11 còn mở); đổi khi workload identity và provider được chốt.
+      - LLM_PROVIDER=mock
+      # Mỗi Pod tự nạp mẫu corpus vào Qdrant in-memory; đổi sang Qdrant riêng của môi trường khi đã có StatefulSet.
+      - QDRANT_MODE=memory
+      - OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://phoenix.llmops.svc.cluster.local:6006/v1/traces

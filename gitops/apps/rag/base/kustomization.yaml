@@ -1,0 +1,12 @@
+# Workload RAG API dùng chung cho ba môi trường; overlay chọn namespace, cấu hình và image.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+labels:
+  - pairs:
+      app.kubernetes.io/name: rag-api
+      app.kubernetes.io/part-of: nt548-llmops
+    includeSelectors: true
+resources:
+  - serviceaccount.yaml
+  - deployment.yaml
+  - service.yaml

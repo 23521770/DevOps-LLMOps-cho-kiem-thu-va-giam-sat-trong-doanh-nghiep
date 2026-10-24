@@ -1,0 +1,16 @@
+{
+  "schema_version": "deployment-binding/v1",
+  "environment": "dev",
+  "status": "not-promoted",
+  "source_commit": null,
+  "image": {
+    "repository": "000000000000.dkr.ecr.ap-southeast-1.amazonaws.com/nt548/rag-api",
+    "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "tag": null
+  },
+  "candidate_uri": null,
+  "evaluation": null,
+  "promoted_from": null,
+  "promoted_by": null,
+  "promoted_at": null
+}

@@ -1,0 +1,38 @@
+# Overlay production: namespace, cấu hình và release do CI promote (component release/).
+# Người phụ trách GitOps sở hữu file này; CI chỉ ghi release/kustomization.yaml và release/release.json.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: rag-production
+labels:
+  - pairs:
+      app.kubernetes.io/environment: production
+resources:
+  - ../../apps/rag/base
+components:
+  - release
+configMapGenerator:
+  - name: rag-api-config
+    literals:
+      - ENVIRONMENT=production
+      - RAG_TRAFFIC_CLASS=synthetic
+      - USE_MOCK_EMBEDDING=false
+      # Pod chưa có AWS identity để gọi Bedrock (A11 còn mở); đổi khi workload identity và provider được chốt.
+      - LLM_PROVIDER=mock
+      # Mỗi Pod tự nạp mẫu corpus vào Qdrant in-memory; đổi sang Qdrant riêng của môi trường khi đã có StatefulSet.
+      - QDRANT_MODE=memory
+      - OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://phoenix.llmops.svc.cluster.local:6006/v1/traces
+# BKAI thật + torch cần nhiều RAM hơn mock; số tạm, chốt sau khi đo (đo cùng 3 môi trường trên 2 worker).
+patches:
+  - target:
+      kind: Deployment
+      name: rag-api
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests:
+            cpu: 500m
+            memory: 1536Mi
+          limits:
+            cpu: "2"
+            memory: 3Gi

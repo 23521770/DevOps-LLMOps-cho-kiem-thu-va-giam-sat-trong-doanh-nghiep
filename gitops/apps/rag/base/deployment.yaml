@@ -1,0 +1,81 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rag-api
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  template:
+    spec:
+      serviceAccountName: rag-api
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: rag-api
+          # Tên logic; component release/ của từng môi trường thay bằng ECR repository@digest.
+          image: rag-api
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: rag-api-config
+            - configMapRef:
+                name: rag-api-release
+          # Số tạm để schedule được; Lân/Kiệt chốt sau khi đo RAM BKAI + torch thực tế.
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 1536Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          # Server chỉ nhận kết nối sau khi tải model và nạp corpus, nên startup probe cho tối đa ~10 phút
+          # trước khi liveness được áp dụng. Liveness không gọi Qdrant/LLM (xem health-checks.md).
+          startupProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          # Timeout rộng hơn readiness: embedding trên CPU có thể làm /health/live chậm lúc tải cao,
+          # và restart vì quá tải chỉ làm mất cache model.
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          volumeMounts:
+            - name: cache
+              mountPath: /var/cache/rag
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: cache
+          emptyDir:
+            sizeLimit: 2Gi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
