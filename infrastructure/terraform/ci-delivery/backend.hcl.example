@@ -1,0 +1,7 @@
+# Sao chép thành backend.hcl (đã được .gitignore) rồi điền bucket/region/account đã xác minh.
+bucket              = "uit-nt548-g5-llmops-tfstate-2026-a7c9"
+key                 = "nt548/ci-delivery/terraform.tfstate"
+region              = "ap-southeast-1"
+allowed_account_ids = ["REPLACE_WITH_12_DIGIT_ACCOUNT_ID"]
+encrypt             = true
+use_lockfile        = true

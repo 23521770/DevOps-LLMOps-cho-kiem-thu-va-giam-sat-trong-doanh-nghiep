@@ -1,0 +1,13 @@
+# Sao chép thành ci-delivery.tfvars (đã được .gitignore). Không chứa credentials.
+aws_region            = "ap-southeast-1"
+aws_account_id        = "REPLACE_WITH_12_DIGIT_ACCOUNT_ID"
+owner                 = "REPLACE_WITH_ACCOUNTABLE_OWNER"
+evidence_bucket_name  = "replace-with-globally-unique-evidence-bucket"
+github_repository     = "23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep"
+
+# Đặt false nếu account đã có OIDC provider token.actions.githubusercontent.com (mỗi account chỉ có một).
+create_github_oidc_provider = true
+
+# Để trống tới khi Phú chốt model generator/judge cho evaluation; role evaluate khi đó chưa gọi được Bedrock.
+# Ví dụ cho inference profile: profile ARN + foundation model ARN ở các region mà profile định tuyến tới.
+bedrock_model_arns = []
