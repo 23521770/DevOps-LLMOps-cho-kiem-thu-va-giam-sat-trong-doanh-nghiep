@@ -43,7 +43,7 @@ class RAGConfig:
     embedding_device: str = env("EMBEDDING_DEVICE", "cpu")
     embedding_cache_path: str = env("EMBEDDING_CACHE_PATH", str(PROJECT_DIR / ".hf-cache"))
     embedding_batch_size: int = env_int("EMBEDDING_BATCH_SIZE", 8)
-    use_pyvi: bool = True
+    use_pyvi: bool = env_bool("USE_PYVI", True)
     use_mock_embedding: bool = env_bool("USE_MOCK_EMBEDDING", False)
     chunk_max_tokens: int = 224
     chunk_overlap_tokens: int = 32

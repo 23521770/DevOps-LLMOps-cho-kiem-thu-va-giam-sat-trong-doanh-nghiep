@@ -1,0 +1,11 @@
+.git
+**/.env
+**/.venv
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.hf-cache
+**/qdrant_storage
+**/outputs
+datasets_raw/*
+!datasets_raw/bidding_knowledge_corpus.jsonl
