@@ -1,17 +1,4 @@
 # Phiên bản direct dependencies đã dùng kiểm thử prototype trên Python 3.11.
-qdrant-client==1.19.1
-sentence-transformers==6.0.0
-transformers==5.13.1
-torch==2.7.1
-pyvi==0.1.1
-boto3==1.43.36
-openai==2.54.0
-requests==2.34.2
-python-dotenv==1.2.2
+# Runtime tách riêng để image không chứa công cụ test.
+-r requirements_runtime.txt
 pytest==9.1.1
-fastapi==0.115.12
-uvicorn[standard]==0.34.2
-prometheus-client==0.22.1
-opentelemetry-api==1.33.1
-opentelemetry-sdk==1.33.1
-opentelemetry-exporter-otlp-proto-http==1.33.1

@@ -12,6 +12,10 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt
 COPY rag_prototype/ /app/rag_prototype/
 COPY datasets_raw/bidding_knowledge_corpus.jsonl /app/datasets_raw/bidding_knowledge_corpus.jsonl
 
+# Chạy bằng user không phải root; demo mock không cần ghi vào thư mục ứng dụng.
+RUN groupadd --gid 10001 app && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin app
+USER 10001:10001
+
 EXPOSE 8000
 
 CMD ["uvicorn", "rag_prototype.service:app", "--host", "0.0.0.0", "--port", "8000"]

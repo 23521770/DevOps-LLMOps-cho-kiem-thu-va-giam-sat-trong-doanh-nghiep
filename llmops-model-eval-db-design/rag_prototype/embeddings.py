@@ -50,7 +50,8 @@ class EmbeddingManager:
     def _generate_deterministic_vector(self, text):
         vec = [0.0] * self.vector_dim
         for tok in re.findall(r"\w+", text.lower()):
-            digest = hashlib.md5(tok.encode("utf-8")).digest()
+            # md5 chỉ để băm token vào vị trí vector mock, không dùng cho bảo mật.
+            digest = hashlib.md5(tok.encode("utf-8"), usedforsecurity=False).digest()
             idx = int.from_bytes(digest[:4], "big") % self.vector_dim
             vec[idx] += 1.0
         norm = math.sqrt(sum(x*x for x in vec))
