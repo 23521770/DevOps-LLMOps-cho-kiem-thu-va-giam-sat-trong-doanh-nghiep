@@ -10,7 +10,7 @@ dependencies = []
 
 [project.optional-dependencies]
 dev = [
-    "pytest>=8,<9",
+    "pytest>=8,<10",
     "build>=1,<2",
 ]
 
@@ -18,4 +18,28 @@ dev = [
 where = ["src"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+# Một lệnh `python -m pytest` từ gốc repo chạy cả ba bộ test: package gốc + gate,
+# RAG prototype (mock) và công cụ đối soát evidence. `ci` được import từ gốc repo.
+testpaths = [
+    "tests",
+    "llmops-model-eval-db-design/rag_prototype/tests",
+    "llmops-model-eval-db-design/verify",
+]
+pythonpath = ["src", "."]
+
+[tool.ruff]
+target-version = "py311"
+extend-exclude = ["llmops-model-eval-db-design/crawl_dataset"]
+
+[tool.ruff.lint]
+# Chỉ chặn lỗi có thể làm hỏng chương trình (cú pháp, tên chưa định nghĩa);
+# không ép style lên code hiện có.
+select = ["E9", "F63", "F7", "F82"]
+
+[tool.bandit]
+exclude_dirs = [
+    "tests",
+    "llmops-model-eval-db-design/rag_prototype/tests",
+    "llmops-model-eval-db-design/verify/test_verify_evidence.py",
+    "llmops-model-eval-db-design/crawl_dataset",
+]
