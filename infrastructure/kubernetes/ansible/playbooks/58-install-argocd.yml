@@ -1,0 +1,111 @@
+---
+# Kiểm lại kết nối, cluster và checksum bằng cụm 57 trước khi cài.
+- name: Chuẩn bị đầu vào cho bước cài Argo CD
+  ansible.builtin.import_playbook: 57-prepare-argocd.yml
+
+- name: Cài và kiểm Argo CD trên cluster lab
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  become_method: sudo
+  become_flags: "-H -n"
+  any_errors_fatal: true
+
+  vars_files:
+    - ../vars/argocd.yml
+
+  vars:
+    kubectl_argv: [/usr/bin/kubectl, --kubeconfig, /etc/kubernetes/admin.conf]
+    argocd_manifest: "{{ argocd_manifest_dir }}/install.yaml"
+
+    # Danh sách đã đối chiếu với manifest 3.5.6 được pin ở cụm 57.
+    argocd_workloads:
+      - deployment/argocd-applicationset-controller
+      - deployment/argocd-dex-server
+      - deployment/argocd-notifications-controller
+      - deployment/argocd-redis
+      - deployment/argocd-repo-server
+      - deployment/argocd-server
+      - statefulset/argocd-application-controller
+
+  tasks:
+    - name: Kiểm namespace argocd đã tồn tại chưa
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['get', 'namespace', 'argocd', '--ignore-not-found=true', '-o', 'json', '--request-timeout=30s'] }}"
+      register: argocd_namespace
+      changed_when: false
+
+    # Dừng nếu namespace hiện có không thuộc quy trình bootstrap này.
+    - name: Chặn tiếp quản nhầm bộ cài Argo CD đã có
+      ansible.builtin.assert:
+        that:
+          - ((argocd_namespace.stdout | from_json).metadata.labels | default({})).get('app.kubernetes.io/managed-by', '') == 'nt548-bootstrap'
+        fail_msg: "Namespace argocd đã có nhưng thiếu nhãn nt548-bootstrap. Cần kiểm nguồn quản lý trước khi tiếp tục."
+        quiet: true
+      when: (argocd_namespace.stdout | trim) != ''
+
+    # Phải có namespace trước khi diff các resource nằm bên trong nó.
+    - name: Tạo namespace argocd cho lần cài đầu
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['create', '-f', '-', '--request-timeout=30s'] }}"
+        stdin: |
+          apiVersion: v1
+          kind: Namespace
+          metadata:
+            name: argocd
+            labels:
+              app.kubernetes.io/managed-by: nt548-bootstrap
+      when: (argocd_namespace.stdout | trim) == ''
+      changed_when: true
+
+    # Diff có thể chứa Secret; chỉ sử dụng mã thoát, không in nội dung.
+    - name: So sánh manifest với trạng thái cluster
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['-n', 'argocd', 'diff', '--server-side', '--field-manager=nt548-argocd', '-f', argocd_manifest, '--request-timeout=60s'] }}"
+      register: argocd_diff
+      changed_when: false
+      failed_when: false
+      no_log: true
+
+    # 0 = giống, 1 = có khác biệt; mã khác phải dừng trước apply.
+    - name: Kiểm mã thoát của bước diff
+      ansible.builtin.assert:
+        that:
+          - argocd_diff.rc in [0, 1]
+        fail_msg: "kubectl diff trả mã {{ argocd_diff.rc }}; đã dừng trước apply."
+        quiet: true
+
+    # Server-side apply tránh giới hạn annotation của các CRD lớn.
+    - name: Apply bộ cài khi có khác biệt
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['-n', 'argocd', 'apply', '--server-side', '--field-manager=nt548-argocd', '-f', argocd_manifest, '--request-timeout=60s'] }}"
+      when: argocd_diff.rc == 1
+      changed_when: true
+
+    - name: Chờ Kubernetes đăng ký ba loại resource của Argo CD
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['wait', '--for=condition=Established', 'crd/applications.argoproj.io', 'crd/applicationsets.argoproj.io', 'crd/appprojects.argoproj.io', '--timeout=120s', '--request-timeout=130s'] }}"
+      changed_when: false
+
+    # Kiểm trạng thái sẵn sàng của workload, không chỉ Pod Running.
+    - name: Chờ các thành phần Argo CD hoạt động
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['-n', 'argocd', 'rollout', 'status', item, '--timeout=300s', '--request-timeout=310s'] }}"
+      loop: "{{ argocd_workloads }}"
+      changed_when: false
+
+    - name: Đọc kiểu Service của giao diện Argo CD
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['-n', 'argocd', 'get', 'service', 'argocd-server', '-o', 'json', '--request-timeout=30s'] }}"
+      register: argocd_server_service
+      changed_when: false
+
+    - name: Xác nhận Service giữ kiểu ClusterIP của profile lab
+      ansible.builtin.assert:
+        that:
+          - (argocd_server_service.stdout | from_json).spec.type == 'ClusterIP'
+        quiet: true
+
+    - name: Tóm tắt phạm vi đã cài
+      ansible.builtin.debug:
+        msg: "Argo CD {{ argocd_version }}: ba CRD Established, sáu Deployment và một StatefulSet rollout đạt; Service giao diện là ClusterIP. Chưa kiểm đăng nhập, kết nối Git hoặc triển khai ba môi trường ứng dụng."

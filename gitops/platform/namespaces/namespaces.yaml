@@ -1,0 +1,32 @@
+# Ba môi trường ứng dụng dùng chung một cluster.
+# Namespace riêng chưa thay thế NetworkPolicy, RBAC hoặc tách dữ liệu.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: rag-dev
+  labels:
+    app.kubernetes.io/part-of: nt548-llmops
+    environment: dev
+  annotations:
+    # Giữ namespace khi Argo prune hoặc xóa Application theo cascade.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: rag-staging
+  labels:
+    app.kubernetes.io/part-of: nt548-llmops
+    environment: staging
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: rag-production
+  labels:
+    app.kubernetes.io/part-of: nt548-llmops
+    environment: production
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false

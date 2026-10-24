@@ -1,0 +1,68 @@
+---
+# Dùng lại bước kiểm SSH, Python, sudo và danh tính ba máy.
+- name: Kiểm kết nối trước khi chuẩn bị Argo CD
+  ansible.builtin.import_playbook: 00-preflight.yml
+
+- name: Kiểm cluster và chuẩn bị bộ cài Argo CD
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  become_method: sudo
+  become_flags: "-H -n"
+  any_errors_fatal: true
+
+  vars_files:
+    - ../vars/argocd.yml
+
+  vars:
+    kubectl_argv: [/usr/bin/kubectl, --kubeconfig, /etc/kubernetes/admin.conf]
+
+  tasks:
+    - name: Kiểm Kubernetes API sẵn sàng
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['get', '--raw=/readyz', '--request-timeout=15s'] }}"
+      register: api_health
+      changed_when: false
+      failed_when: api_health.rc != 0 or (api_health.stdout | trim) != 'ok'
+
+    # Chỉ đọc trạng thái, không init hoặc join lại.
+    - name: Chờ ba node trong inventory Ready
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['wait', '--for=condition=Ready', 'node/' + item, '--timeout=120s', '--request-timeout=130s'] }}"
+      loop: "{{ groups.kubernetes }}"
+      changed_when: false
+
+    - name: Chờ CoreDNS hoạt động
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['-n', 'kube-system', 'rollout', 'status', 'deployment/coredns', '--timeout=180s', '--request-timeout=190s'] }}"
+      changed_when: false
+
+    - name: Chờ Calico trên các node hoạt động
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['-n', 'calico-system', 'rollout', 'status', 'daemonset/calico-node', '--timeout=180s', '--request-timeout=190s'] }}"
+      changed_when: false
+
+    # Lưu riêng theo phiên bản để bước sau dùng lại đúng file.
+    - name: Tạo thư mục chứa manifest Argo CD
+      ansible.builtin.file:
+        path: "{{ argocd_manifest_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    # File đúng checksum đã có thì không tải/ghi lại.
+    - name: Tải manifest chính thức và kiểm SHA-256
+      ansible.builtin.get_url:
+        url: "{{ argocd_manifest_url }}"
+        dest: "{{ argocd_manifest_dir }}/install.yaml"
+        checksum: "sha256:{{ argocd_manifest_sha256 }}"
+        owner: root
+        group: root
+        mode: "0644"
+        validate_certs: true
+        timeout: 60
+
+    - name: Tóm tắt phạm vi đã thực hiện
+      ansible.builtin.debug:
+        msg: "Cluster đạt kiểm tra sẵn sàng; bộ cài Argo CD {{ argocd_version }} ở {{ argocd_manifest_dir }}/install.yaml. Chưa apply Argo CD hoặc tạo ba môi trường."

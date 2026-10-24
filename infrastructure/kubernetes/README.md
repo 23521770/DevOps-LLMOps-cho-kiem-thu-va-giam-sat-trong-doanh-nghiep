@@ -553,3 +553,17 @@ python -m unittest discover -s infrastructure/kubernetes/tests -p test_control_p
 Fixtures dùng Ansible thật với file/package/CRI/API/init mô phỏng. Kiểm init đúng một máy, chạy lại không đổi nhưng vẫn hỏi API, dừng trước write nếu runtime/package/worker/mạng sai, chặn init dở, config/receipt drift và không báo thành công khi API/Pod/identity sai. Không có SSH/AWS, kubeadm init hoặc daemon thực trong tests. Schema template được kiểm riêng bằng kubeadm binary đã pin trong temp; kết quả cụ thể giữ ở checklist.
 
 Tiếp theo là pin/cài CNI và join worker bằng token ngắn hạn; nghiệm thu ba node Ready, DNS, Pod-to-Pod và NetworkPolicy sau đó. Chưa có playbook cho những bước ấy trong D1, chưa có HA, workload hoặc Argo CD được nghiệm thu.
+
+## 10. Mở giao diện Argo CD từ laptop
+
+**Owner:** Lân/Phúc. Sau khi bước cài Argo CD đạt, dùng [scripts/argocd/open-ui.sh](scripts/argocd/open-ui.sh) trong **Ubuntu WSL trên laptop**, từ gốc repo. Đây là thao tác truy cập Kubernetes; thư mục `ansible/scripts/` dành cho công cụ chuẩn bị controller và inventory.
+
+Đầu vào: public IPv4 hiện tại của control plane, key `$HOME/.ssh/nt548-g5-k8s-2026`, SSH host key đã xác minh, các lệnh `ssh`, `base64`, `openssl`. Trên control plane cần sudo không tương tác và Argo CD đã chạy với chứng chỉ mặc định của bước 58. Thay IP ví dụ bằng IP trong inventory đã cập nhật:
+
+```bash
+bash infrastructure/kubernetes/scripts/argocd/open-ui.sh <PUBLIC_IP_CONTROL_PLANE>
+```
+
+`<PUBLIC_IP_CONTROL_PLANE>` là chỗ điền giá trị, không gõ nguyên dấu `< >`. Script đọc riêng chứng chỉ công khai `tls.crt`, in SHA-256 fingerprint rồi nối `127.0.0.1:8443` trên laptop qua SSH tới `127.0.0.1:8080` trên EC2; `kubectl port-forward` nối tiếp tới Service `argocd-server:443`. Khi thấy dòng `Forwarding`, mở `https://localhost:8443`. Với chứng chỉ tự ký, đối chiếu fingerprint trình duyệt với terminal trước khi xác nhận tin cậy cho site lab. Script không lấy mật khẩu, đổi Service/SG, apply manifest hoặc sao chép kubeconfig về laptop.
+
+Giữ terminal mở; `Ctrl+C` để dừng, chạy lại cùng lệnh để mở lại. Chỉ mở một phiên với các cổng này; cổng đang bận sẽ báo lỗi. Exit `1` khi kiểm đầu vào/công cụ/key hoặc đọc chứng chỉ lỗi; SSH giữ mã thoát của nó, thường `255` khi kết nối hoặc mở tunnel lỗi, `0` khi kết thúc bình thường. Mở tunnel thành công chưa chứng minh đăng nhập hoặc đồng bộ Git thành công.
