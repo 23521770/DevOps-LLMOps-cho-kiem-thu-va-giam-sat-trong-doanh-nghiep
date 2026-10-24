@@ -1,0 +1,4 @@
+# Công cụ kiểm tra chạy trong CI (không thuộc runtime của ứng dụng).
+ruff==0.17.2
+bandit==1.9.4
+pip-audit==2.10.1

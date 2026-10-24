@@ -1,0 +1,9 @@
+{
+  "enabled": false,
+  "aws_region": "ap-southeast-1",
+  "aws_account_id": "000000000000",
+  "ecr_repository": "nt548/rag-api",
+  "publish_role_arn": "",
+  "evaluate_role_arn": "",
+  "evidence_bucket": ""
+}
