@@ -1,0 +1,28 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-metrics-server
+  namespace: argocd
+  labels:
+    app.kubernetes.io/managed-by: nt548-bootstrap
+  # Không thêm finalizer cascade để tránh xóa workload khi xóa Application.
+spec:
+  project: nt548-platform-metrics
+  sources:
+    - repoURL: https://kubernetes-sigs.github.io/metrics-server/
+      chart: metrics-server
+      targetRevision: 3.14.0
+      helm:
+        releaseName: metrics-server
+        valueFiles:
+          - $values/gitops/platform/metrics-server/values.yaml
+    - repoURL: git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    # Chỉ sync thủ công sau khi xem diff và version chart/values.
+    syncOptions:
+      - FailOnSharedResource=true

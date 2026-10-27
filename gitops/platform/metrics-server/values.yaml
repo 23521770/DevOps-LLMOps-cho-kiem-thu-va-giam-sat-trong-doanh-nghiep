@@ -1,0 +1,56 @@
+# Sinh bởi playbook 66 từ CA công khai trong Secret; không sửa tay file values.yaml tạo ra.
+# File này là mẫu local, Argo CD chỉ đọc values.yaml đã commit lên Git.
+replicas: 1
+
+apiService:
+  create: true
+  # Kubernetes API phải kiểm chứng chỉ của Metrics Server.
+  insecureSkipTLSVerify: false
+  caBundle: |
+    -----BEGIN CERTIFICATE-----
+    MIIENTCCAp2gAwIBAgIUFJThPnGq264V6rTWHKlTVPscXm8wDQYJKoZIhvcNAQEL
+    BQAwIjEgMB4GA1UEAwwXbnQ1NDgtbWV0cmljcy1zZXJ2ZXItY2EwHhcNMjYxMDI3
+    MDk1NTM3WhcNMjcxMDI3MDk1NTM3WjAiMSAwHgYDVQQDDBdudDU0OC1tZXRyaWNz
+    LXNlcnZlci1jYTCCAaIwDQYJKoZIhvcNAQEBBQADggGPADCCAYoCggGBALJWrCzL
+    fZE3jzt80rIrUVe0+sASdwqiVrRPJau79LUf/CGxC3oa1jgN3jdZ04xhbXpoe3KY
+    9iPq1j/6dw/68lagu8uzKwY8X1X6bjxoIjdEKaNjhh0eua0K/igQyV0IUlp/bD6H
+    /IhlY1YHhHZ/Cs9VyyvetP00+fUmk7uL4GBJoRflahmAAdBC0TGvuj5HWsr5oFBe
+    vCthNAWHYeSAhchezDi6Nu9cpXqibdBJcXhjM7+ngPWuLQFbvO+z2D1Untc7t51Q
+    hQCLbQFsh5h2MUc7dIZhAuMPyHlRi+lQkZzRvalIkkyA7VDWiUUD7zZ5EIJP8bEa
+    gR5CTHtG/PFbB/sE+9Evdvsy3+HDJz9u76WADRgU33iwvL5NVfmDBO5a1kbzMl03
+    dyN4Dq8sAoerN/wK1huVAsehR4t0alJWYV0p5Ox0xYlfNz6LCSoq6CZMwgw0era1
+    MKPxZJRRLhQw/I3XHdUBt2RHqi7cP1uoavm8aU/mAVLesSCyTe/CxGdJNwIDAQAB
+    o2MwYTAdBgNVHQ4EFgQUbNvzbj6JYTF5ZSWKHKAFD8Cp5E8wHwYDVR0jBBgwFoAU
+    bNvzbj6JYTF5ZSWKHKAFD8Cp5E8wDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8E
+    BAMCAQYwDQYJKoZIhvcNAQELBQADggGBAAa4/dnboP0DurIFaOIRxhD6C7sVsyCS
+    kws8WVJMxbCLS5vZQBpc0b0JztQM+ReUjFCTIQCpAo1rZIj8rZHxsp66Drj7Fidr
+    cAkABzcsh9tgCC0waNbaqGtTYYJcxa2s8mspHf+v813lk++4/tSlmIZEi/esyCnX
+    d7hrDNv+T42+feANLnklLWAlSs9GLjYHUlPymuAfbfe2aPc9uHn4TDGJzbDDLxaV
+    OYIkLTW21BoV9P/Sb6ka+dS7fU4xBu7VVhfJb76S5VwR/v3/Z0VggJTsoNcwds1b
+    +EG27sccIouaqGlJI2pmSUOtxPlCb61vZF3U8aA+pwzWzZIa3pr1cCerkvCj2AnO
+    cR7+mTl/o9DgRA6nuoxM4bLZaG2JMfQHb8gVb42JOsITJmGs2x5ZXTWcSm8y+qVQ
+    xewaSDDeIMnTuaqnjy3IUMvExXHzkdoEOpE0Vq/GcTO5epdpdvNUA7Yewc0XsKwZ
+    lixRGjVKm1Afqx7hpTMxfz/oCg5mYVbblQ==
+    -----END CERTIFICATE-----
+
+tls:
+  type: existingSecret
+  existingSecret:
+    name: metrics-server-serving-tls
+    # Argo render Helm không dựa vào lookup tới API cluster.
+    lookup: false
+
+defaultArgs:
+  - --cert-dir=/tmp
+  # Chỉ gọi kubelet qua private IP đã kiểm ở playbook 64.
+  - --kubelet-preferred-address-types=InternalIP
+  - --kubelet-use-node-status-port
+  - --metric-resolution=15s
+args:
+  # Kubelet serving cert được CA của cluster ký; không bỏ kiểm TLS.
+  - --kubelet-certificate-authority=/var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 200Mi

@@ -1,0 +1,32 @@
+# Sinh bởi playbook 66 từ CA công khai trong Secret; không sửa tay file values.yaml tạo ra.
+# File này là mẫu local, Argo CD chỉ đọc values.yaml đã commit lên Git.
+replicas: 1
+
+apiService:
+  create: true
+  # Kubernetes API phải kiểm chứng chỉ của Metrics Server.
+  insecureSkipTLSVerify: false
+  caBundle: |
+{{ ca_pem | trim | indent(4, true) }}
+
+tls:
+  type: existingSecret
+  existingSecret:
+    name: metrics-server-serving-tls
+    # Argo render Helm không dựa vào lookup tới API cluster.
+    lookup: false
+
+defaultArgs:
+  - --cert-dir=/tmp
+  # Chỉ gọi kubelet qua private IP đã kiểm ở playbook 64.
+  - --kubelet-preferred-address-types=InternalIP
+  - --kubelet-use-node-status-port
+  - --metric-resolution=15s
+args:
+  # Kubelet serving cert được CA của cluster ký; không bỏ kiểm TLS.
+  - --kubelet-certificate-authority=/var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 200Mi

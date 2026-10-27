@@ -1,0 +1,28 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: nt548-platform-metrics
+  namespace: argocd
+  labels:
+    app.kubernetes.io/managed-by: nt548-bootstrap
+spec:
+  description: Chỉ quản lý Metrics Server trong kube-system
+  sourceRepos:
+    - https://kubernetes-sigs.github.io/metrics-server/
+    - git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: kube-system
+  # Tên tài nguyên cấp cluster khớp chart 3.14.0 đã render offline.
+  clusterResourceWhitelist:
+    - {group: apiregistration.k8s.io, kind: APIService, name: v1beta1.metrics.k8s.io}
+    - {group: rbac.authorization.k8s.io, kind: ClusterRole, name: system:metrics-server}
+    - {group: rbac.authorization.k8s.io, kind: ClusterRole, name: system:metrics-server-aggregated-reader}
+    - {group: rbac.authorization.k8s.io, kind: ClusterRoleBinding, name: system:metrics-server}
+    - {group: rbac.authorization.k8s.io, kind: ClusterRoleBinding, name: 'metrics-server:system:auth-delegator'}
+  # Secret TLS là của bootstrap Ansible; chart chỉ mount, Argo không được ghi nó.
+  namespaceResourceWhitelist:
+    - {group: '', kind: ServiceAccount}
+    - {group: '', kind: Service}
+    - {group: apps, kind: Deployment}
+    - {group: rbac.authorization.k8s.io, kind: RoleBinding}
