@@ -1,0 +1,110 @@
+---
+# Chỉ đọc sau khi người vận hành Sync Application trên Argo CD.
+- name: Kiểm đúng ba máy trước khi nghiệm thu Metrics API
+  ansible.builtin.import_playbook: 00-preflight.yml
+
+- name: Verify Metrics Server và số đo thật từ Kubernetes API
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  become_method: sudo
+  become_flags: '-H -n'
+  any_errors_fatal: true
+
+  vars:
+    kubectl_argv: [/usr/bin/kubectl, --kubeconfig, /etc/kubernetes/admin.conf]
+    expected_nodes: ['control-plane', 'worker-1', 'worker-2']
+    metrics_verify_retries: 12
+    metrics_verify_delay: 5
+
+  tasks:
+    - name: Đợi Deployment Metrics Server rollout xong
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['-n', 'kube-system', 'rollout', 'status', 'deployment/metrics-server', '--timeout=180s'] }}"
+      changed_when: false
+
+    - name: Đợi Kubernetes API kết nối được tới Metrics Server
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['wait', '--for=condition=Available', 'apiservice/v1beta1.metrics.k8s.io', '--timeout=180s'] }}"
+      changed_when: false
+
+    - name: Đọc cấu hình và trạng thái APIService
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['get', 'apiservice', 'v1beta1.metrics.k8s.io', '-o', 'json', '--request-timeout=30s'] }}"
+      register: metrics_apiservice
+      changed_when: false
+
+    - name: Kiểm APIService dùng đúng Service và xác minh TLS
+      vars:
+        api: "{{ metrics_apiservice.stdout | from_json }}"
+      ansible.builtin.assert:
+        that:
+          - api.spec.service.name == 'metrics-server'
+          - api.spec.service.namespace == 'kube-system'
+          # Kubernetes bỏ trường boolean khi false khỏi JSON trả về.
+          # Không có trường hoặc false đều an toàn; true phải làm Verify thất bại.
+          - api.spec.insecureSkipTLSVerify | default(false) | bool == false
+          - api.spec.caBundle | default('') | length > 0
+          - "(api.status.conditions | selectattr('type', 'equalto', 'Available') | selectattr('status', 'equalto', 'True') | list | length) == 1"
+        quiet: true
+        fail_msg: "APIService chưa Available hoặc TLS/Service khác cấu hình đã review."
+
+    # Metrics Server cần ít thời gian lấy mẫu sau khi Pod vừa chạy.
+    - name: Đọc CPU và RAM ba node bằng kubectl top
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['top', 'nodes', '--no-headers', '--request-timeout=30s'] }}"
+      register: top_nodes
+      changed_when: false
+      retries: "{{ metrics_verify_retries }}"
+      delay: "{{ metrics_verify_delay }}"
+      until: top_nodes.rc == 0 and (top_nodes.stdout_lines | length) == 3
+
+    - name: Đọc số đo gốc từ Metrics API để đối chiếu đủ ba node
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['get', '--raw', '/apis/metrics.k8s.io/v1beta1/nodes', '--request-timeout=30s'] }}"
+      register: node_metrics_raw
+      changed_when: false
+
+    - name: Kiểm mỗi node đều có mẫu CPU và RAM
+      vars:
+        node_metrics: "{{ (node_metrics_raw.stdout | from_json)['items'] }}"
+      ansible.builtin.assert:
+        that:
+          - "(node_metrics | map(attribute='metadata.name') | sort | list) == expected_nodes"
+          - "(node_metrics | selectattr('usage.cpu', 'defined') | selectattr('usage.memory', 'defined') | list | length) == 3"
+        quiet: true
+        fail_msg: "Metrics API chưa trả đủ CPU/RAM cho đúng ba node."
+
+    - name: Kiểm Metrics API trả số đo Pod trên toàn cluster
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['top', 'pods', '-A', '--no-headers', '--request-timeout=30s'] }}"
+      register: top_pods
+      changed_when: false
+      retries: "{{ metrics_verify_retries }}"
+      delay: "{{ metrics_verify_delay }}"
+      until: top_pods.rc == 0 and (top_pods.stdout_lines | length) > 0
+
+    - name: Đọc trạng thái Application trên Argo CD
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['-n', 'argocd', 'get', 'application', 'platform-metrics-server', '-o', 'json', '--request-timeout=30s'] }}"
+      register: metrics_application
+      changed_when: false
+
+    - name: Kiểm Argo CD đã Synced và Healthy
+      vars:
+        app: "{{ metrics_application.stdout | from_json }}"
+      ansible.builtin.assert:
+        that:
+          - app.status.sync.status == 'Synced'
+          - app.status.health.status == 'Healthy'
+        quiet: true
+        fail_msg: "Metrics API có thể đã chạy nhưng Application chưa Synced/Healthy; xem Conditions và Diff trên Argo CD."
+
+    - name: In bằng chứng node và phạm vi nghiệm thu
+      ansible.builtin.debug:
+        msg: >-
+          ĐẠT: Argo CD Synced/Healthy, Deployment rollout xong, APIService Available
+          và xác minh TLS; Metrics API có CPU/RAM của đúng ba node,
+          kubectl top pods -A có {{ top_pods.stdout_lines | length }} dòng.
+          Kết quả kubectl top nodes: {{ top_nodes.stdout_lines | join('; ') }}.
+          Đây là số đo tại lúc kiểm, không phải lịch sử giám sát dài hạn.

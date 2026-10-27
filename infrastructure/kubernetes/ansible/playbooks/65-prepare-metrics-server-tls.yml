@@ -1,0 +1,44 @@
+---
+# 64 kiểm TLS chiều Metrics Server -> kubelet. Bước này chuẩn bị TLS chiều API -> Metrics Server.
+- name: Kiểm TLS kubelet trước khi chuẩn bị Metrics Server
+  ansible.builtin.import_playbook: 64-verify-kubelet-serving-tls.yml
+
+- name: Plan, Apply hoặc Verify Secret TLS của Metrics Server
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  become_method: sudo
+  become_flags: '-H -n'
+  any_errors_fatal: true
+  vars:
+    metrics_tls_action: "{{ metrics_server_tls_action | default('plan') }}"
+
+  tasks:
+    - name: Chỉ nhận Plan, Apply hoặc Verify
+      ansible.builtin.assert:
+        that:
+          - metrics_tls_action in ['plan', 'apply', 'verify']
+          - not ansible_check_mode
+        quiet: true
+
+    # script được Ansible chép tạm lên control plane, rồi xóa sau khi chạy.
+    # Helper không in khóa; no_log giữ cả output Secret nếu kubectl đổi định dạng lỗi.
+    - name: Chuẩn bị Secret TLS trên control plane
+      ansible.builtin.script:
+        cmd: "{{ playbook_dir }}/../scripts/metrics_server_tls.py --action {{ metrics_tls_action }}"
+        executable: /usr/bin/python3
+      register: metrics_tls_result
+      changed_when: "'CREATED:' in metrics_tls_result.stdout"
+      failed_when: false
+      no_log: true
+
+    - name: Chặn nếu helper TLS gặp lỗi
+      ansible.builtin.assert:
+        that:
+          - metrics_tls_result.rc == 0
+        fail_msg: "{{ metrics_tls_result.stderr | trim }}"
+        quiet: true
+
+    - name: In kết quả không chứa private key
+      ansible.builtin.debug:
+        msg: "{{ metrics_tls_result.stdout | trim }}"

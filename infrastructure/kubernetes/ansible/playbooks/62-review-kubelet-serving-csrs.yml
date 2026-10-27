@@ -1,0 +1,151 @@
+---
+# Cụm 62: xem các yêu cầu cấp chứng chỉ HTTPS cho kubelet (CSR).
+# Luồng chạy:
+# 1. Chạy preflight để kiểm kết nối và danh tính ba máy của đồ án.
+# 2. Trên control plane, đọc danh sách Node và CSR từ Kubernetes API dưới dạng JSON.
+# 3. Dừng nếu danh sách Node khác control-plane, worker-1, worker-2.
+# 4. Lọc CSR có signer kubelet-serving; kiểm người yêu cầu, nhóm và mục đích cấp chứng chỉ.
+# 5. Chọn CSR còn Pending; đọc nội dung để kiểm chữ ký, Subject và DNS/IP.
+# 6. In số lượng CSR đã kiểm. Playbook chỉ đọc, chưa duyệt CSR nào.
+- name: Kiểm đúng ba máy trước khi xem CSR
+  ansible.builtin.import_playbook: 00-preflight.yml
+
+- name: Thu Node và CSR hiện tại để đối chiếu
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  become_method: sudo
+  become_flags: "-H -n"
+  any_errors_fatal: true
+
+  tasks:
+    - name: Đọc các Node dưới dạng JSON
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/kubectl
+          - --kubeconfig=/etc/kubernetes/admin.conf
+          - get
+          - nodes
+          - -o
+          - json
+      register: nodes_raw
+      changed_when: false
+
+    - name: Đọc các CSR dưới dạng JSON
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/kubectl
+          - --kubeconfig=/etc/kubernetes/admin.conf
+          - get
+          - csr
+          - -o
+          - json
+      register: csrs_raw
+      changed_when: false
+
+    - name: Chặn nếu danh sách Node khác ba máy của đồ án
+      ansible.builtin.assert:
+        that:
+          - "((nodes_raw.stdout | from_json)['items'] | map(attribute='metadata.name') | sort | list) == ['control-plane', 'worker-1', 'worker-2']"
+        quiet: true
+
+    - name: Báo số CSR đã đọc
+      ansible.builtin.debug:
+        msg: "Đã đọc {{ (csrs_raw.stdout | from_json)['items'] | length }} CSR; chưa duyệt CSR nào."
+
+    - name: Chọn CSR xin chứng chỉ HTTPS cho kubelet
+      ansible.builtin.set_fact:
+        serving_csrs: >-
+          {{
+            (csrs_raw.stdout | from_json)['items']
+            | selectattr('spec.signerName', 'equalto', 'kubernetes.io/kubelet-serving')
+            | list
+          }}
+
+    - name: Kiểm danh tính và mục đích của từng CSR
+      ansible.builtin.assert:
+        that:
+          - "item.spec.username in ['system:node:control-plane', 'system:node:worker-1', 'system:node:worker-2']"
+          - "'system:nodes' in item.spec.groups"
+          - "'server auth' in item.spec.usages"
+          - "(item.spec.usages | difference(['server auth', 'digital signature', 'key encipherment']) | length) == 0"
+        quiet: true
+        fail_msg: "CSR {{ item.metadata.name }} có danh tính hoặc usages không hợp lệ."
+      loop: "{{ serving_csrs }}"
+      loop_control:
+        label: "{{ item.metadata.name }}"
+
+    - name: Tóm tắt phần đã kiểm
+      ansible.builtin.debug:
+        msg: "Đã kiểm metadata của {{ serving_csrs | length }} CSR kubelet-serving; chưa kiểm IP/DNS hoặc duyệt."
+    # ========================================
+    # set_fact tạo biến dùng trong lần chạy này; chưa ghi gì vào cluster.
+    - name: Khởi tạo danh sách CSR đang chờ
+      ansible.builtin.set_fact:
+        pending_serving_csrs: []
+
+    # Mỗi item là một CSR. conditions vắng/rỗng nghĩa là chưa Approved hoặc Denied.
+    - name: Chọn CSR đang chờ
+      ansible.builtin.set_fact:
+        pending_serving_csrs: "{{ pending_serving_csrs + [item] }}"
+      loop: "{{ serving_csrs }}"
+      when: (item.status.conditions | default([]) | length) == 0
+      loop_control:
+        # Chỉ hiện tên CSR trong log, tránh in cả object dài.
+        label: "{{ item.metadata.name }}"
+
+    # Đối chiếu từng CSR Pending với danh tính và private IP trong inventory.
+    - name: Kiểm nội dung và chữ ký của từng CSR đang chờ
+      vars:
+        # system:node:worker-1 -> worker-1; phần trước đã kiểm username hợp lệ.
+        node_name: "{{ item.spec.username | regex_replace('^system:node:', '') }}"
+        # hostvars lấy IP của đúng node từ inventory Ansible đã kiểm ở preflight.
+        expected_ip: "{{ hostvars[node_name].node_private_ip }}"
+        # Kubernetes mã hóa Base64 cả CSR dạng PEM; giải mã một lần, không bọc PEM lần nữa.
+        csr_pem: "{{ item.spec.request | b64decode }}"
+        # Bộ lọc trả về chữ ký hợp lệ hay không, Subject và danh sách SAN.
+        csr_info: "{{ csr_pem | community.crypto.openssl_csr_info }}"
+      ansible.builtin.assert:
+        that:
+          # Chữ ký CSR hợp lệ; Subject chỉ có O=system:nodes và CN của node.
+          - csr_info.signature_valid | bool
+          - csr_info.subject_ordered | length == 2
+          - "csr_info.subject == {'organizationName': 'system:nodes', 'commonName': item.spec.username}"
+          # Chỉ chấp nhận đúng DNS tên node và IP inventory; sort bỏ khác biệt thứ tự.
+          - "(csr_info.subject_alt_name | default([], true) | sort) == (['DNS:' ~ node_name, 'IP:' ~ expected_ip] | sort)"
+        quiet: true
+        fail_msg: "CSR {{ item.metadata.name }} có chữ ký, Subject hoặc DNS/IP không khớp node."
+      loop: "{{ pending_serving_csrs }}"
+      loop_control:
+        label: "{{ item.metadata.name }}"
+
+    - name: Báo kết quả kiểm nội dung CSR
+      ansible.builtin.debug:
+        msg: "Đã kiểm {{ pending_serving_csrs | length }} CSR Pending; chưa duyệt CSR nào."
+        # Sắp xếp CSR cũ đến mới; với mỗi node, giữ CSR gặp sau cùng.
+    - name: Khởi tạo danh sách ứng viên theo node
+      ansible.builtin.set_fact:
+        latest_pending_by_node: {}
+
+    - name: Chọn CSR Pending mới nhất của từng node
+      ansible.builtin.set_fact:
+        latest_pending_by_node: >-
+          {{
+            latest_pending_by_node
+            | combine({
+                (item.spec.username | regex_replace('^system:node:', '')): item
+              })
+          }}
+      loop: "{{ pending_serving_csrs | sort(attribute='metadata.creationTimestamp') }}"
+      loop_control:
+        label: "{{ item.metadata.name }}"
+
+    - name: In kế hoạch để người vận hành xem
+      ansible.builtin.debug:
+        msg: >-
+          {{ item.key }}: {{ item.value.metadata.name }},
+          tạo lúc {{ item.value.metadata.creationTimestamp }},
+          UID {{ item.value.metadata.uid }}
+      loop: "{{ latest_pending_by_node | dict2items | sort(attribute='key') }}"
+      loop_control:
+        label: "{{ item.key }}"

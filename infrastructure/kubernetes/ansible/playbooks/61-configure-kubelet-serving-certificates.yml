@@ -1,0 +1,151 @@
+---
+# Plan mặc định chỉ đọc + dự báo diff; Apply ghi ConfigMap/node và restart; Verify chỉ đọc.
+# Chạy từ Ubuntu WSL sau khi chuẩn bị inventory, SSH agent và ANSIBLE_CONFIG.
+- name: Đối chiếu đúng ba máy trước khi sửa kubelet
+  ansible.builtin.import_playbook: 00-preflight.yml
+
+- name: Giữ cấu hình kubelet chung trong cluster
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  become_method: sudo
+  become_flags: '-H -n'
+  any_errors_fatal: true
+  vars:
+    metrics_action: "{{ metrics_kubelet_action | default('plan') }}"
+  tasks:
+    - name: Chỉ nhận Plan, Apply hoặc Verify
+      ansible.builtin.assert:
+        that:
+          - metrics_action in ['plan', 'apply', 'verify']
+          - not ansible_check_mode
+        quiet: true
+
+    - name: Đọc ConfigMap kubelet-config
+      ansible.builtin.command:
+        argv: [/usr/bin/kubectl, --kubeconfig=/etc/kubernetes/admin.conf, -n, kube-system, get, configmap, kubelet-config, -o, json]
+      register: cm_read
+      changed_when: false
+
+    - name: Chuyển YAML trong ConfigMap thành dữ liệu để kiểm
+      ansible.builtin.set_fact:
+        kubelet_cm: "{{ ((cm_read.stdout | from_json).data.kubelet) | from_yaml }}"
+
+    - name: Chặn nếu ConfigMap không phải KubeletConfiguration
+      ansible.builtin.assert:
+        that:
+          - kubelet_cm.kind == 'KubeletConfiguration'
+          - kubelet_cm.apiVersion == 'kubelet.config.k8s.io/v1beta1'
+        quiet: true
+
+    - name: Hiện thay đổi dự kiến ở ConfigMap
+      ansible.builtin.debug:
+        msg: "kube-system/kubelet-config serverTLSBootstrap: {{ kubelet_cm.serverTLSBootstrap | default(false) }} -> true"
+      when: metrics_action != 'verify'
+
+    - name: Verify ConfigMap đã bật xin chứng chỉ HTTPS
+      ansible.builtin.assert:
+        that:
+          - kubelet_cm.serverTLSBootstrap | default(false) | bool
+        quiet: true
+      when: metrics_action == 'verify'
+
+    - name: Cập nhật ConfigMap chung khi Apply
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/kubectl
+          - --kubeconfig=/etc/kubernetes/admin.conf
+          - -n
+          - kube-system
+          - patch
+          - configmap
+          - kubelet-config
+          - --type=json
+          - -p
+          # Chặn ghi đè khi ConfigMap đã đổi từ lúc đọc ở task phía trên.
+          - "{{ [{'op': 'test', 'path': '/metadata/resourceVersion', 'value': (cm_read.stdout | from_json).metadata.resourceVersion}, {'op': 'replace', 'path': '/data/kubelet', 'value': (kubelet_cm | combine({'serverTLSBootstrap': true}) | to_nice_yaml)}] | to_json }}"
+      when: metrics_action == 'apply' and not (kubelet_cm.serverTLSBootstrap | default(false) | bool)
+      changed_when: true
+
+- name: Bật yêu cầu chứng chỉ HTTPS trên ba node
+  hosts: kubernetes
+  # Inventory đảo tên: hai worker trước, control plane cuối để giảm gián đoạn API.
+  order: reverse_sorted
+  serial: 1
+  gather_facts: false
+  become: true
+  become_method: sudo
+  become_flags: '-H -n'
+  any_errors_fatal: true
+  vars:
+    metrics_action: "{{ metrics_kubelet_action | default('plan') }}"
+  tasks:
+    - name: Yêu cầu máy đã join cluster
+      ansible.builtin.stat:
+        path: /etc/kubernetes/kubelet.conf
+      register: joined_node
+
+    - name: Chặn máy chưa có kubelet.conf
+      ansible.builtin.assert:
+        that:
+          - joined_node.stat.isreg | default(false)
+        quiet: true
+
+    - name: Đọc cấu hình kubelet trên node
+      ansible.builtin.slurp:
+        src: /var/lib/kubelet/config.yaml
+      register: kubelet_local
+
+    - name: Chặn file không đúng loại KubeletConfiguration
+      ansible.builtin.assert:
+        that:
+          - "'kind: KubeletConfiguration' in (kubelet_local.content | b64decode)"
+          - "'apiVersion: kubelet.config.k8s.io/v1beta1' in (kubelet_local.content | b64decode)"
+        quiet: true
+
+    - name: Chèn cấu hình xin chứng chỉ vào kubelet
+      ansible.builtin.lineinfile:
+        path: /var/lib/kubelet/config.yaml
+        regexp: '^serverTLSBootstrap:'
+        insertafter: '^kind: KubeletConfiguration$'
+        line: 'serverTLSBootstrap: true'
+        backup: "{{ metrics_action == 'apply' }}"
+      # Task-level check mode giữ nguyên remote file dù recap báo changed dự kiến.
+      check_mode: "{{ metrics_action == 'plan' }}"
+      notify: Khởi động lại kubelet
+      when: metrics_action != 'verify'
+
+    - name: Verify file kubelet trên từng node đã bật bootstrap
+      ansible.builtin.assert:
+        that:
+          - (kubelet_local.content | b64decode | from_yaml).serverTLSBootstrap | default(false) | bool
+        quiet: true
+      when: metrics_action == 'verify'
+
+    - name: Verify kubelet đang hoạt động
+      ansible.builtin.command:
+        argv: [/usr/bin/systemctl, is-active, kubelet]
+      changed_when: false
+      when: metrics_action == 'verify'
+
+    - name: Đọc trạng thái Node từ API server
+      ansible.builtin.command:
+        argv: [/usr/bin/kubectl, --kubeconfig=/etc/kubernetes/admin.conf, get, node, "{{ inventory_hostname }}", -o, json]
+      delegate_to: "{{ groups.control_plane | first }}"
+      register: node_read
+      changed_when: false
+      when: metrics_action == 'verify'
+
+    - name: Verify Node đã Ready
+      ansible.builtin.assert:
+        that:
+          - (node_read.stdout | from_json).status.conditions | selectattr('type', 'equalto', 'Ready') | selectattr('status', 'equalto', 'True') | list | length == 1
+        quiet: true
+      when: metrics_action == 'verify'
+
+  handlers:
+    - name: Khởi động lại kubelet
+      ansible.builtin.systemd_service:
+        name: kubelet
+        state: restarted
+      when: metrics_action == 'apply'

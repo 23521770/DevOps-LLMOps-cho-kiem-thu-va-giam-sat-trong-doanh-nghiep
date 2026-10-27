@@ -129,7 +129,9 @@ fi
 "$venv_path/bin/python" -m pip install --disable-pip-version-check --requirement "$ansible_dir/requirements-controller.txt"
 # Kiểm dependencies đã cài có tương thích theo metadata package; chưa kiểm SSH/K8s.
 "$venv_path/bin/python" -m pip check
-
+# Cài bộ lọc đọc CSR trên WSL controller; không thay đổi EC2 hoặc cluster.
+"$venv_path/bin/ansible-galaxy" collection install \
+  --requirements-file "$ansible_dir/requirements-collections.yml"
 # 7. Sau khi môi trường Python đạt, sao chép key nếu được yêu cầu và đích còn thiếu.
 if [[ -n "$key_source" ]]; then
   # dirname lấy thư mục chứa key; mkdir -p tạo các cấp còn thiếu, giữ thư mục đã có.

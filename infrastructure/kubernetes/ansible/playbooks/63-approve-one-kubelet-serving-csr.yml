@@ -1,0 +1,116 @@
+---
+# File tác vụ của Apply, được playbook 63 gọi lần lượt cho từng node.
+# Đọc lại ngay trước khi duyệt vì kubelet có thể tạo CSR mới khi Plan đang chạy.
+- name: Đọc lại CSR của {{ csr_target_node }} ngay trước khi duyệt
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/kubectl
+      - --kubeconfig=/etc/kubernetes/admin.conf
+      - get
+      - csr
+      - "{{ latest_pending_by_node[csr_target_node].metadata.name }}"
+      - -o
+      - json
+  register: csr_before_approval
+  changed_when: false
+
+- name: Chặn nếu CSR của {{ csr_target_node }} đã đổi
+  vars:
+    live_csr: "{{ csr_before_approval.stdout | from_json }}"
+    selected_csr: "{{ latest_pending_by_node[csr_target_node] }}"
+  ansible.builtin.assert:
+    that:
+      - live_csr.metadata.uid == selected_csr.metadata.uid
+      - live_csr.spec.request == selected_csr.spec.request
+      - live_csr.spec.username == selected_csr.spec.username
+      - live_csr.spec.signerName == 'kubernetes.io/kubelet-serving'
+      - "(live_csr.status.conditions | default([]) | length) == 0"
+    quiet: true
+    fail_msg: "CSR của {{ csr_target_node }} đã đổi hoặc không còn Pending; dừng Apply."
+
+# Nếu kubelet vừa gửi đơn khác, đơn đã chọn có thể vẫn Pending nhưng đã cũ.
+- name: Đọc danh sách CSR mới nhất trước khi duyệt {{ csr_target_node }}
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/kubectl
+      - --kubeconfig=/etc/kubernetes/admin.conf
+      - get
+      - csr
+      - -o
+      - json
+  register: csrs_before_approval
+  changed_when: false
+
+- name: Khởi tạo danh sách CSR Pending của {{ csr_target_node }}
+  ansible.builtin.set_fact:
+    current_pending_for_node: []
+
+- name: Lọc CSR Pending của {{ csr_target_node }}
+  ansible.builtin.set_fact:
+    current_pending_for_node: "{{ current_pending_for_node + [item] }}"
+  loop: "{{ (csrs_before_approval.stdout | from_json)['items'] }}"
+  loop_control:
+    label: "{{ item.metadata.name }}"
+  when:
+    - item.spec.signerName == 'kubernetes.io/kubelet-serving'
+    - item.spec.username == 'system:node:' ~ csr_target_node
+    - (item.status.conditions | default([]) | length) == 0
+
+- name: Chặn nếu kubelet đã gửi CSR mới hơn cho {{ csr_target_node }}
+  vars:
+    newest_csr: "{{ (current_pending_for_node | sort(attribute='metadata.creationTimestamp') | last) if current_pending_for_node | length > 0 else {} }}"
+    newest_at_same_time: >-
+      {{
+        current_pending_for_node
+        | selectattr('metadata.creationTimestamp', 'equalto', newest_csr.get('metadata', {}).get('creationTimestamp', ''))
+        | list
+      }}
+  ansible.builtin.assert:
+    that:
+      - current_pending_for_node | length > 0
+      - newest_csr.get('metadata', {}).get('uid', '') == latest_pending_by_node[csr_target_node].metadata.uid
+      - newest_at_same_time | length == 1
+    quiet: true
+    fail_msg: "CSR của {{ csr_target_node }} không còn là đơn Pending mới nhất; chạy lại Plan."
+
+- name: Duyệt CSR của {{ csr_target_node }}
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/kubectl
+      - --kubeconfig=/etc/kubernetes/admin.conf
+      - certificate
+      - approve
+      - "{{ latest_pending_by_node[csr_target_node].metadata.name }}"
+
+- name: Đợi Kubernetes cấp chứng chỉ cho {{ csr_target_node }}
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/kubectl
+      - --kubeconfig=/etc/kubernetes/admin.conf
+      - get
+      - csr
+      - "{{ latest_pending_by_node[csr_target_node].metadata.name }}"
+      - -o
+      - json
+  register: issued_csr
+  changed_when: false
+  retries: 12
+  delay: 5
+  until: >-
+    issued_csr.rc == 0 and
+    ((issued_csr.stdout | from_json).status.conditions | default([])
+    | selectattr('type', 'equalto', 'Approved') | list | length) == 1 and
+    ((issued_csr.stdout | from_json).status.certificate | default('') | length) > 0
+
+- name: Xác nhận chứng chỉ thuộc đúng CSR đã duyệt
+  vars:
+    live_csr: "{{ issued_csr.stdout | from_json }}"
+    selected_csr: "{{ latest_pending_by_node[csr_target_node] }}"
+  ansible.builtin.assert:
+    that:
+      - live_csr.metadata.uid == selected_csr.metadata.uid
+      - live_csr.spec.request == selected_csr.spec.request
+      - live_csr.spec.username == selected_csr.spec.username
+      - "(live_csr.status.certificate | default('') | length) > 0"
+    quiet: true
+    fail_msg: "Chứng chỉ trả về không thuộc CSR đã chọn cho {{ csr_target_node }}."

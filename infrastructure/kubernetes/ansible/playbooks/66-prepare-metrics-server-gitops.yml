@@ -1,0 +1,156 @@
+---
+# Chỉ sinh file values.yaml chứa CA công khai tại local repo; chưa tạo workload.
+- name: Kiểm lại cluster trước khi chuẩn bị nguồn GitOps
+  ansible.builtin.import_playbook: 64-verify-kubelet-serving-tls.yml
+
+- name: Đọc CA Secret và chuẩn bị values.yaml trên WSL
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  become_method: sudo
+  become_flags: '-H -n'
+  any_errors_fatal: true
+  vars:
+    source_action: "{{ metrics_gitops_action | default('plan') }}"
+    repo_root: "{{ (playbook_dir + '/../../../..') | realpath }}"
+    values_path: "{{ repo_root }}/gitops/platform/metrics-server/values.yaml"
+
+  tasks:
+    - name: Chỉ nhận Plan, Apply hoặc Verify
+      ansible.builtin.assert:
+        that:
+          - source_action in ['plan', 'apply', 'verify']
+          - not ansible_check_mode
+        quiet: true
+
+    - name: Kiểm Secret TLS bằng cùng helper của bước 65
+      ansible.builtin.script:
+        cmd: "{{ playbook_dir }}/../scripts/metrics_server_tls.py --action verify"
+        executable: /usr/bin/python3
+      register: secret_check
+      changed_when: false
+      failed_when: false
+      no_log: true
+
+    - name: Dừng nếu Secret không còn hợp lệ
+      ansible.builtin.assert:
+        that:
+          - secret_check.rc == 0
+        fail_msg: "{{ secret_check.stderr | trim }}"
+        quiet: true
+
+    # Chỉ lấy ca.crt; tls.key không bao giờ chuyển từ cluster về WSL.
+    - name: Đọc riêng chứng chỉ CA công khai
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/kubectl
+          - --kubeconfig=/etc/kubernetes/admin.conf
+          - -n
+          - kube-system
+          - get
+          - secret
+          - metrics-server-serving-tls
+          - -o
+          - 'jsonpath={.data.ca\.crt}'
+      register: ca_encoded
+      changed_when: false
+      no_log: true
+
+    - name: Giải mã CA công khai để đưa vào Helm values
+      ansible.builtin.set_fact:
+        ca_pem: "{{ ca_encoded.stdout | b64decode }}"
+      no_log: true
+
+    - name: Chặn CA không có dạng PEM
+      ansible.builtin.assert:
+        that:
+          - ca_pem is match('^-----BEGIN CERTIFICATE-----')
+          - "'-----END CERTIFICATE-----' in ca_pem"
+        quiet: true
+
+    # Pod sẽ thấy chính CA này trong projected ServiceAccount volume.
+    - name: Đọc CA công khai được kube-system phân phát cho Pod
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/kubectl
+          - --kubeconfig=/etc/kubernetes/admin.conf
+          - -n
+          - kube-system
+          - get
+          - configmap
+          - kube-root-ca.crt
+          - -o
+          - 'jsonpath={.data.ca\.crt}'
+      register: pod_cluster_ca
+      changed_when: false
+
+    - name: Đọc CA đã dùng để xác minh kubelet ở bước 64
+      ansible.builtin.slurp:
+        src: /etc/kubernetes/pki/ca.crt
+      register: kubelet_cluster_ca
+
+    - name: Chặn nếu CA trong Pod sẽ không khớp CA của kubelet
+      ansible.builtin.assert:
+        that:
+          - pod_cluster_ca.stdout | trim == (kubelet_cluster_ca.content | b64decode | trim)
+        fail_msg: "CA trong kube-root-ca.crt khác CA đã dùng kiểm kubelet; không render values TLS."
+        quiet: true
+
+    - name: Kết xuất nội dung values mong muốn từ mẫu trong repo
+      ansible.builtin.set_fact:
+        desired_values: "{{ lookup('ansible.builtin.template', repo_root + '/gitops/platform/metrics-server/values.yaml.j2') }}"
+
+    - name: Xem file values hiện tại trên WSL
+      ansible.builtin.stat:
+        path: "{{ values_path }}"
+      delegate_to: localhost
+      become: false
+      register: values_file
+
+    - name: Đọc file values hiện có nếu có
+      ansible.builtin.slurp:
+        src: "{{ values_path }}"
+      delegate_to: localhost
+      become: false
+      when: values_file.stat.exists
+      register: existing_values
+
+    - name: Chặn ghi đè file không do bước 66 sinh ra
+      ansible.builtin.assert:
+        that:
+          - not (values_file.stat.islnk | default(false))
+          - not values_file.stat.exists or (existing_values.content | default('') | b64decode).startswith('# Sinh bởi playbook 66')
+        fail_msg: "values.yaml hiện có không mang dấu nguồn của bước 66; xem và đối soát trước khi ghi."
+        quiet: true
+
+    - name: In kết quả Plan của file nguồn
+      ansible.builtin.debug:
+        msg: >-
+          {{ 'READY: values.yaml đã khớp CA Secret.' if
+             values_file.stat.exists and (existing_values.content | default('') | b64decode) == desired_values else
+             'WOULD_WRITE: chỉ cập nhật gitops/platform/metrics-server/values.yaml trên WSL; chưa ghi cluster.' }}
+      when: source_action == 'plan'
+
+    - name: Ghi file values ở repo local khi chọn Apply
+      ansible.builtin.copy:
+        dest: "{{ values_path }}"
+        content: "{{ desired_values }}"
+        mode: '0644'
+      delegate_to: localhost
+      become: false
+      when: source_action == 'apply'
+
+    - name: Verify file local đã khớp CA Secret
+      ansible.builtin.assert:
+        that:
+          - values_file.stat.exists
+          - (existing_values.content | default('') | b64decode) == desired_values
+        fail_msg: "values.yaml chưa khớp CA của Secret; chạy Plan rồi Apply để cập nhật nguồn."
+        quiet: true
+      when: source_action == 'verify'
+
+    - name: Tóm tắt phạm vi
+      ansible.builtin.debug:
+        msg: >-
+          Bước {{ source_action }} hoàn tất. Bước 66 chỉ chuẩn bị Helm values chứa CA công khai
+          trong repo local; chưa commit/push, tạo Application, Sync hoặc cài Metrics Server.

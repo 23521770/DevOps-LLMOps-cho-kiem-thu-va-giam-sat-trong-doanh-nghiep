@@ -1,0 +1,135 @@
+---
+# Mặc định Plan chỉ đọc. Apply duyệt đúng một CSR đã kiểm cho mỗi node.
+# Cụm 62 kiểm danh tính node, chữ ký CSR, Subject và DNS/IP trước khi chọn.
+- name: Đọc và kiểm CSR hiện tại
+  ansible.builtin.import_playbook: 62-review-kubelet-serving-csrs.yml
+
+- name: Lập kế hoạch hoặc duyệt một CSR mới nhất trên mỗi node
+  hosts: control_plane
+  gather_facts: false
+  any_errors_fatal: true
+  become: true
+  become_method: sudo
+  become_flags: "-H -n"
+  vars:
+    expected_nodes: ['control-plane', 'worker-1', 'worker-2']
+    csr_action: "{{ kubelet_csr_action | default('plan') }}"
+
+  tasks:
+    - name: Chỉ nhận Plan hoặc Apply
+      ansible.builtin.assert:
+        that:
+          - csr_action in ['plan', 'apply']
+          - not ansible_check_mode
+        quiet: true
+
+    - name: Yêu cầu đủ đúng ba node có CSR Pending
+      ansible.builtin.assert:
+        that:
+          - "(latest_pending_by_node | dict2items | map(attribute='key') | sort | list) == expected_nodes"
+        quiet: true
+
+    - name: Chặn nếu một node có hai CSR mới nhất cùng thời điểm
+      vars:
+        same_time_csrs: >-
+          {{
+            pending_serving_csrs
+            | selectattr('spec.username', 'equalto', latest_pending_by_node[item].spec.username)
+            | selectattr('metadata.creationTimestamp', 'equalto', latest_pending_by_node[item].metadata.creationTimestamp)
+            | list
+          }}
+      ansible.builtin.assert:
+        that:
+          - same_time_csrs | length == 1
+        quiet: true
+        fail_msg: "Không chọn được duy nhất CSR mới nhất của {{ item }}."
+      loop: "{{ expected_nodes }}"
+      loop_control:
+        label: "{{ item }}"
+
+    # CSR có thể được tạo lại trong lúc Plan chạy; đối chiếu lần nữa trước khi in.
+    - name: Đọc lại đúng ba CSR vừa chọn
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/kubectl
+          - --kubeconfig=/etc/kubernetes/admin.conf
+          - get
+          - csr
+          - "{{ latest_pending_by_node[item].metadata.name }}"
+          - -o
+          - json
+      loop: "{{ expected_nodes }}"
+      loop_control:
+        label: "{{ item }}"
+      register: selected_csrs_live
+      changed_when: false
+
+    - name: Chặn nếu CSR đã bị thay hoặc không còn Pending
+      vars:
+        live_csr: "{{ item.stdout | from_json }}"
+        selected_csr: "{{ latest_pending_by_node[item.item] }}"
+      ansible.builtin.assert:
+        that:
+          - live_csr.metadata.uid == selected_csr.metadata.uid
+          - live_csr.spec.request == selected_csr.spec.request
+          - live_csr.spec.username == selected_csr.spec.username
+          - live_csr.spec.signerName == 'kubernetes.io/kubelet-serving'
+          - "(live_csr.status.conditions | default([]) | length) == 0"
+        quiet: true
+        fail_msg: "CSR của {{ item.item }} đã đổi; cần đọc và chọn lại."
+      loop: "{{ selected_csrs_live.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+
+    - name: In ba CSR được chọn để xem
+      ansible.builtin.debug:
+        msg: >-
+          {{ item }}: {{ latest_pending_by_node[item].metadata.name }},
+          UID {{ latest_pending_by_node[item].metadata.uid }};
+          {{ 'PLAN chỉ đọc, chưa duyệt' if csr_action == 'plan' else 'APPLY sẽ duyệt sau các guard' }}.
+      loop: "{{ expected_nodes }}"
+      loop_control:
+        label: "{{ item }}"
+
+    # Nếu đã có CSR được duyệt, đây có thể là lần Apply trước chạy dở.
+    # Dừng để người vận hành kiểm tra thay vì ký thêm một CSR của cùng node.
+    - name: Khởi tạo danh sách CSR đã được duyệt
+      ansible.builtin.set_fact:
+        approved_serving_csrs: []
+      when: csr_action == 'apply'
+
+    - name: Tìm CSR kubelet-serving đã được duyệt
+      ansible.builtin.set_fact:
+        approved_serving_csrs: "{{ approved_serving_csrs + [item.metadata.name] }}"
+      loop: "{{ serving_csrs }}"
+      loop_control:
+        label: "{{ item.metadata.name }}"
+      when:
+        - csr_action == 'apply'
+        - (item.status.conditions | default([]) | selectattr('type', 'equalto', 'Approved') | list | length) > 0
+
+    - name: Chặn Apply lặp sau khi có CSR đã duyệt
+      ansible.builtin.assert:
+        that:
+          - approved_serving_csrs | length == 0
+        quiet: true
+        fail_msg: >-
+          Đã có CSR kubelet-serving được duyệt: {{ approved_serving_csrs | join(', ') }}.
+          Kiểm chứng chỉ và tình trạng từng node trước khi xử lý phần còn lại;
+          không chạy lại Apply hàng loạt.
+      when: csr_action == 'apply'
+
+    - name: Đọc lại và duyệt từng CSR đã chọn
+      ansible.builtin.include_tasks: 63-approve-one-kubelet-serving-csr.yml
+      loop: "{{ expected_nodes }}"
+      loop_control:
+        loop_var: csr_target_node
+        label: "{{ csr_target_node }}"
+      when: csr_action == 'apply'
+
+    - name: Tóm tắt phạm vi Apply đã đạt
+      ansible.builtin.debug:
+        msg: >-
+          Đã duyệt đúng một CSR cho mỗi node và thấy status.certificate của cả ba.
+          Chưa kiểm kubelet đang trình chứng chỉ mới; chưa cài Metrics Server.
+      when: csr_action == 'apply'
