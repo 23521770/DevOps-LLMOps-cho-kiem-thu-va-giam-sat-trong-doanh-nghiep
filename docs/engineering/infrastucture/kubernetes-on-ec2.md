@@ -1,12 +1,12 @@
 # Baseline Kubernetes tự quản lý trên ba EC2
 
-**Trạng thái, cập nhật 23/10:** [ba EC2 đã tạo lại](../../archive/reports/infrastructure-history.md#recovery); có log run đầu D1 tạo/kiểm một control plane đạt, chờ rerun và CNI/join hai worker. Kết quả và phạm vi giữ tại [checklist INF/K8S](../../evidence/README.md). ID/IP và SSH/preflight trước incident bên dưới là lịch sử; mốc 4 giờ chưa có scheduler.
+**Trạng thái, đối chiếu 27/10:** ba EC2 Kubernetes đã được tạo lại; người vận hành đã chạy CNI/join và kiểm ba node Ready, Argo CD Synced/Healthy cho Namespace và Metrics API có số đo ba node. Kết quả theo ngày và phạm vi chưa đạt giữ tại [checklist INF/K8S](../../evidence/README.md). ID/IP và SSH/preflight trước incident bên dưới là lịch sử; mốc 4 giờ chưa có scheduler và bài phục hồi đầy đủ còn mở.
 
 **Ba môi trường bắt buộc — cập nhật cùng ngày:** đề xuất một cluster/ba EC2 dùng chung, tách `rag-dev`, `rag-staging`, `rag-production` có app/data/PVC/config/SA/policy riêng. Một control plane không phải môi trường dev; một worker không đồng nghĩa một môi trường. [Thiết kế, capacity và nghiệm thu](../../architecture/environments.md).
 
 **Quyết định nền tảng:** người dùng chốt ngày 20/10/2026: dùng ba EC2 tự dựng Kubernetes, bỏ EKS; giữ AWS và Argo CD.
 
-**Cập nhật automation 23/10/2026:** [Ansible từ Ubuntu WSL](ansible-bootstrap.md) có source đến D1/init control plane và kiểm API; run đầu D1 có log đạt từ người vận hành, chưa có join/CNI network implementation. Bằng chứng và phạm vi chưa triển khai/nghiệm thu giữ tại [checklist](../../evidence/README.md).
+**Automation:** [Ansible từ Ubuntu WSL](ansible-bootstrap.md) có source OS/runtime, kubeadm, Calico/join, bootstrap Argo và Metrics; YAML nguồn được giữ trong repo, file tải/render trên EC2 không phải nơi sửa source. Bằng chứng và phạm vi chưa triển khai/nghiệm thu giữ tại [checklist](../../evidence/README.md).
 
 **Trạng thái, 21/10/2026:** network/compute đã apply theo log và [bằng chứng](../../archive/reports/infrastructure-history.md#compute). Người vận hành xác nhận SSH cả ba và báo preflight PASS sau sửa Registry HTTP 401; chưa có raw output/exit code từng node của lần PASS hoặc status checks/no-change sau compute apply. Kubernetes chưa bootstrap. [Preflight report](../../archive/reports/infrastructure-history.md#preflight), [network report](../../archive/reports/infrastructure-history.md#network), [hướng dẫn EC2](../../../infrastructure/terraform/enviroment/shared/compute.md).
 
@@ -20,9 +20,9 @@
 | Một control plane và hai worker | Baseline đã chọn; chưa có HA control plane |
 | Argo CD và flow evaluation/gate trước promotion | Giữ nguyên |
 | Free account plan, credit | API ngày 21/10: FREE/ACTIVE, còn 199.27 USD, plan expiry 09/03/2027; snapshot trong [discovery report](../../archive/reports/infrastructure-history.md#discovery) |
-| Ubuntu / kubeadm + containerd | Ubuntu 24.04 LTS amd64 đã pin AMI; containerd 2.3.6 và Kubernetes 1.36.5/crictl 1.36.0 đã pin ở source Ansible; chờ nghiệm thu thực |
-| Automation bootstrap | Ansible từ Ubuntu WSL; một inventory shared. Source/phạm vi theo thiết kế Ansible; cluster cần nghiệm thu, kết quả theo checklist |
-| CNI và AWS integration | Chọn kế hoạch Calico VXLAN/kube-proxy iptables, Pod 10.244.0.0/16 và Service 10.96.0.0/12 ở D1; pin/cài CNI và AWS integration còn cần triển khai/kiểm, không dùng EKS managed add-ons |
+| Ubuntu / kubeadm + containerd | Ubuntu 24.04 LTS amd64 theo AMI, containerd 2.3.6 và Kubernetes 1.36.5/crictl 1.36.0 theo source Ansible; mức nghiệm thu và rerun theo checklist |
+| Automation bootstrap | Ansible từ Ubuntu WSL; một inventory shared. Source/phạm vi theo thiết kế Ansible; ba node đã Ready nhưng reboot/recovery đầy đủ còn mở |
+| CNI và AWS integration | Calico VXLAN/kube-proxy iptables, Pod 10.244.0.0/16 và Service 10.96.0.0/12 đã có kiểm mạng; AWS integration/storage vẫn cần thiết kế/kiểm riêng, không dùng EKS managed add-ons |
 | Region/AZ/subnet/egress | Đã chọn public lab: `ap-southeast-1`, một AZ `ap-southeast-1a`, subnet `10.50.0.0/24`, IGW; chưa tạo NAT |
 | Loại EC2/RAM/disk và lịch chạy | Ba `m7i-flex.large` (2 vCPU/8 GiB mỗi máy), encrypted gp3 30 GiB/máy; 4 giờ/ngày rồi chủ động stop, dự toán ~53.53 USD/30 ngày cho EC2/EBS/IPv4 |
 | Model/provider, embedding, retrieval, judge | Phú quyết định; tài liệu hạ tầng chỉ nhận runtime/network contract |
@@ -58,7 +58,7 @@ Một control plane không có HA. Nếu máy đó lỗi, các Pod đang chạy 
 
 Terraform quản lý AWS; Ansible quản lý OS/runtime và bootstrap Kubernetes; Argo CD quản lý workload đã bàn giao. Ubuntu cloud-init vẫn hoàn tất khởi tạo image; cấu hình cluster tiếp theo đặt trong playbooks, không duy trì thêm bộ cài cloud-init/Bash cho cùng cấu hình. Phạm vi và handoff CNI/Argo được ghi trong [thiết kế Ansible](ansible-bootstrap.md).
 
-**Bước đang thực hiện:** theo [README Kubernetes](../../../infrastructure/kubernetes/README.md) và checklist để chọn đúng cụm đã đủ điều kiện; người vận hành tự chạy, gửi recap và kết quả rerun. Bash probe được tái dùng trước thay đổi; chưa coi package/runtime đã cài là cluster Ready.
+**Bước tiếp theo:** theo [README Kubernetes](../../../infrastructure/kubernetes/README.md) và checklist để chọn đúng phần còn mở; ba node Ready không chứng minh app RAG, policy/quota ba môi trường hoặc backup/recovery đã đạt. Người vận hành tự chạy thao tác có tác động và gửi recap; bài lab tài nguyên dùng file nguồn trong repo, tách khỏi GitOps production.
 
 Ảnh control plane và lỗi phân loại Registry HTTP 401 được giữ trong [preflight report](../../archive/reports/infrastructure-history.md#preflight); người vận hành sau đó báo PASS. Đây chưa phải kết quả Ansible hoặc cluster Ready.
 

@@ -31,11 +31,15 @@ docs/                         project, architecture, engineering, evidence, refe
 ops.ps1                       Điểm gọi ngắn: help/check/state/infra/key/test/lint
 scripts/                      setup kiểm công cụ, quality kiểm source, tests
 infrastructure/terraform/     bootstrap, module, enviroment/shared
-infrastructure/kubernetes/    Node probe + Ansible; hướng dẫn cạnh code, nghiệm thu tại checklist
+infrastructure/kubernetes/    Node probe, Ansible bootstrap và lab học Kubernetes
+gitops/bootstrap/             AppProject/Application đầu tiên do Ansible apply
+gitops/platform/              Cấu hình Namespace và Metrics Server do Argo CD đọc từ Git
 .github/workflows/            CI nguồn và automation quality; xem checklist để biết đã chạy gì
 src/, tests/, deployment/     Source/tests gốc và cấu hình local
 llmops-model-eval-db-design/   RAG prototype, corpus, notebook và công cụ đối soát
 ```
+
+Nguồn ở Windows và `/mnt/c/...` trong WSL là cùng working tree; file tạo trên EC2 là bản riêng. `git status` cho biết file local nào chưa được theo dõi; chỉ commit rồi push mới đưa source lên GitHub để Argo CD đọc. Inventory live, private key, Secret và kubeconfig không đưa vào Git. Ranh giới chi tiết và lệnh chạy ở [README Kubernetes](infrastructure/kubernetes/README.md).
 
 ## Cách phối hợp
 

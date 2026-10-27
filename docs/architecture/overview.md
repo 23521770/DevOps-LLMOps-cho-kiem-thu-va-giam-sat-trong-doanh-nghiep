@@ -1005,17 +1005,19 @@ contracts/                  # schemas, examples không chứa secrets
 tests/                      # unit, contract, integration có phân nhóm
 datasets/                   # manifest/subsets nhỏ; artifact lớn tham chiếu S3
 deployment/                 # Dockerfile và local Compose
-infra/                      # bootstrap/ và environments/shared/: một foundation state
+infrastructure/terraform/   # bootstrap/, module/, enviroment/shared/: một foundation state
+infrastructure/kubernetes/  # Ansible bootstrap và labs/ học Kubernetes
 gitops/
-  platform/                 # Argo/platform apps và dependencies
-  environments/dev/         # candidate + binding; ứng dụng tích hợp nội bộ
-  environments/staging/     # release/binding; kiểm thử phát hành
-  environments/production/  # release/binding đã duyệt từ staging
+  bootstrap/                # AppProject/Application đầu tiên do Ansible apply
+  platform/                 # Namespace/Metrics Server và cấu hình platform
+  environments/dev/         # dự kiến: candidate + binding; ứng dụng tích hợp nội bộ
+  environments/staging/     # dự kiến: release/binding; kiểm thử phát hành
+  environments/production/  # dự kiến: release/binding đã duyệt từ staging
 observability/              # dashboards, alerts, collector config có version
-docs/                       # architecture, decisions, guides, runbooks, reports
+docs/                       # project, architecture, engineering, evidence, reference, archive
 ```
 
-Đây là cây đích để nhóm thảo luận, không phải thư mục đã được dựng. Không chuyển toàn bộ code theo cây này trong một PR chỉ để trông đúng kiến trúc.
+Đây là cây đích pha trộn phần đã có và phần dự kiến; các nhánh `gitops/environments/*` cùng workload RAG chưa được dựng. Giữ nguyên tên `module`, `enviroment` và `docs/engineering/infrastucture`; không chuyển toàn bộ code chỉ để trông đúng kiến trúc.
 
 ### 19.2. Chuyển từng bước, giữ một implementation chính
 

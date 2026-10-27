@@ -1,6 +1,6 @@
 # Kiến trúc script và automation
 
-**Cập nhật:** 23/10/2026. **Owner quy ước:** Tường Vân; owner chuyên môn review automation thuộc phần mình. **Trạng thái:** [ops.ps1](../../ops.ps1) gọi checker, S3 state, foundation shared, SSH key, tests và lint PowerShell. Checker ở `scripts/setup/`; các thư viện bootstrap/shared đã tách theo trách nhiệm trong `scripts/lib/` của từng domain. [Ansible](../../infrastructure/kubernetes/README.md#5-ansible-cụm-a-controller-inventory-và-kết-nối) có controller và các roles OS/runtime/Kubernetes tools; kết quả local/remote giữ tại [checklist](../evidence/README.md). Đã có [workflow automation quality](../../.github/workflows/automation.yml), chưa có run GitHub Actions trong đợt này. Xem [audit đợt 1](../archive/reports/automation-history.md#cli) và [refactor đợt 2](../archive/reports/automation-history.md#refactor).
+**Đối chiếu source:** 27/10/2026. **Owner quy ước:** Tường Vân; owner chuyên môn review automation thuộc phần mình. **Trạng thái:** [ops.ps1](../../ops.ps1) gọi checker, S3 state, foundation shared, SSH key, tests và lint PowerShell. Checker ở `scripts/setup/`; các thư viện bootstrap/shared đã tách theo trách nhiệm trong `scripts/lib/` của từng domain. [Ansible](../../infrastructure/kubernetes/README.md#5-ansible-cụm-a-controller-inventory-và-kết-nối) có playbook OS/runtime/cluster tới bước Metrics API; kết quả local/remote và phần chưa nghiệm thu ở [checklist](../evidence/README.md). [Workflow automation quality](../../.github/workflows/automation.yml) đã có trong source; cần run CI đúng commit trước khi kết luận đạt. Xem [audit đợt 1](../archive/reports/automation-history.md#cli) và [refactor đợt 2](../archive/reports/automation-history.md#refactor).
 
 Mục tiêu là giúp thành viên tìm đúng lệnh, hiểu tác động, chạy lại được và bàn giao được. Automation giảm việc lặp bằng quy trình có thể kiểm chứng; số lượng script không phải thước đo tiến độ. Điểm bắt đầu vận hành là [danh mục script](../../scripts/README.md).
 
@@ -49,7 +49,7 @@ infrastructure/terraform/enviroment/shared/  # Có: điều phối network/compu
   scripts/lib/Shared.Ec2Status.ps1
   scripts/README.md
   tests/Test-SharedInfrastructureScripts.ps1
-infrastructure/kubernetes/                   # Có: probe node và Ansible cụm A–D1
+infrastructure/kubernetes/                   # Probe node, Ansible bootstrap và lab học
   scripts/linux/check-node-prerequisites.sh
   README.md                                  # Một hướng dẫn vận hành cho domain
   tests/test_node_prerequisites.py
@@ -84,15 +84,21 @@ infrastructure/kubernetes/                   # Có: probe node và Ansible cụm
   ansible/playbooks/40-init-control-plane.yml
   ansible/roles/control_plane/tasks/main.yml
   ansible/roles/control_plane/templates/kubeadm-init.yaml.j2
+  ansible/playbooks/50-prepare-calico.yml    # Bắt đầu cụm CNI/join
+  ansible/playbooks/68-verify-metrics-server.yml # Kết thúc cụm Argo/Metrics; danh sách ở README
+  ansible/requirements-collections.yml      # Pin community.crypto để đọc CSR
+  ansible/scripts/metrics_server_tls.py      # Helper TLS của bước 65/66
+  labs/resource-budget/                     # YAML thực hành, tách khỏi Argo CD
 
 # Chỉ tạo khi bắt đầu triển khai phần tương ứng:
-infrastructure/kubernetes/ansible/roles/      # Bổ sung CNI/join/verify khi tới D2/E
 deployment/gitops/scripts/                    # Kiểm manifests và hỗ trợ quy trình GitOps
   Test-GitOpsConfig.ps1
 src/llmops/                                   # Gợi ý package Python; Phú chốt layout/API
 tests/                                       # Tests Python ở gốc theo pyproject hiện có
 .github/workflows/                            # Có workflows; tích hợp automation còn phải làm
   automation.yml                              # Đã nối kiểm source + mock, chưa có run CI trong đợt này
+gitops/bootstrap/                             # AppProject/Application đầu tiên; Ansible apply
+gitops/platform/                              # Namespace/Helm values; Argo CD đọc GitHub main
 ```
 
 Giữ nguyên `infrastructure/terraform/module`, `enviroment` và `docs/engineering/infrastucture`. `docs/` tiếp tục có đúng sáu thư mục cấp đầu. Cấu trúc script không đổi thiết kế [một foundation/ba môi trường ứng dụng](environments.md).
@@ -117,6 +123,7 @@ Tên chính của tham số profile AWS là `-AwsProfile`, giữ alias `-Profile
 | S3 state và AWS network/compute | Windows/PowerShell, đúng root/backend | `infrastructure/terraform/.../scripts/`; gọi ngắn `state` hoặc `infra` |
 | Kiểm nền tảng một node trước cài đặt | Ubuntu trên chính EC2 cần kiểm | Probe hiện có trong `infrastructure/kubernetes/scripts/linux/`; không chạy probe trên laptop để kết luận EC2 đạt |
 | Cấu hình OS/runtime, init/join cluster | Controller Ubuntu WSL qua SSH | Ansible trong `infrastructure/kubernetes/ansible/` khi được triển khai |
+| Chuẩn bị phiên WSL, agent và kiểm SSH ba máy | Source trong Bash của controller, sau collector IP | `ansible/scripts/prepare-session.sh` giữ venv/config/socket trong terminal rồi gọi preflight hiện có; không thêm wrapper PowerShell vì process con không đổi được môi trường WSL cha |
 | Kiểm cluster hoặc rollout sau khi đã có workload | Máy có kubeconfig/context được xác minh | Script domain Kubernetes/GitOps theo tác vụ `check-*`, `verify-*`; chưa có code ở thời điểm audit |
 | Thay đổi release của workload | Git/CI → Argo CD | Desired state GitOps và gate/promotion; không tạo đường `kubectl apply` thứ hai |
 | Chạy RAG, kiểm model hoặc đối soát corpus | Runtime Python của phần RAG | Giữ CLI trong package/domain do Phú quản lý; không dời vào thư mục script vận hành |
@@ -222,8 +229,8 @@ Workflow gọi entrypoint rồi lưu evidence cần thiết; logic nghiệp vụ
 
 1. **Đã có code:** điểm gọi `ops.ps1`, checker setup, thư viện domain đã tách, checker quality và workflow automation; kết quả local và giới hạn trong [refactor 22/10](../archive/reports/automation-history.md#refactor). [Audit đợt 1](../archive/reports/automation-history.md#cli) là snapshot trước khi tách thư viện; không dùng nó thay kết quả đợt 2 hoặc CI thật.
 2. **Foundation — đã có code 21/10:** [key và Plan/Apply/Verify/Status shared](../../infrastructure/terraform/enviroment/shared/scripts/README.md), 43 case CLI mô phỏng đạt. Người vận hành đã [tạo lại ba EC2](../archive/reports/infrastructure-history.md#recovery) và ngày 23/10 gửi wrapper Status/Verify: ba máy healthy, Terraform no-change; [INF-04](../evidence/README.md#1-aws-foundation--lân-phúc-review) ghi phạm vi và giới hạn. Cùng root/state network/compute, không có root AWS chồng state.
-3. **Cluster:** có Bash probe và code Ansible A–D1: controller, guard máy mới, OS, containerd, Kubernetes tools/CRI và init control plane có kiểm API/receipt. CNI/join/verify toàn cluster và handoff còn ở các cụm sau. Kết quả remote, người vận hành báo và kiểm local theo checklist K8S; API một control plane chưa thay ba node Ready. [Cách chạy](../../infrastructure/kubernetes/README.md#9-ansible-cụm-d1-khởi-tạo-control-plane).
-4. **GitOps:** khi có manifests, tạo kiểm tra cấu hình và xác minh rollout; CI gọi lại cùng lệnh.
+3. **Cluster:** Bash probe và Ansible từ controller WSL quản lý OS/runtime, kubeadm, Calico/join, chứng chỉ kubelet và chuẩn bị Metrics API. Người vận hành đã xác nhận ba node Ready; recovery sau stop/start và workload RAG còn cần kiểm riêng. Kết quả theo ngày ở checklist K8S; source và cách chạy tại [README Kubernetes](../../infrastructure/kubernetes/README.md).
+4. **GitOps:** đã có nguồn Namespace và Metrics Server trong `gitops/platform/`; bootstrap AppProject/Application ở `gitops/bootstrap/` do Ansible gọi. Argo CD đọc Git sau khi push đúng revision; bài lab tại `infrastructure/kubernetes/labs/` không thuộc đường sync này. Phải kiểm manifest, rollout và trạng thái ứng dụng theo đúng phạm vi từng bước.
 5. **LLMOps/observability:** Phú/Kiệt chốt giao diện; bổ sung CLI evaluation, report/gate, smoke và telemetry theo từng contract.
 
 Mỗi script mới cập nhật [danh mục](../../scripts/README.md), README gần code và phép kiểm cần thiết cho tác động của nó. Thiết kế nằm ở đây; kết quả đo/thử thật và giới hạn lưu tại [evidence](../evidence/README.md).
