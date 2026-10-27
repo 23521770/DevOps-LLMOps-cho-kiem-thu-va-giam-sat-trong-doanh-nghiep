@@ -93,7 +93,8 @@
       tags: [always]
 
   tasks:
-    - name: Kiểm SSH và Python bằng Ansible ping
+    # Ansible không hỏi passphrase tương tác; mở khóa key EC2 bằng ssh-add trước.
+    - name: Kiểm SSH và Python (key EC2 có passphrase cần nạp ssh-agent trong WSL)
       ansible.builtin.ping:
       tags: [connection]
 

@@ -1,0 +1,175 @@
+---
+- name: Kiểm kết nối trước khi cấu hình GitHub cho Argo CD
+  ansible.builtin.import_playbook: 00-preflight.yml
+
+- name: Cấu hình deploy key GitHub cho Argo CD
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  become_method: sudo
+  become_flags: "-H -n"
+  any_errors_fatal: true
+
+  vars:
+    repo_root: "{{ (playbook_dir + '/../../../..') | realpath }}"
+    kubectl_argv: [/usr/bin/kubectl, --kubeconfig, /etc/kubernetes/admin.conf]
+    repository_url: git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
+    # Ký tự điều khiển ở biến riêng để YAML/Jinja không hiểu khác escape sequence.
+    key_lf: "\n"
+    key_crlf: "\r\n"
+    # Chuẩn hóa CRLF và newline cuối file trong bộ nhớ; không sửa key trên đĩa.
+    # Probe và Secret phải dùng cùng nội dung để tránh kiểm một bản, gửi bản khác.
+    repository_private_key: >-
+      {{ (lookup('ansible.builtin.file', argocd_repository_private_key_path, rstrip=False)
+      | replace(key_crlf, key_lf)).rstrip(key_lf) ~ key_lf }}
+    # Dữ liệu key chỉ được dựng trong bộ nhớ và stdin của các task no_log.
+    repository_secret: |
+      apiVersion: v1
+      kind: Secret
+      metadata:
+        name: repo-nt548-github
+        namespace: argocd
+        labels:
+          argocd.argoproj.io/secret-type: repository
+          app.kubernetes.io/managed-by: nt548-bootstrap
+      type: Opaque
+      data:
+        type: "{{ 'git' | b64encode }}"
+        url: "{{ repository_url | b64encode }}"
+        sshPrivateKey: "{{ repository_private_key | b64encode }}"
+
+  tasks:
+    - name: Yêu cầu đường dẫn private key, không nhận nội dung key qua tham số
+      ansible.builtin.assert:
+        that:
+          - argocd_repository_private_key_path is defined
+          - (argocd_repository_private_key_path | default('')).startswith('/')
+          - not (argocd_repository_private_key_path | default('')).endswith('.pub')
+        fail_msg: "Truyền argocd_repository_private_key_path bằng đường dẫn tuyệt đối nhìn thấy từ WSL, tới file không có đuôi .pub."
+        quiet: true
+
+    # Chạy trên laptop: chỉ kiểm metadata và đường dẫn, chưa đọc nội dung key.
+    - name: Kiểm file key trên controller
+      ansible.builtin.stat:
+        path: "{{ argocd_repository_private_key_path }}"
+        get_checksum: false
+        get_mime: false
+        get_attributes: false
+      delegate_to: localhost
+      become: false
+      register: key_file
+
+    - name: Yêu cầu file key tồn tại, đọc được và không phải symlink
+      ansible.builtin.assert:
+        that:
+          - key_file.stat.exists
+          - key_file.stat.isreg | default(false)
+          - key_file.stat.readable | default(false)
+          - not (key_file.stat.islnk | default(false))
+        quiet: true
+
+    - name: Lấy đường dẫn thật để chặn key trong repo
+      ansible.builtin.command:
+        argv: [realpath, -e, --, "{{ argocd_repository_private_key_path }}"]
+      delegate_to: localhost
+      become: false
+      register: key_realpath
+      changed_when: false
+
+    - name: Yêu cầu private key nằm ngoài Git repo
+      ansible.builtin.assert:
+        that:
+          - key_realpath.stdout != repo_root
+          - not key_realpath.stdout.startswith(repo_root + '/')
+        quiet: true
+
+    # Argo đọc key tự động, không có người nhập passphrase như SSH trên laptop.
+    # Dùng stdin để không tạo file key riêng hoặc phụ thuộc mode của ổ Windows.
+    - name: Kiểm deploy key hợp lệ và mở được với passphrase rỗng trên WSL
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_playbook_python }}"
+          - -c
+          - |
+            import sys
+            try:
+                from cryptography.exceptions import UnsupportedAlgorithm
+                from cryptography.hazmat.primitives.serialization import load_pem_private_key, load_ssh_private_key
+            except ImportError:
+                sys.exit(12)
+            data = sys.stdin.buffer.read()
+            try:
+                # Đọc trong bộ nhớ bằng thư viện đã đi cùng ansible-core.
+                loader = load_ssh_private_key if data.startswith(b'-----BEGIN OPENSSH PRIVATE KEY-----') else load_pem_private_key
+                loader(data, password=None)
+            except TypeError:
+                sys.exit(10)
+            except (ValueError, UnsupportedAlgorithm):
+                sys.exit(11)
+        stdin: "{{ repository_private_key }}"
+        stdin_add_newline: false
+      delegate_to: localhost
+      become: false
+      register: deploy_key_probe
+      changed_when: false
+      failed_when: false
+      no_log: true
+
+    - name: Dừng trước khi ghi Secret nếu deploy key còn passphrase hoặc sai định dạng
+      ansible.builtin.assert:
+        that:
+          - deploy_key_probe.rc | default(-1) == 0
+        # Mã cố định do probe trả về; không xuất stderr/key hoặc hỏi passphrase.
+        fail_msg: >-
+          Không mở được deploy key với passphrase rỗng (rc={{ deploy_key_probe.rc | default(-1) }}).
+          {% if deploy_key_probe.rc | default(-1) == 10 %}
+          DEPLOY_KEY_ENCRYPTED: key vẫn cần passphrase. Bỏ passphrase của đúng file deploy key ở đường dẫn -e, không phải key EC2.
+          {% elif deploy_key_probe.rc | default(-1) == 11 %}
+          DEPLOY_KEY_FORMAT: không phân tích được key sau khi chuẩn hóa xuống dòng. Đối chiếu đúng file private key; không gửi nội dung key vào chat.
+          {% elif deploy_key_probe.rc | default(-1) == 12 %}
+          DEPLOY_KEY_TOOL: kiểm thư viện cryptography trong venv chạy Ansible.
+          {% else %}
+          DEPLOY_KEY_PROBE: cần chẩn đoán Python/venv local thêm, chưa kết luận key còn passphrase.
+          {% endif %}
+          Xem BUG-GIT-01 trong README Kubernetes. Secret chưa được cập nhật.
+        quiet: true
+
+    - name: Chỉ đọc danh tính và nhãn sở hữu của Secret hiện có
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['-n', 'argocd', 'get', 'secret', 'repo-nt548-github', '--ignore-not-found=true', '-o', 'jsonpath={.metadata.name}{\"|\"}{.metadata.labels.app\\.kubernetes\\.io/managed-by}', '--request-timeout=30s'] }}"
+      register: repository_owner
+      changed_when: false
+
+    - name: Chặn ghi đè Secret do nguồn khác quản lý
+      ansible.builtin.assert:
+        that:
+          - repository_owner.stdout in ['', 'repo-nt548-github|nt548-bootstrap']
+        quiet: true
+
+    - name: So sánh Secret, che toàn bộ dữ liệu nhạy cảm
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['diff', '--server-side', '--field-manager=nt548-repo-bootstrap', '-f', '-', '--request-timeout=30s'] }}"
+        stdin: "{{ repository_secret }}"
+      register: repository_diff
+      changed_when: false
+      failed_when: false
+      no_log: true
+
+    - name: Dừng nếu diff lỗi thay vì có khác biệt
+      ansible.builtin.assert:
+        that:
+          - repository_diff.rc in [0, 1]
+        fail_msg: "Diff trả mã {{ repository_diff.rc }}; đã dừng trước apply."
+        quiet: true
+
+    - name: Cập nhật Secret khi có khác biệt
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['apply', '--server-side', '--field-manager=nt548-repo-bootstrap', '-f', '-', '--request-timeout=30s'] }}"
+        stdin: "{{ repository_secret }}"
+      when: repository_diff.rc == 1
+      changed_when: true
+      no_log: true
+
+    - name: Tóm tắt phạm vi đã cấu hình
+      ansible.builtin.debug:
+        msg: "Secret repo-nt548-github đã khớp cấu hình. Cần kiểm Connection Status trong Argo CD Settings/Repositories; bước này chưa chứng minh GitHub chấp nhận key hoặc chưa tạo Application."

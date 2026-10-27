@@ -1,0 +1,30 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: nt548-platform-namespaces
+  namespace: argocd
+  labels:
+    app.kubernetes.io/managed-by: nt548-bootstrap
+spec:
+  description: Quản lý đúng ba namespace ứng dụng của nhóm 5
+  sourceRepos:
+    - git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      # Namespace là tài nguyên cấp cluster; quyền loại/tên nằm ở allowlist dưới.
+      namespace: '*'
+  # Argo CD 3.5.6 hỗ trợ lọc tên; không cấp quyền tạo namespace bất kỳ.
+  clusterResourceWhitelist:
+    - group: ''
+      kind: Namespace
+      name: rag-dev
+    - group: ''
+      kind: Namespace
+      name: rag-staging
+    - group: ''
+      kind: Namespace
+      name: rag-production
+  # Project này chỉ tạo namespace, chưa được triển khai Deployment/Secret/RBAC.
+  namespaceResourceBlacklist:
+    - group: '*'
+      kind: '*'

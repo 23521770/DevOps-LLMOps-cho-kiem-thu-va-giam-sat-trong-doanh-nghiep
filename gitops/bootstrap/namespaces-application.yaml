@@ -1,0 +1,22 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-namespaces
+  namespace: argocd
+  labels:
+    app.kubernetes.io/managed-by: nt548-bootstrap
+  # Chưa thêm finalizer cascade xóa các tài nguyên ứng dụng.
+spec:
+  project: nt548-platform-namespaces
+  source:
+    # Phải khớp URL SSH đã cấu hình bằng deploy key ở bước 59.
+    repoURL: git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
+    targetRevision: main
+    path: gitops/platform/namespaces
+  destination:
+    server: https://kubernetes.default.svc
+    # Không đặt namespace đích: ba object Namespace là tài nguyên cấp cluster.
+  syncPolicy:
+    # Không khai báo automated: người vận hành xem diff và sync lần đầu trên UI.
+    syncOptions:
+      - FailOnSharedResource=true
