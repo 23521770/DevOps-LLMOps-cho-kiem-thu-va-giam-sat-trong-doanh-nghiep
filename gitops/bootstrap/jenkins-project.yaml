@@ -1,0 +1,26 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: nt548-platform-jenkins
+  namespace: argocd
+  labels:
+    app.kubernetes.io/managed-by: nt548-bootstrap
+spec:
+  description: Jenkins controller và volume local trong namespace jenkins
+  sourceRepos:
+    - https://charts.jenkins.io
+    - git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: jenkins
+  clusterResourceWhitelist:
+    - group: ""
+      kind: PersistentVolume
+  namespaceResourceWhitelist:
+    - {group: "", kind: PersistentVolumeClaim}
+    - {group: "", kind: Service}
+    - {group: "", kind: ServiceAccount}
+    - {group: "", kind: ConfigMap}
+    - {group: apps, kind: StatefulSet}
+    - {group: rbac.authorization.k8s.io, kind: Role}
+    - {group: rbac.authorization.k8s.io, kind: RoleBinding}

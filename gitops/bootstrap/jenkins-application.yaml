@@ -1,0 +1,29 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-jenkins
+  namespace: argocd
+  labels:
+    app.kubernetes.io/managed-by: nt548-bootstrap
+spec:
+  project: nt548-platform-jenkins
+  sources:
+    - repoURL: git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
+      targetRevision: main
+      path: gitops/platform/jenkins/storage
+    - repoURL: https://charts.jenkins.io
+      chart: jenkins
+      targetRevision: 5.9.45
+      helm:
+        releaseName: nt548-jenkins
+        valueFiles:
+          - $values/gitops/platform/jenkins/values.yaml
+    - repoURL: git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: jenkins
+  syncPolicy:
+    syncOptions:
+      - FailOnSharedResource=true
