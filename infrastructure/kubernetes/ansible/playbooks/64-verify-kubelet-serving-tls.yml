@@ -1,0 +1,96 @@
+---
+# Verify chỉ đọc: kiểm chứng chỉ mà kubelet đang trình trên cổng HTTPS 10250.
+# Không phụ thuộc tên CSR vì Kubernetes có thể dọn các CSR đã cấp.
+- name: Kiểm đúng ba máy trước khi thử TLS kubelet
+  ansible.builtin.import_playbook: 00-preflight.yml
+
+- name: Verify TLS kubelet đang dùng trên ba private IP
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  become_method: sudo
+  become_flags: '-H -n'
+  any_errors_fatal: true
+  vars:
+    expected_nodes: ['control-plane', 'worker-1', 'worker-2']
+
+  tasks:
+    - name: Kiểm CA của cluster có trên control plane
+      ansible.builtin.stat:
+        path: /etc/kubernetes/pki/ca.crt
+      register: cluster_ca
+
+    - name: Chặn nếu thiếu CA của cluster
+      ansible.builtin.assert:
+        that:
+          - cluster_ca.stat.isreg | default(false)
+        quiet: true
+
+    - name: Đọc danh sách Node từ Kubernetes API
+      ansible.builtin.command:
+        argv: [/usr/bin/kubectl, --kubeconfig=/etc/kubernetes/admin.conf, get, nodes, -o, json]
+      register: nodes_read
+      changed_when: false
+
+    - name: Chặn nếu danh sách Node khác ba máy của đồ án
+      vars:
+        node_items: "{{ (nodes_read.stdout | from_json)['items'] }}"
+      ansible.builtin.assert:
+        that:
+          - "(node_items | map(attribute='metadata.name') | sort | list) == expected_nodes"
+        quiet: true
+
+    - name: Đối chiếu private IP và trạng thái Ready
+      vars:
+        node: "{{ (nodes_read.stdout | from_json)['items'] | selectattr('metadata.name', 'equalto', item) | first }}"
+        internal_ips: "{{ node.status.addresses | selectattr('type', 'equalto', 'InternalIP') | map(attribute='address') | list }}"
+      ansible.builtin.assert:
+        that:
+          - internal_ips == [hostvars[item].node_private_ip]
+          - "(node.status.conditions | selectattr('type', 'equalto', 'Ready') | selectattr('status', 'equalto', 'True') | list | length) == 1"
+        quiet: true
+        fail_msg: "Node {{ item }} có private IP hoặc trạng thái khác inventory; dừng kiểm TLS."
+      loop: "{{ expected_nodes }}"
+      loop_control:
+        label: "{{ item }}"
+
+    # Kết nối thật tới cổng 10250 chứng minh cổng hoạt động, không cần Node khai báo nó.
+    # -verify_return_error buộc handshake thất bại nếu CA hoặc IP trong SAN sai.
+    # -no-CApath/-no-CAstore chỉ tin CA của cluster, không dùng kho CA hệ thống.
+    - name: Thử TLS thật tới kubelet trên từng private IP
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/timeout
+          - '12'
+          - /usr/bin/openssl
+          - s_client
+          - -connect
+          - "{{ hostvars[item].node_private_ip }}:10250"
+          - -CAfile
+          - /etc/kubernetes/pki/ca.crt
+          - -no-CApath
+          - -no-CAstore
+          - -verify_ip
+          - "{{ hostvars[item].node_private_ip }}"
+          - -verify_return_error
+          - -brief
+          - -no_ign_eof
+        stdin: ''
+        stdin_add_newline: false
+      register: kubelet_tls
+      changed_when: false
+      retries: 12
+      delay: 5
+      until: >-
+        kubelet_tls.rc == 0 and
+        'Verification: OK' in (kubelet_tls.stdout ~ kubelet_tls.stderr)
+      loop: "{{ expected_nodes }}"
+      loop_control:
+        label: "{{ item }} -> {{ hostvars[item].node_private_ip }}:10250"
+
+    - name: Tóm tắt phạm vi đã kiểm
+      ansible.builtin.debug:
+        msg: >-
+          ĐẠT: ba Node Ready đúng private IP; cả ba kubelet đang trình chứng chỉ
+          HTTPS được CA cluster tin cậy và hợp lệ cho từng IP trên cổng 10250.
+          Chưa cài hoặc kiểm Metrics Server/API metrics.k8s.io.

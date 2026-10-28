@@ -1,0 +1,179 @@
+---
+# Ansible chỉ khai báo AppProject/Application; Argo CD mới quản lý workload sau Sync.
+- name: Kiểm đúng ba máy và quyền SSH trước khi bootstrap Metrics Server
+  ansible.builtin.import_playbook: 00-preflight.yml
+
+- name: Plan, Apply hoặc Verify cấu hình Argo CD cho Metrics Server
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  become_method: sudo
+  become_flags: '-H -n'
+  any_errors_fatal: true
+
+  vars:
+    repo_root: "{{ (playbook_dir + '/../../../..') | realpath }}"
+    kubectl_argv: [/usr/bin/kubectl, --kubeconfig, /etc/kubernetes/admin.conf]
+    bootstrap_action: "{{ metrics_bootstrap_action | default('plan') }}"
+    bootstrap_objects:
+      - {resource: appproject, name: nt548-platform-metrics}
+      - {resource: application, name: platform-metrics-server}
+    bootstrap_manifest: |
+      {{ lookup('ansible.builtin.file', repo_root + '/gitops/bootstrap/metrics-server-project.yaml', rstrip=False) }}
+      ---
+      {{ lookup('ansible.builtin.file', repo_root + '/gitops/bootstrap/metrics-server-application.yaml', rstrip=False) }}
+
+  tasks:
+    - name: Chỉ nhận Plan, Apply hoặc Verify
+      ansible.builtin.assert:
+        that:
+          - bootstrap_action in ['plan', 'apply', 'verify']
+          - not ansible_check_mode
+        fail_msg: "Dùng metrics_bootstrap_action=plan/apply/verify; không dùng --check."
+        quiet: true
+
+    - name: Kiểm file values đã có trong repo local
+      ansible.builtin.stat:
+        path: "{{ repo_root }}/gitops/platform/metrics-server/values.yaml"
+      delegate_to: localhost
+      become: false
+      register: values_file
+
+    - name: Chặn file values thiếu hoặc là symlink
+      ansible.builtin.assert:
+        that:
+          - values_file.stat.isreg | default(false)
+          - not (values_file.stat.islnk | default(false))
+        fail_msg: "Thiếu values.yaml do bước 66 sinh, hoặc file là symlink."
+        quiet: true
+
+    - name: Kiểm values dùng Secret sẵn có và không bỏ xác minh TLS
+      ansible.builtin.assert:
+        that:
+          - values.tls.type == 'existingSecret'
+          - values.tls.existingSecret.name == 'metrics-server-serving-tls'
+          - values.apiService.insecureSkipTLSVerify == false
+          - values.apiService.caBundle is match('^-----BEGIN CERTIFICATE-----')
+          - "'--kubelet-certificate-authority=/var/run/secrets/kubernetes.io/serviceaccount/ca.crt' in values.args"
+        fail_msg: "values.yaml không còn đúng hợp đồng TLS đã review ở bước 66."
+        quiet: true
+      vars:
+        values: "{{ lookup('ansible.builtin.file', repo_root + '/gitops/platform/metrics-server/values.yaml') | from_yaml }}"
+
+    - name: Đọc CRD AppProject để kiểm hỗ trợ giới hạn tài nguyên theo tên
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['get', 'crd', 'appprojects.argoproj.io', '-o', 'json', '--request-timeout=30s'] }}"
+      register: project_crd
+      changed_when: false
+
+    - name: Chặn CRD cũ làm mất giới hạn tên tài nguyên cấp cluster
+      ansible.builtin.assert:
+        that:
+          - >-
+            (((project_crd.stdout | from_json).spec.versions
+            | selectattr('name', 'equalto', 'v1alpha1') | first)
+            .schema.openAPIV3Schema.properties.spec.properties.clusterResourceWhitelist
+            ['items'].properties.name.type | default('')) == 'string'
+        fail_msg: "CRD AppProject không hỗ trợ whitelist theo tên; đối soát Argo CD trước khi tiếp tục."
+        quiet: true
+
+    - name: Kiểm repo GitHub đã được khai báo, chỉ đọc tên Secret
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['-n', 'argocd', 'get', 'secret', 'repo-nt548-github', '-o', 'name', '--request-timeout=30s'] }}"
+      changed_when: false
+
+    - name: Đọc nhãn sở hữu của hai object bootstrap
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['-n', 'argocd', 'get', item.resource, item.name, '--ignore-not-found=true', '-o', 'jsonpath={.metadata.name}{\"|\"}{.metadata.labels.app\\.kubernetes\\.io/managed-by}', '--request-timeout=30s'] }}"
+      loop: "{{ bootstrap_objects }}"
+      register: bootstrap_owners
+      changed_when: false
+
+    - name: Chặn tiếp quản Project hoặc Application của người khác
+      ansible.builtin.assert:
+        that:
+          - item.stdout in ['', item.item.name + '|nt548-bootstrap']
+        fail_msg: "{{ item.item.name }} đã tồn tại và không thuộc nt548-bootstrap."
+        quiet: true
+      loop: "{{ bootstrap_owners.results }}"
+
+    # Nếu Application chưa có, workload/APIService cũ có thể thuộc công cụ khác.
+    - name: Kiểm Metrics Server workload đã tồn tại trước bootstrap chưa
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + item + ['--ignore-not-found=true', '-o', 'name', '--request-timeout=30s'] }}"
+      loop:
+        - ['-n', 'kube-system', 'get', 'deployment', 'metrics-server']
+        - ['get', 'apiservice', 'v1beta1.metrics.k8s.io']
+      register: existing_workload
+      changed_when: false
+      when: bootstrap_owners.results[1].stdout == ''
+
+    - name: Chặn tiếp quản Metrics Server cài từ nguồn khác
+      ansible.builtin.assert:
+        that:
+          - item.stdout == ''
+        fail_msg: "Đã có {{ item.item | join(' ') }} trước Application này; đối soát owner, không tự tiếp quản."
+        quiet: true
+      loop: "{{ existing_workload.results }}"
+      when:
+        - bootstrap_owners.results[1].stdout == ''
+        - not (item.skipped | default(false))
+
+    - name: So sánh hai object với API server, chưa ghi
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['diff', '--server-side', '--field-manager=nt548-gitops-bootstrap', '-f', '-', '--request-timeout=30s'] }}"
+        stdin: "{{ bootstrap_manifest }}"
+      when: bootstrap_action != 'verify'
+      register: bootstrap_diff
+      changed_when: false
+      failed_when: false
+
+    - name: Chặn diff lỗi, chỉ rc 0 hoặc 1 là hợp lệ
+      ansible.builtin.assert:
+        that:
+          - bootstrap_diff.rc in [0, 1]
+        fail_msg: "Diff lỗi (rc={{ bootstrap_diff.rc }}): {{ bootstrap_diff.stderr }}"
+        quiet: true
+      when: bootstrap_action != 'verify'
+
+    - name: In diff để người vận hành xem trước Apply
+      ansible.builtin.debug:
+        msg: "{{ bootstrap_diff.stdout | default('Không có khác biệt.', true) }}"
+      when: bootstrap_action != 'verify'
+
+    - name: Chỉ Apply hai object khi gọi rõ apply và có khác biệt
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['apply', '--server-side', '--field-manager=nt548-gitops-bootstrap', '-f', '-', '--request-timeout=30s'] }}"
+        stdin: "{{ bootstrap_manifest }}"
+      when: bootstrap_action == 'apply' and bootstrap_diff.rc == 1
+      changed_when: true
+
+    - name: Đọc AppProject và Application sau Apply hoặc khi Verify
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['-n', 'argocd', 'get', item.resource, item.name, '-o', 'json', '--request-timeout=30s'] }}"
+      loop: "{{ bootstrap_objects }}"
+      when: bootstrap_action != 'plan'
+      register: actual_objects
+      changed_when: false
+
+    - name: Kiểm quyền Project và nguồn Application khớp file đã review
+      ansible.builtin.assert:
+        that:
+          - actual_project.spec == desired_project.spec
+          - actual_app.spec == desired_app.spec
+          - desired_app.spec.syncPolicy.automated is not defined
+        fail_msg: "AppProject/Application khác source hoặc có auto-sync; xem lại trước khi Sync."
+        quiet: true
+      vars:
+        actual_project: "{{ actual_objects.results[0].stdout | from_json }}"
+        actual_app: "{{ actual_objects.results[1].stdout | from_json }}"
+        desired_project: "{{ lookup('ansible.builtin.file', repo_root + '/gitops/bootstrap/metrics-server-project.yaml') | from_yaml }}"
+        desired_app: "{{ lookup('ansible.builtin.file', repo_root + '/gitops/bootstrap/metrics-server-application.yaml') | from_yaml }}"
+      when: bootstrap_action != 'plan'
+
+    - name: Tóm tắt đúng phạm vi bước 67
+      ansible.builtin.debug:
+        msg: >-
+          {{ bootstrap_action }} hoàn tất: Plan chỉ đọc; Apply chỉ tạo/cập nhật
+          AppProject và Application, không gửi lệnh Sync; Verify chỉ kiểm cấu hình
+          hai object. Metrics Server/APIService chưa được nghiệm thu ở bước này.

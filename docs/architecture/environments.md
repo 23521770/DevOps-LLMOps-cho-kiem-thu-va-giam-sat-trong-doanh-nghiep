@@ -1,6 +1,6 @@
 # Thiết kế ba môi trường dev, staging, production
 
-**Cập nhật:** 20/10/2026. **Trạng thái:** Draft thiết kế để nhóm review; chưa tạo ba môi trường hoặc triển khai AWS trong lần viết này.
+**Đối chiếu cấu trúc:** 27/10/2026. **Trạng thái:** AWS/cluster và ba Namespace đã được triển khai theo bằng chứng trong [checklist](../evidence/README.md); ba môi trường ứng dụng với workload, dữ liệu và quyền riêng vẫn là thiết kế chưa nghiệm thu.
 
 **Yêu cầu đã xác nhận:** giảng viên yêu cầu ba môi trường. **Ràng buộc đã chốt:** AWS, Kubernetes tự quản lý trên **ba EC2 tổng cộng**, gồm một control plane và hai worker; Argo CD; không EKS. Phú quyết định phần RAG/model/provider. Discovery chỉ đọc ngày 21/10 xác nhận Free plan ACTIVE, còn 199.27 USD; loại máy/Ubuntu và lịch 4 giờ/ngày đã chốt trong [AWS constraints](aws-account-constraints.md). Đây chưa phải bằng chứng ba môi trường đã chạy.
 
@@ -65,29 +65,30 @@ Nếu ba Qdrant instance vượt capacity, **chưa tự đổi thành một DB d
 
 ## 4. Cấu trúc repository và ownership
 
-Đây là cây đích, chưa tạo các thư mục triển khai tương ứng trong source:
+Giữ đúng đường dẫn đang dùng; dấu `[đích]` chỉ phần chưa tạo, không phải file đã triển khai:
 
 ```text
-infra/
-  bootstrap/                 # ROOT A: backend S3, vòng đời riêng
-  environments/shared/       # ROOT B: một VPC + ba EC2, chỉ một foundation state
-  modules/network/
-  modules/ec2-node/
+infrastructure/terraform/
+  bootstrap/                 # Backend S3, vòng đời riêng
+  enviroment/shared/         # Một VPC + ba EC2 Kubernetes, một foundation state
+  module/                    # Network và compute dùng lại
+infrastructure/kubernetes/
+  ansible/                   # OS/runtime/kubeadm/CNI và bootstrap Argo CD
+  labs/resource-budget/      # Bài học cô lập, không được Argo CD quản lý
 gitops/
-  bootstrap/                 # Argo root apps/projects: maintainer review
-  platform/                  # namespaces/policy nền và platform apps
-  apps/rag/base/             # workload template chung, không chứa secret value
-  environments/
-    dev/                     # overlay + candidate descriptor + deployment binding
-    staging/                 # overlay + release descriptor + deployment binding
-    production/              # overlay + release descriptor + deployment binding
-contracts/                   # schema candidate/release/deployment/evaluation
+  bootstrap/                 # AppProject/Application đầu tiên, Ansible apply
+  platform/namespaces/       # Ba Namespace, Argo CD đọc từ Git
+  platform/metrics-server/   # Helm values, Argo CD đọc từ Git
+  platform/environments/     # [đích] policy/quota/RBAC sau review
+  apps/rag/base/             # [đích] workload RAG chung, không chứa secret value
+  environments/{dev,staging,production}/ # [đích] overlay/release từng môi trường
+contracts/                   # [đích] schema candidate/release/deployment/evaluation
 ```
 
 | Phạm vi | Chủ sở hữu công cụ | Người chịu trách nhiệm |
 |---|---|---|
 | Backend, VPC/subnets/routes/SG, ba EC2, AWS IAM/ECR/storage resources | Terraform | Lân; Kiệt review cost, Vân review identity |
-| OS/containerd/kubeadm/CNI, ban đầu đưa Argo lên | Ansible từ Ubuntu WSL, một inventory `shared`; [thiết kế](../engineering/infrastucture/ansible-bootstrap.md). 23/10 có preflight cụm A, còn roles cấu hình và kết quả remote | Lân, Phúc review |
+| OS/containerd/kubeadm/CNI, ban đầu đưa Argo lên | Ansible từ Ubuntu WSL, một inventory `shared`; [thiết kế](../engineering/infrastucture/ansible-bootstrap.md), kết quả remote theo [checklist](../evidence/README.md) | Lân, Phúc review |
 | Namespace labels, quota, LimitRange, RBAC, NetworkPolicy | GitOps platform app sau bootstrap handoff | Phúc; Lân/Vân review, app contributors không tự sửa guard |
 | Ba ứng dụng và dependencies riêng của môi trường | Argo CD | Phúc rollout; Phú bàn giao runtime/data; Vân promotion |
 | Trace/metric/log/evaluation views | GitOps cấu hình backend và app instrumentation | Kiệt + Phú; Phúc review SLI |
@@ -96,9 +97,9 @@ Mỗi object thật có một nơi sở hữu. Không cho Terraform Kubernetes/H
 
 Ba nhóm host Ansible `kubernetes`/`control_plane`/`workers` thể hiện vai trò máy của cùng cluster, không phải ba app env. Khi CNI hoặc Argo được bàn giao từ bootstrap sang GitOps, phải tắt task Ansible ghi object đó; không để hai lớp cùng reconcile.
 
-State key đề xuất: `nt548/shared/infrastructure.tfstate`; bootstrap key vẫn riêng. Không dùng ba Terraform workspaces dev/staging/production cho root ba EC2 rồi apply ba lần. CLI workspace tách state, không tự tách credentials/access controls. [HashiCorp workspaces](https://developer.hashicorp.com/terraform/cli/workspaces).
+Foundation shared dùng state key `nt548/shared/infrastructure.tfstate`; bootstrap key vẫn riêng. Không dùng ba Terraform workspaces dev/staging/production cho root ba EC2 rồi apply ba lần. CLI workspace tách state, không tự tách credentials/access controls. [HashiCorp workspaces](https://developer.hashicorp.com/terraform/cli/workspaces).
 
-Nếu đã có state dưới key `lab`, việc đổi sang `shared` cần inventory và migration có review; không init key rỗng rồi apply lại. Hiện tài liệu chưa chứng minh root này đã apply. Root AWS riêng theo môi trường chỉ thêm khi thật sự có tài nguyên riêng cần ownership/lifecycle riêng, ví dụ bucket/IAM đã tách; không để hai states quản lý cùng VPC/EC2.
+Nếu một tài nguyên cũ từng có state dưới key `lab`, việc đổi sang `shared` cần inventory và migration có review; không init key rỗng rồi apply lại. Root AWS riêng theo môi trường chỉ thêm khi thật sự có tài nguyên riêng cần ownership/lifecycle riêng, ví dụ bucket/IAM đã tách; không để hai states quản lý cùng VPC/EC2. Lịch sử Apply và Verify của root shared nằm trong [checklist](../evidence/README.md).
 
 ## 5. Luồng phát hành dev → staging → production
 

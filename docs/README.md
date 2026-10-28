@@ -1,6 +1,6 @@
 # Tài liệu đồ án nhóm 5
 
-**Cập nhật 22/10/2026.** Đây là trang chọn đường đọc. Trạng thái triển khai và bằng chứng chỉ theo dõi tại [checklist chung](evidence/README.md); không lấy audit cũ làm hiện trạng.
+**Cập nhật 27/10/2026.** Đây là trang chọn đường đọc. Trạng thái triển khai và bằng chứng chỉ theo dõi tại [checklist chung](evidence/README.md); không lấy audit cũ làm hiện trạng.
 
 ## Đọc theo việc bạn đang làm
 
@@ -10,6 +10,7 @@
 | Mình được giao gì, phụ thuộc ai, khi nào bàn giao? | [Kế hoạch nhóm](project/execution-plan.md) |
 | Flow LLMOps cần chứng minh điều gì? | [Sơ đồ high level](architecture/llmops-high-level.md); cần giải thích sâu thì đọc [vòng đời LLMOps](engineering/llmops/llmops-lifecycle.md) |
 | Hệ thống tách ba môi trường ra sao? | [Thiết kế dev/staging/production](architecture/environments.md) |
+| Vừa làm đồ án Kubernetes vừa học và ôn CKA theo từng bước? | [Lộ trình Kubernetes/CKA](reference/kubernetes-cka-learning-path.md) |
 | Chuẩn bị chạy code/script? | [Danh mục lệnh](../scripts/README.md), [hướng dẫn RAG](../llmops-model-eval-db-design/rag_prototype/GUIDE.md) |
 | Thiết kế phần mình sở hữu nằm ở đâu? | [Mục lục engineering theo owner](engineering/README.md) |
 

@@ -193,6 +193,10 @@ if args[:2] == ["-m", "venv"]:
     target.write_text(Path(__file__).read_text()); target.chmod(0o700)
     ansible = path / "bin/ansible"
     ansible.write_text("#!/bin/sh\nprintf 'ansible fixture 2.21.5\\n'\n"); ansible.chmod(0o700)
+    galaxy = path / "bin/ansible-galaxy"
+    galaxy.write_text("#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$SETUP_GALAXY_CALLS\"\n"
+                      "[ \"$SETUP_CASE\" != galaxy_error ]\n")
+    galaxy.chmod(0o700)
 elif args[:3] == ["-m", "pip", "install"]:
     sys.exit(1 if case == "pip_error" else 0)
 elif args[:3] == ["-m", "pip", "check"]:
@@ -217,7 +221,8 @@ class ControllerSetupTests(unittest.TestCase):
         self.script.write_bytes((ANSIBLE_SOURCE / "scripts/setup-controller.sh").read_bytes())
         self.inventory = self.domain / "inventories/shared/hosts.yml"
         self.inventory.parent.mkdir(parents=True)
-        for name in ("ansible.cfg", "requirements-controller.txt", "inventories/shared/hosts.yml.example"):
+        for name in ("ansible.cfg", "requirements-controller.txt",
+                     "requirements-collections.yml", "inventories/shared/hosts.yml.example"):
             shutil.copyfile(ANSIBLE_SOURCE / name, self.domain / name)
         self.bin = self.base / "bin"
         self.bin.mkdir()
@@ -225,8 +230,10 @@ class ControllerSetupTests(unittest.TestCase):
         mock.write_text("#!" + sys.executable + "\n" + PYTHON_MOCK, encoding="utf-8")
         mock.chmod(0o700)
         self.log = self.base / "calls.jsonl"
+        self.galaxy_log = self.base / "galaxy-calls.txt"
         self.env = isolated_environment(self.home)
-        self.env.update(PATH=str(self.bin) + os.pathsep + self.env["PATH"], SETUP_CALLS=str(self.log))
+        self.env.update(PATH=str(self.bin) + os.pathsep + self.env["PATH"],
+                        SETUP_CALLS=str(self.log), SETUP_GALAXY_CALLS=str(self.galaxy_log))
         self.venv = self.home / ".local/share/nt548/ansible-venv"
 
     def run_setup(self, *args, success=True):
@@ -243,6 +250,10 @@ class ControllerSetupTests(unittest.TestCase):
         self.run_setup()
         self.assertEqual(self.inventory.read_text(), "USER_INPUT_KEEP\n")
         self.assertTrue(self.venv.is_dir())
+        self.assertEqual(
+            self.galaxy_log.read_text().splitlines(),
+            [f"collection install --requirements-file {self.domain / 'requirements-collections.yml'}"] * 2,
+        )
 
     def test_bad_arguments_do_not_install(self):
         for args in [("--unknown",), ("--venv",), ("--key-source",)]:
@@ -265,6 +276,11 @@ class ControllerSetupTests(unittest.TestCase):
 
     def test_pip_error_does_not_prepare_inventory(self):
         self.env["SETUP_CASE"] = "pip_error"
+        self.run_setup(success=False)
+        self.assertFalse(self.inventory.exists())
+
+    def test_collection_install_error_does_not_prepare_inventory(self):
+        self.env["SETUP_CASE"] = "galaxy_error"
         self.run_setup(success=False)
         self.assertFalse(self.inventory.exists())
 

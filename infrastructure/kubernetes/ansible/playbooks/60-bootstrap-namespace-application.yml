@@ -1,0 +1,178 @@
+---
+- name: Kiểm kết nối trước bootstrap Application namespace
+  ansible.builtin.import_playbook: 00-preflight.yml
+
+- name: Plan, Apply hoặc Verify AppProject và Application namespace
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  become_method: sudo
+  become_flags: "-H -n"
+  any_errors_fatal: true
+
+  vars:
+    repo_root: "{{ (playbook_dir + '/../../../..') | realpath }}"
+    kubectl_argv: [/usr/bin/kubectl, --kubeconfig, /etc/kubernetes/admin.conf]
+    bootstrap_action: "{{ argocd_bootstrap_action | default('plan') }}"
+    namespace_names: [rag-dev, rag-staging, rag-production]
+    bootstrap_objects:
+      - {resource: appproject, name: nt548-platform-namespaces}
+      - {resource: application, name: platform-namespaces}
+    # File bootstrap ở laptop; Application chỉ theo dõi path namespaces trên Git.
+    bootstrap_manifest: |
+      {{ lookup('ansible.builtin.file', repo_root + '/gitops/bootstrap/namespaces-project.yaml', rstrip=False) }}
+      ---
+      {{ lookup('ansible.builtin.file', repo_root + '/gitops/bootstrap/namespaces-application.yaml', rstrip=False) }}
+
+  tasks:
+    - name: Chỉ nhận ba hành động đã định nghĩa
+      ansible.builtin.assert:
+        that:
+          - bootstrap_action in ['plan', 'apply', 'verify']
+          - not ansible_check_mode
+        fail_msg: "Dùng argocd_bootstrap_action=plan, apply hoặc verify; không dùng --check."
+        quiet: true
+
+    - name: Đọc CRD để kiểm tra hỗ trợ giới hạn theo tên Namespace
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['get', 'crd', 'appprojects.argoproj.io', '-o', 'json', '--request-timeout=30s'] }}"
+      register: project_crd
+      changed_when: false
+
+    - name: Chặn CRD cũ có thể bỏ mất trường lọc tên tài nguyên
+      ansible.builtin.assert:
+        that:
+          - >-
+            (((project_crd.stdout | from_json).spec.versions
+            | selectattr('name', 'equalto', 'v1alpha1') | first)
+            .schema.openAPIV3Schema.properties.spec.properties.clusterResourceWhitelist
+            ['items'].properties.name.type | default('')) == 'string'
+        fail_msg: "CRD AppProject chưa hỗ trợ whitelist theo tên; dừng, đối chiếu bộ cài Argo CD 3.5.6 trước khi tiếp tục."
+        quiet: true
+
+    - name: Chỉ đọc metadata repository Secret, không đọc deploy private key
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['-n', 'argocd', 'get', 'secret', 'repo-nt548-github', '-o', 'name', '--request-timeout=30s'] }}"
+      changed_when: false
+
+    - name: Đọc nhãn sở hữu của hai object bootstrap
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['-n', 'argocd', 'get', item.resource, item.name, '--ignore-not-found=true', '-o', 'jsonpath={.metadata.name}{\"|\"}{.metadata.labels.app\\.kubernetes\\.io/managed-by}', '--request-timeout=30s'] }}"
+      loop: "{{ bootstrap_objects }}"
+      register: bootstrap_owners
+      changed_when: false
+
+    - name: Chặn tiếp quản object do người hoặc công cụ khác quản lý
+      ansible.builtin.assert:
+        that:
+          - item.stdout in ['', item.item.name + '|nt548-bootstrap']
+        fail_msg: "{{ item.item.name }} đã tồn tại và không thuộc nt548-bootstrap; đối soát trước khi ghi."
+        quiet: true
+      loop: "{{ bootstrap_owners.results }}"
+
+    - name: So sánh hai object với API server, chưa ghi thay đổi
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['diff', '--server-side', '--field-manager=nt548-gitops-bootstrap', '-f', '-', '--request-timeout=30s'] }}"
+        stdin: "{{ bootstrap_manifest }}"
+      when: bootstrap_action != 'verify'
+      register: bootstrap_diff
+      changed_when: false
+      failed_when: false
+
+    - name: Dừng khi diff lỗi, phân biệt với có khác biệt
+      ansible.builtin.assert:
+        that:
+          - bootstrap_diff.rc in [0, 1]
+        fail_msg: "Diff lỗi (rc={{ bootstrap_diff.rc }}): {{ bootstrap_diff.stderr }}"
+        quiet: true
+      when: bootstrap_action != 'verify'
+
+    - name: Hiển thị diff không chứa credentials để người vận hành review
+      ansible.builtin.debug:
+        msg: "{{ bootstrap_diff.stdout | default('Không có khác biệt.', true) }}"
+      when: bootstrap_action != 'verify'
+
+    - name: Chỉ apply khi được gọi rõ hành động apply và có khác biệt
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['apply', '--server-side', '--field-manager=nt548-gitops-bootstrap', '-f', '-', '--request-timeout=30s'] }}"
+        stdin: "{{ bootstrap_manifest }}"
+      when: bootstrap_action == 'apply' and bootstrap_diff.rc == 1
+      changed_when: true
+
+    - name: Đọc trạng thái Application sau khi người vận hành sync trên UI
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['-n', 'argocd', 'get', 'application', 'platform-namespaces', '-o', 'json', '--request-timeout=30s'] }}"
+      when: bootstrap_action == 'verify'
+      register: namespace_application
+      changed_when: false
+
+    - name: Đọc AppProject thực để kiểm quyền chưa bị mở rộng
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['-n', 'argocd', 'get', 'appproject', 'nt548-platform-namespaces', '-o', 'json', '--request-timeout=30s'] }}"
+      when: bootstrap_action == 'verify'
+      register: namespace_project
+      changed_when: false
+
+    - name: Yêu cầu AppProject thực khớp allowlist đã review
+      ansible.builtin.assert:
+        that:
+          - (namespace_project.stdout | from_json).spec == desired_project.spec
+        fail_msg: "Quyền AppProject đã khác source bootstrap; đối soát hoặc chạy Plan trước khi tiếp tục."
+        quiet: true
+      vars:
+        desired_project: "{{ lookup('ansible.builtin.file', repo_root + '/gitops/bootstrap/namespaces-project.yaml') | from_yaml }}"
+      when: bootstrap_action == 'verify'
+
+    - name: Yêu cầu đúng nguồn, quyền project và trạng thái Synced Healthy
+      ansible.builtin.assert:
+        that:
+          - app.spec.project == 'nt548-platform-namespaces'
+          - app.spec.source == desired.spec.source
+          - app.spec.destination == desired.spec.destination
+          - app.spec.syncPolicy == desired.spec.syncPolicy
+          - app.status.sync.status | default('') == 'Synced'
+          - app.status.health.status | default('') == 'Healthy'
+          - app.status.sync.revision | default('') is match('^[0-9a-f]{40}$')
+          - app.status.resources | default([]) | length == 3
+          - app.status.resources | map(attribute='kind') | unique | list == ['Namespace']
+          - app.status.resources | map(attribute='name') | sort == namespace_names | sort
+          - app.status.resources | map(attribute='status') | unique | list == ['Synced']
+        fail_msg: >-
+          Application chưa khớp nguồn/quyền hoặc chưa sync đủ ba namespace.
+          Trạng thái hiện tại: sync={{ app.status.sync.status | default('Unknown') }},
+          health={{ app.status.health.status | default('Unknown') }},
+          operation={{ app.status.operationState.phase | default('chưa ghi nhận') }}.
+          Kiểm UI: Refresh, Conditions và Last Sync; bấm Synchronize sau khi review diff.
+          Chờ Synced/Healthy rồi Verify lại; không force hoặc bỏ qua kiểm tra.
+        quiet: true
+      vars:
+        app: "{{ namespace_application.stdout | from_json }}"
+        desired: "{{ lookup('ansible.builtin.file', repo_root + '/gitops/bootstrap/namespaces-application.yaml') | from_yaml }}"
+      when: bootstrap_action == 'verify'
+
+    - name: Đọc đúng ba Namespace thực trên cluster
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['get', 'namespace', item, '-o', 'json', '--request-timeout=30s'] }}"
+      loop: "{{ namespace_names }}"
+      when: bootstrap_action == 'verify'
+      register: actual_namespaces
+      changed_when: false
+
+    - name: Kiểm trạng thái Active và nhãn môi trường từng Namespace
+      ansible.builtin.assert:
+        that:
+          - ns.metadata.name == item.item
+          - ns.status.phase == 'Active'
+          - ns.metadata.labels.environment == item.item | regex_replace('^rag-', '')
+        quiet: true
+      loop: "{{ actual_namespaces.results }}"
+      vars:
+        ns: "{{ item.stdout | from_json }}"
+      when: bootstrap_action == 'verify'
+
+    - name: Tóm tắt đúng hành động và giới hạn
+      ansible.builtin.debug:
+        msg: >-
+          Hành động {{ bootstrap_action }} hoàn tất. Plan chỉ đọc; Apply chỉ cấu hình
+          AppProject/Application, không sync. Verify kiểm snapshot Synced/Healthy và
+          ba Namespace Active, chưa chứng minh workload hoặc cách ly ba môi trường.

@@ -1,8 +1,8 @@
 # Thiết kế Ansible cho ba EC2 Kubernetes
 
-**Ngày cập nhật:** 23/10/2026. **Owner:** Lân; Phúc review Kubernetes/GitOps/recovery, Vân review automation/identity, Kiệt review chi phí.
+**Ngày đối chiếu source:** 27/10/2026. **Owner:** Lân; Phúc review Kubernetes/GitOps/recovery, Vân review automation/identity, Kiệt review chi phí.
 
-**Trạng thái:** có source A/B/C1/C2/D1. A và run đầu D1 có output đạt từ người vận hành; D1 kiểm API/Pod/cluster/node, chờ rerun. B/C2 chạy lại changed=0 và containerd 2.3.6 trước đó là người vận hành báo, chưa có recap đầy đủ B/C1/C2. Join/CNI/verify toàn cluster vẫn **Draft**, chưa nghiệm thu ba node Ready. Bằng chứng và giới hạn giữ tại [checklist](../../evidence/README.md); lệnh thực hành tập trung tại [README Kubernetes](../../../infrastructure/kubernetes/README.md#5-ansible-cụm-a-controller-inventory-và-kết-nối).
+**Trạng thái:** source hiện có playbook 00–68 cho OS/runtime, kubeadm, Calico, join worker, kiểm mạng, bootstrap Argo CD và Metrics Server. Người vận hành đã gửi kết quả ba node Ready, network policy và Metrics API; phạm vi nghiệm thu, thiếu sót và ngày đo xem [checklist](../../evidence/README.md). Ba Namespace đã được Argo CD Sync/Verify; ba workload RAG, policy môi trường, reboot/recovery và Jenkins vẫn chưa nghiệm thu. Lệnh thực hành tập trung tại [README Kubernetes](../../../infrastructure/kubernetes/README.md#5-ansible-cụm-a-controller-inventory-và-kết-nối).
 
 Đọc cùng [baseline ba EC2](kubernetes-on-ec2.md), [network](network-design.md), [automation](../../architecture/automation.md) và [ba môi trường](../../architecture/environments.md). Tài liệu này là nguồn chung cho cách dùng Ansible; các trang khác tóm tắt và dẫn về đây.
 
@@ -75,9 +75,9 @@ WSL dùng SSH client/known_hosts của môi trường chạy Ansible; việc Ter
 
 Entry point cập nhật inventory hỗ trợ `-ShowHostFingerprints`: đọc ED25519 từ system log AWS của đúng ba IDs, không tự ghi known_hosts. Người vận hành đối chiếu SHA256 khi SSH bằng ED25519, chạy `hostname` chỉ đọc rồi mới chạy playbook đầy đủ. [Lệnh và điều kiện dừng](../../../infrastructure/kubernetes/README.md#54-bước-3--kiểm-inputs-local-sau-đó-xác-minh-ssh-host).
 
-## 5. Cấu trúc đã có từ cụm A đến D1
+## 5. Cấu trúc source và nơi lưu YAML
 
-Đặt automation cạnh domain Kubernetes hiện có. Giữ một README vận hành tại domain để không sinh thêm hướng dẫn trùng:
+Đặt automation cạnh domain Kubernetes hiện có. Cây dưới là phần lõi A–D1; các playbook 50–68, template và helper mới nằm trong cùng `ansible/`, theo thứ tự chạy trong [README Kubernetes](../../../infrastructure/kubernetes/README.md). Giữ một README vận hành tại domain để không sinh thêm hướng dẫn trùng:
 
 ```text
 infrastructure/kubernetes/
@@ -119,9 +119,9 @@ infrastructure/kubernetes/
   tests/test_control_plane.py               # Init/API giả; guard và rerun
 ```
 
-WSL đã kiểm Python **3.12.3**. Pin `ansible-core==2.21.5`, controller Python **3.12–3.14**, dùng modules builtin nên chưa cần collections riêng. Pin core chưa phải lock toàn bộ dependencies bắc cầu. [Ma trận chính thức](https://docs.ansible.com/projects/ansible/latest/reference_appendices/release_and_maintenance.html), [bản core](https://pypi.org/project/ansible-core/2.21.5/). Venv và key Linux nằm ngoài repo; `ANSIBLE_CONFIG` chỉ định tường minh vì repo trên `/mnt/c` có thể bị Ansible bỏ qua config nếu thư mục world-writable. [Quy tắc config](https://docs.ansible.com/projects/ansible/latest/reference_appendices/config.html).
+WSL đã kiểm Python **3.12.3**. Pin `ansible-core==2.21.5`, controller Python **3.12–3.14**; bước đọc nội dung CSR dùng `community.crypto` được pin trong `requirements-collections.yml`, và `setup-controller.sh` cài collection này. Pin core/collection chưa phải lock toàn bộ dependencies bắc cầu. [Ma trận chính thức](https://docs.ansible.com/projects/ansible/latest/reference_appendices/release_and_maintenance.html), [bản core](https://pypi.org/project/ansible-core/2.21.5/). Venv và key Linux nằm ngoài repo; `ANSIBLE_CONFIG` chỉ định tường minh vì repo trên `/mnt/c` có thể bị Ansible bỏ qua config nếu thư mục world-writable. [Quy tắc config](https://docs.ansible.com/projects/ansible/latest/reference_appendices/config.html).
 
-Cụm B có `node_os` cho swap/overlay/IPv4 forwarding; C1 có `container_runtime` pin containerd 2.3.6 và kiểm service/socket/plugin. C2 có `kubernetes_packages`: Kubernetes 1.36.5, crictl 1.36.0, generic CNI binaries 1.9.1; kho APT có chữ ký, hold, CRI RPC/cgroup và pause image pull. D1 dùng `control_plane` để init đúng một máy và hỏi API/Pod/config/node trước khi ghi receipt. Lệnh/inputs/tác động ở mục 6–9 README Kubernetes. Calico VXLAN đã chọn làm kế hoạch mạng; pin artifact/cài CNI, join và verify toàn cluster chưa có source.
+Cụm B có `node_os` cho swap/overlay/IPv4 forwarding; C1 có `container_runtime` pin containerd 2.3.6 và kiểm service/socket/plugin. C2 có `kubernetes_packages`: Kubernetes 1.36.5, crictl 1.36.0, generic CNI binaries 1.9.1; kho APT có chữ ký, hold, CRI RPC/cgroup và pause image pull. D1 dùng `control_plane` để init đúng một máy và hỏi API/Pod/config/node trước khi ghi receipt. Cụm 50–56 cài Calico VXLAN, join và kiểm mạng; 57–60 bootstrap Argo CD và Namespace; 61–68 xử lý chứng chỉ và Metrics Server. Source template/biến nằm trên WSL trong repo, file tải/render trên EC2 là bản triển khai; chỉ `gitops/platform/` được Argo CD đọc từ GitHub sau Sync. Lệnh/inputs/tác động ở README Kubernetes.
 
 ## 6. Triển khai theo các cụm vừa phải
 
@@ -132,8 +132,8 @@ Cụm B có `node_os` cho swap/overlay/IPv4 forwarding; C1 có `container_runtim
 | C1. Runtime | Containerd 2.3.6, systemd cgroup, .deb/hash đã pin, template/handler | Đúng package/server version, service/socket/plugin hoạt động, run/rerun; chưa là CRI RPC hoặc pull image | Lân → Phúc |
 | C2. Kubernetes packages và CRI | Có code pin Kubernetes/crictl, kho có chữ ký, pause 3.10.2; kubelet dừng trước init | Người vận hành báo rerun changed=0; chờ recap/CRI/image output đầy đủ, NetworkReady chưa bắt buộc trước CNI | Lân → Phúc |
 | D1. Control plane | Có code guard/init; private endpoint, SAN, Pod/Service CIDR và receipt | Run đầu có log API/Pod/cluster/node đạt; chờ rerun không init lại, chưa yêu cầu node Ready trước CNI | Lân → Phúc |
-| D2. Mạng và worker | Draft: pin/cài Calico VXLAN, cấp token ngắn hạn và join hai worker | Đúng một control plane/hai worker; CNI/DNS/node-to-node và NetworkPolicy được kiểm | Lân → Phúc |
-| E. Verify và bàn giao | Kiểm chạy lại, health, quyền truy cập; chuẩn bị bootstrap Argo | Rerun không init/join lại, không restart vô cớ; evidence và danh sách ownership có owner | Phúc → Lân/Vân |
+| D2. Mạng và worker | Playbook 50–56 pin/cài Calico VXLAN, cấp token ngắn hạn, join hai worker và kiểm mạng | Đúng một control plane/hai worker; CNI/DNS/node-to-node và ingress NetworkPolicy có bằng chứng trong checklist | Lân → Phúc |
+| E. Argo CD và Metrics API | Playbook 57–68 bootstrap Argo, trao quyền Namespace/Helm chart, kiểm TLS và Metrics API | Namespace Synced/Healthy và số đo ba node có bằng chứng; app RAG, chính sách ba môi trường và recovery vẫn còn | Phúc → Lân/Vân |
 
 Ansible `ping` kiểm đăng nhập và Python qua transport đã chọn, không phải ICMP và không kiểm sudo hoặc Kubernetes. [Module ping](https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/ping_module.html).
 
@@ -156,13 +156,13 @@ Mục tiêu idempotency: khi inputs và trạng thái hợp lệ không đổi, 
 | Bằng chứng | Đã có / còn cần |
 |---|---|
 | Terraform network/compute | [Dựng lại sau incident](../../archive/reports/infrastructure-history.md#recovery); Status/Verify/IP live và phạm vi tại [INF-04](../../evidence/README.md#1-aws-foundation--lân-phúc-review) |
-| SSH và preflight | Cụm A remote đạt theo output người vận hành; probe tài nguyên/NTP/cgroup/HTTPS trên máy mới vẫn chờ run cụm B, giữ INF-05 mở |
-| Source/checks Ansible | Có A/B/C1/C2/D1 và fixtures; D1 có guard/init/API/receipt, không chạy init thật trong kiểm local. Kết quả local/remote tách riêng tại [checklist](../../evidence/README.md) |
-| Ansible tới EC2 | A và run đầu D1 có output đạt; B/C1/C2 người vận hành báo đã chạy, B/C2 rerun changed=0; chưa có recap đầy đủ. D1 chờ rerun, chưa có reboot test |
-| Kubernetes và GitOps | Chưa có ba node Ready, CNI/DNS, Argo CD hoặc ba app env được nghiệm thu |
+| SSH và preflight | Cụm A remote đạt; fingerprint/key và IP live vẫn phải đối soát sau stop/start. Kết quả theo ngày ở [checklist](../../evidence/README.md) |
+| Source/checks Ansible | Source 00–68 và fixtures nằm ở `infrastructure/kubernetes/`; kiểm offline khác với kết quả remote. README cạnh code là hướng dẫn chạy chính |
+| Ansible tới EC2 | Người vận hành đã chạy các cụm CNI/join/Argo/Metrics; một số bước có recap, nhưng reboot test và vòng phục hồi stop/start đầy đủ chưa nghiệm thu |
+| Kubernetes và GitOps | Ba node Ready, ba Namespace Argo Synced/Healthy, Metrics API có CPU/RAM ba node theo bằng chứng đã ghi. Ba workload RAG và policy/quyền/dữ liệu riêng vẫn chưa có |
 
 Mỗi lần triển khai sau phải ghi commit/config, nhóm máy/instance IDs, lệnh, recap/exit code, kiểm sau chạy, lần chạy lại và giới hạn. Không dùng số `changed=0` đã bị che bằng `changed_when: false` làm bằng chứng idempotency cho task thực sự có sửa hệ thống; probe chỉ đọc có thể khai báo không thay đổi đúng bản chất của nó.
 
-Quyết định D1: private API endpoint từ inventory, Pod `10.244.0.0/16`, Service `10.96.0.0/12`, Calico VXLAN dự kiến; không cấp subnet AWS mới. Chặn CIDR trùng VPC/route WSL và mạng quản trị bổ sung. Giữ taint control plane; kubeconfig root trên EC2, token init TTL 15 phút/no_log. Cần run/rerun D1, rồi pin/cài CNI, join và kiểm stop/start/token lifecycle. ECR/AWS identity/storage/etcd backup-restore là các contract tiếp theo; chọn Ansible không tự hoàn tất chúng.
+Quyết định D1: private API endpoint từ inventory, Pod `10.244.0.0/16`, Service `10.96.0.0/12`, Calico VXLAN; không cấp subnet AWS mới. Chặn CIDR trùng VPC/route WSL và mạng quản trị bổ sung. Giữ taint control plane; kubeconfig root trên EC2, token init TTL 15 phút/no_log. CNI và join đã được chạy; kiểm stop/start/token lifecycle, ECR/AWS identity/storage/etcd backup-restore là các contract tiếp theo, không tự hoàn tất chỉ vì đã chọn Ansible.
 
-**Đầu việc đang thực hành:** run đầu D1 đạt theo log; người vận hành chạy lại [D1/control plane](../../../infrastructure/kubernetes/README.md#9-ansible-cụm-d1-khởi-tạo-control-plane) để kiểm không init lại và vẫn hỏi API. Chỉ user chạy lệnh có tác động EC2; trợ lý chỉ đọc log, chưa chạy init/join.
+**Đầu việc kế tiếp:** bài lab tài nguyên có source riêng trong `infrastructure/kubernetes/labs/resource-budget/`; chưa apply lab hoặc chọn quota/LimitRange thật cho ba môi trường. Người vận hành vẫn tách Plan/Apply/Verify và ghi bằng chứng vào checklist, không dùng file gõ trên EC2 làm source Git.

@@ -1,3 +1,4 @@
 # Pin runtime đã đối chiếu với Python 3.12–3.14 trên controller.
-# Cụm A chỉ dùng ansible.builtin, chưa cần collections bên ngoài.
+# Cài ansible-core trước; collection community.crypto cho CSR được pin riêng
+# trong requirements-collections.yml và cài bởi setup-controller.sh.
 ansible-core==2.21.5
