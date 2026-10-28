@@ -1,0 +1,107 @@
+# Jenkins controller trong cluster; EC2 thứ tư là agent, không phải worker Kubernetes.
+# Chart 5.9.45 / Jenkins 2.568.1-jdk21 được pin ở Application.
+controller:
+  numExecutors: 0
+  executorMode: EXCLUSIVE
+  nodeSelector:
+    kubernetes.io/hostname: worker-2
+  resources:
+    requests:
+      cpu: 250m
+      memory: 1Gi
+    limits:
+      cpu: "1"
+      memory: 2Gi
+  serviceType: NodePort
+  servicePort: 8080
+  targetPort: 8080
+  nodePort: 32080
+  # Không mở port agent TCP; inbound agent kết nối WebSocket qua HTTPS.
+  agentListenerEnabled: false
+  admin:
+    # Chart mount Secret có sẵn vào JCasC; không tự sinh password trong Helm.
+    createSecret: true
+    existingSecret: nt548-jenkins-admin
+  httpsKeyStore:
+    enable: true
+    jenkinsHttpsJksSecretName: nt548-jenkins-tls
+    jenkinsHttpsJksSecretKey: jenkins-jks-file
+    jenkinsHttpsJksPasswordSecretKey: https-jks-password
+  installPlugins:
+    - workflow-aggregator:608.v67378e9d3db_1
+    - git:5.10.1
+    - configuration-as-code:2103.vd6f93c3e714a_
+    - job-dsl:3732.v9a_c49a_61a_313
+  # Chart mặc định kéo dependency mới nhất; dùng bản tối thiểu tương thích để giảm drift.
+  installLatestPlugins: false
+  testEnabled: false
+  # Không cấp quyền xem ConfigMap cho sidecar; JCasC nạp khi controller khởi động.
+  sidecars:
+    configAutoReload:
+      enabled: false
+  JCasC:
+    defaultConfig: false
+    overwriteConfiguration: true
+    configScripts:
+      nt548-base: |
+        jenkins:
+          systemMessage: "NT548 nhóm 5 — CI lab; CD thuộc Argo CD"
+          numExecutors: 0
+          securityRealm:
+            local:
+              allowsSignup: false
+              users:
+                - id: "${chart-admin-username}"
+                  password: "${chart-admin-password}"
+          authorizationStrategy:
+            loggedInUsersCanDoAnything:
+              allowAnonymousRead: false
+          nodes:
+            - permanent:
+                name: "ci-linux-1"
+                remoteFS: "/var/lib/jenkins-agent"
+                numExecutors: 1
+                mode: EXCLUSIVE
+                labelString: "ci-linux"
+                launcher:
+                  inbound:
+                    workDirSettings:
+                      disabled: false
+                      failIfWorkDirIsMissing: false
+                      internalDir: "remoting"
+                      workDirPath: "/var/lib/jenkins-agent"
+        unclassified:
+          location:
+            url: "https://10.50.0.15:32080/"
+      nt548-smoke-job: |
+        jobs:
+          - script: >
+              pipelineJob('ci-agent-smoke') {
+                description('Kiểm EC2 agent thật; không checkout repo hoặc dùng AWS')
+                definition {
+                  cps {
+                    script('''pipeline {
+                      agent { label 'ci-linux' }
+                      options { timeout(time: 5, unit: 'MINUTES') }
+                      stages {
+                        stage('Toolchain') {
+                          steps {
+                            sh 'id && java -version && git --version && python3 --version'
+                          }
+                        }
+                      }
+                    }''')
+                    sandbox()
+                  }
+                }
+              }
+agent:
+  enabled: false
+rbac:
+  create: false
+serviceAccount:
+  create: true
+  automountServiceAccountToken: false
+persistence:
+  enabled: true
+  existingClaim: nt548-jenkins-home
