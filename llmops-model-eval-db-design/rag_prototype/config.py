@@ -35,7 +35,8 @@ class RAGConfig:
     sample_article_limit: int = env_int("SAMPLE_ARTICLE_LIMIT", 10)
     qdrant_mode: str = env("QDRANT_MODE", "memory")
     qdrant_local_path: str = env("QDRANT_LOCAL_PATH", str(BASE_DIR / "qdrant_storage"))
-    qdrant_url: str = env("QDRANT_URL", "http://localhost:6333")
+    qdrant_url: str = env("QDRANT_URL", "http://127.0.0.1:6333")
+    qdrant_api_key: str = field(default_factory=lambda: os.getenv("QDRANT_API_KEY", ""), repr=False)
     collection_name: str = env("QDRANT_COLLECTION", "bidding_prototype_v2")
     vector_dim: int = 768
     embedding_model_name: str = "bkai-foundation-models/vietnamese-bi-encoder"
@@ -43,6 +44,7 @@ class RAGConfig:
     embedding_device: str = env("EMBEDDING_DEVICE", "cpu")
     embedding_cache_path: str = env("EMBEDDING_CACHE_PATH", str(PROJECT_DIR / ".hf-cache"))
     embedding_batch_size: int = env_int("EMBEDDING_BATCH_SIZE", 8)
+    kb_manifest_path: str = env("KB_MANIFEST_PATH", "")
     use_pyvi: bool = env_bool("USE_PYVI", True)
     use_mock_embedding: bool = env_bool("USE_MOCK_EMBEDDING", False)
     chunk_max_tokens: int = 224
@@ -62,6 +64,9 @@ class RAGConfig:
         for name in ("corpus_path", "qdrant_local_path", "embedding_cache_path"):
             path = Path(getattr(self, name))
             setattr(self, name, str(path if path.is_absolute() else BASE_DIR / path))
+        if self.kb_manifest_path:
+            path = Path(self.kb_manifest_path)
+            self.kb_manifest_path = str(path if path.is_absolute() else BASE_DIR / path)
 
     def validate(self):
         if self.qdrant_mode not in {"memory", "local", "docker"}:

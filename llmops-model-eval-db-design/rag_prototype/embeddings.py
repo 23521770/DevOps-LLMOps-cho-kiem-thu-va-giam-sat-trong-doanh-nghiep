@@ -68,7 +68,7 @@ class EmbeddingManager:
         if self.use_mock:
             return [self._generate_deterministic_vector(t) for t in processed]
         return self._model.encode(processed, batch_size=self.batch_size,
-                                  show_progress_bar=True, normalize_embeddings=True).tolist()
+                                  show_progress_bar=False, normalize_embeddings=True).tolist()
 
     def embed_query(self, query):
         return self.embed_documents([query])[0]

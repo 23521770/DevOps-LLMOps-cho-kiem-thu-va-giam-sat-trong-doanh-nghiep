@@ -4,7 +4,9 @@
 
 # Hệ Thống LLMOps Cho Ứng Dụng RAG Doanh Nghiệp (Pháp Luật Đấu Thầu)
 
-> **Chạy prototype GĐ2:** xem [GUIDE.md](rag_prototype/GUIDE.md) để cấu hình BKAI thật, AWS Bedrock, `.env` và Qdrant Docker. Mặc định hiện tại nạp 1 văn bản, 10 Điều đầu từ corpus đã xử lý. Mock chỉ kiểm tra luồng; chương trình không tự fallback từ BKAI sang mock.
+> **Nhận bàn giao và chạy lại runtime:** xem [GUIDE_HANDOFF.md](rag_prototype/GUIDE_HANDOFF.md). Nhận gói KB vectors từ Phú, restore vào Qdrant bằng CLI, chạy image CPU và kiểm HTTP; mặc định không cần AWS token và không embedding lại corpus. Gói vectors nằm ở `artifacts/kb-release/` trên máy Phú, gửi riêng vì không đưa vào Git.
+
+> **Phát triển và demo từ source:** xem [GUIDE_LOCAL.md](rag_prototype/GUIDE_LOCAL.md) để cấu hình BKAI thật, AWS Bedrock, `.env` và Qdrant Docker. Mặc định hiện tại nạp 1 văn bản, 10 Điều đầu từ corpus đã xử lý. Mock chỉ kiểm tra luồng; chương trình không tự fallback từ BKAI sang mock.
 
 **Môn học:** NT548 - Đồ án Thực tập / Phát triển hệ thống  
 **Trường:** Đại học Công nghệ Thông tin - ĐHQG-HCM (UIT)  
@@ -15,31 +17,49 @@
 ## 🗺️ Bản Đồ Cấu Trúc Dự Án (Project Sitemap)
 
 ```text
-Project/
-├── ../docs/                    # Tài liệu tập trung tại thư mục docs ở gốc repo
-├── rag_prototype/               # Toàn bộ code và cấu hình demo GĐ2
-│   ├── GUIDE.md, README.md      # Hướng dẫn và bắt đầu nhanh
-│   ├── run_prototype.py         # CLI chạy demo
-│   ├── check_bedrock.py         # Kiểm tra kết nối AWS
+llmops-model-eval-db-design/
+├── README.md                    # Bản đồ phần RAG/dataset và liên kết tài liệu nhóm
+├── TO_DO_STAGE.md               # Kế hoạch công việc Phú; nghiệm thu chung ở ../docs/evidence/README.md
+├── rag_prototype/               # Code RAG, API, công cụ KB và cấu hình chạy local
+│   ├── README.md                # Giới thiệu luồng RAG, output và lệnh tra cứu nhanh
+│   ├── GUIDE_LOCAL.md           # Python/local, demo nhỏ và Bedrock
+│   ├── GUIDE_HANDOFF.md         # Docker CPU, chuyển KB và contract bàn giao
+│   ├── run_prototype.py         # CLI: preflight / demo / ingest / query / verify
+│   ├── service.py               # API /ask, health, version và metrics
+│   ├── snapshots.py             # Recipe, identity và manifest KB building/ready
+│   ├── kb_transfer.py           # Export / inspect / restore / verify gói vectors
+│   ├── smoke_runtime.py          # Smoke retrieval, generation có budget và HTTP
+│   ├── check_bedrock.py         # Kiểm kết nối Bedrock; gọi model thật có phí
 │   ├── config.py, chunker.py, embeddings.py, vector_store.py,
 │   │   generator.py, pipeline.py, __init__.py
-│   ├── compose.yaml, requirements_prototype.txt, .env.example
-│   └── tests/                   # Kiểm thử hồi quy, không bắt buộc khi demo
-├── crawl_dataset/               # Thu thập và tiền xử lý
+│   ├── Dockerfile               # Image CPU cho runtime và công cụ KB
+│   ├── compose.runtime.yaml         # Qdrant → restore/verify → API; generator mặc định mock
+│   ├── requirements.cpu.lock    # Dependencies khóa phiên bản cho image CPU
+│   ├── requirements_prototype.txt  # Dependencies cho môi trường phát triển Python
+│   ├── .env.example             # Mẫu cấu hình; .env thật giữ local, Git bỏ qua
+│   ├── compose.yaml             # Qdrant cho prototype và profile observability local
+│   ├── Dockerfile.observability, requirements_observability.txt
+│   ├── observability.py         # Hooks trace, metrics và usage của RAG
+│   ├── observability/           # Cấu hình Prometheus, alerts và Grafana
+│   └── tests/                   # Fixtures/hồi quy: RAG, API, snapshots, transfer, budget, telemetry
+├── crawl_dataset/               # Notebook thu thập và tiền xử lý; giữ để truy lại nguồn
+│   ├── raw_datasets.ipynb
+│   └── explore_datasets.ipynb
 ├── datasets_raw/                # Corpus, QA và evidence; QA/đáp án không nạp vào Qdrant
-│   ├── bidding_knowledge_corpus.jsonl  # 405 văn bản (5 core + 400 distractors); corpus nạp Qdrant cho RAG
-│   ├── vietnamese_legal_testset.json   # 999 QA nguồn; tuyển bộ Dev/CI/Holdout cho evaluation
-│   ├── testset_ci_gate_100.json        # 100 QA subset CI tạm thời; chưa phải manifest/gate đã tích hợp
-│   ├── vibid_lqa_contexts.json         # 298 contexts chứng cứ; đối soát QA, không thay contexts RAG truy xuất
-│   ├── vietnamese_legal_corpus.json    # Dữ liệu tải thô (~2,5 GiB); chỉ lưu local, Git bỏ qua
-│   └── vietnamese_legal_corpus.jsonl   # Bản sao corpus bidding_knowledge; chỉ lưu local, Git bỏ qua
-├── ../docs/reference/          # Tài liệu tự học và mẫu; GPU_CPU_RAM_FOR_AI.md chưa có trong repo
-├── verify/                      # Đối soát QA với corpus; không thuộc luồng demo RAG
-│   ├── verify_evidence.py        # Audit evidence, đáp án extractive, source/span; chưa xác minh ngữ nghĩa
-│   ├── test_verify_evidence.py   # Kiểm thử hồi quy công cụ audit bằng fixtures, không gọi LLM
-│   ├── verify_evidence_README.md # Hướng dẫn chạy, đọc trạng thái và giới hạn của audit
-│   └── evidence_verification/   # Output tự sinh (Git bỏ qua): summary, QA results, candidates, needs_review
-└── README.md
+│   ├── bidding_knowledge_corpus.jsonl  # 405 văn bản (5 core + 400 distractors); nguồn KB
+│   ├── vietnamese_legal_testset.json   # 999 QA nguồn; tuyển Dev/CI/Holdout cho evaluation
+│   ├── testset_ci_gate_100.json        # Subset 100 QA có sẵn; chưa phải bộ CI 50 đã duyệt
+│   └── vibid_lqa_contexts.json         # 298 contexts chứng cứ để đối soát QA
+├── verify/                      # Công cụ đối soát QA/corpus để chuẩn bị evaluation
+│   ├── verify_evidence.py       # Kiểm evidence/source/span; chưa xác minh ngữ nghĩa
+│   ├── test_verify_evidence.py
+│   └── verify_evidence_README.md
+├── .gitignore, .dockerignore    # Loại secrets, cache và output khỏi Git/build context
+└── artifacts/                   # Local, Git bỏ qua; không tự có khi clone repo
+    ├── kb-full.json             # Manifest KB đã ingest
+    ├── kb-release/              # Gói bàn giao riêng: bundle.json, kb-manifest.json, collection.snapshot
+    ├── runtime/                 # Manifest được xuất sau restore/verify
+    └── ...                      # Reports/logs của các lần kiểm tra
 ```
 
 ---
@@ -64,22 +84,12 @@ Dưới đây là bảng tra cứu nhanh giúp bạn và các thành viên trong
 * **[`alternatives.md`](../docs/engineering/llmops/alternatives.md):** Đọc khi hệ thống gặp sự cố cần phương án B (chuyển sang pgvector, local Ollama, fallback embedding BGE-M3/VietLegal-E5).
 * **[`RAG Pipeline Architecture and Evaluation Flow.png`](../docs/engineering/llmops/assets/pipeline-evaluation.png):** Sơ đồ kiến trúc luồng dữ liệu 3 pha (Ingestion, Runtime Serving, CI/CD Evaluation).
 
-### 3. Khi cần Chạy Thử Nghiệm hoặc Chỉnh Sửa Code RAG Prototype (GĐ2)
-👉 **Xem file:** [`rag_prototype/README.md`](rag_prototype/README.md) và chạy [`run_prototype.py`](rag_prototype/run_prototype.py)
-* **[`rag_prototype/README.md`](rag_prototype/README.md):** Đọc để biết cách cấu hình chạy In-memory (không cần Docker), cách dùng Docker Qdrant, cách cấu hình API Key AWS Bedrock / OpenAI / Ollama.
-* **[`run_prototype.py`](rag_prototype/run_prototype.py):** Chạy lệnh CLI để test nhanh:
-  ```powershell
-  Set-Location rag_prototype
-  # Mock smoke test: không gọi LLM API hoặc tải BKAI
-  python run_prototype.py --fast-test
+### 3. Khi cần chạy hoặc chỉnh RAG
 
-  # Chế độ chat tương tác từ terminal
-  python run_prototype.py --fast-test --interactive
-  ```
-* **[`rag_prototype/`](rag_prototype):** Mở các file trong này khi cần tùy biến logic:
-  * [`chunker.py`](rag_prototype/chunker.py): Tùy chỉnh quy tắc cắt Điều/Khoản và tách từ tiếng Việt.
-  * [`vector_store.py`](rag_prototype/vector_store.py): Tùy chỉnh kết nối và truy vấn Qdrant.
-  * [`generator.py`](rag_prototype/generator.py): Tùy chỉnh System Prompt chống Hallucination và gọi LLM.
+- [README runtime](rag_prototype/README.md): luồng RAG, thành phần, output và lệnh nhanh.
+- [GUIDE_LOCAL.md](rag_prototype/GUIDE_LOCAL.md): cài Python, chạy demo từ source và thử model.
+- [GUIDE_HANDOFF.md](rag_prototype/GUIDE_HANDOFF.md): nhận bundle, Docker CPU, restore, HTTP và contract AWS.
+- [TO_DO_STAGE.md](TO_DO_STAGE.md): ưu tiên bàn giao CI trên agent 4 GiB và lộ trình GĐ4–GĐ8; kế hoạch chưa phải nghiệm thu.
 
 ### 4. Khi cần Tải Lại Dữ Liệu hoặc Xem Cách Lọc Dữ Liệu Tri Thức
 👉 **Vào thư mục:** [`crawl_dataset/`](crawl_dataset)
@@ -92,33 +102,13 @@ Dưới đây là bảng tra cứu nhanh giúp bạn và các thành viên trong
 * **[`verify_evidence.py`](verify/verify_evidence.py):** Chạy lại audit khi cập nhật corpus hoặc testset: `python verify/verify_evidence.py --expected-matches 473` từ thư mục dự án này. Số 473 là evidence khớp sau chuẩn hóa/bỏ tiền tố, khác số 472 ứng viên đạt thêm kiểm tra source/span/đáp án.
 * **[`test_verify_evidence.py`](verify/test_verify_evidence.py):** Chạy hồi quy: `python -m unittest discover -s verify -p "test_verify_evidence.py" -v`.
 
-### 6. Khi cần Bàn Giao & Phối Hợp với Thành Viên Khác trong Team
-* **Gửi bạn Tường Vân (CI/CD):**
-  * File [`test_prototype.py`](rag_prototype/tests/test_prototype.py): Để bạn Vân cấu hình kiểm thử tự động trong GitHub Actions:
-    ```powershell
-    # Từ thư mục Project/rag_prototype
-    python -m pytest tests -q
-    ```
-  * File [`requirements_prototype.txt`](rag_prototype/requirements_prototype.txt): Danh sách thư viện để CI cài đặt.
-* **Gửi bạn Kiệt (FinOps & Observability):**
-  * Hàm `pipeline.query()` trong [`rag_prototype/pipeline.py`](rag_prototype/pipeline.py): Để bạn Kiệt bọc tracer của thư viện **Phoenix** để theo dõi traces, token usage và latency.
-* **Gửi bạn Lân (IaC):**
-  * Vector DB sử dụng là **Qdrant** (port 6333), embedding baseline sử dụng **BKAI Bi-Encoder** (768 chiều). Bạn Lân chuẩn bị trước hạ tầng Docker/Terraform cho Giai đoạn 3.
+### 6. Khi cần bàn giao cho nhóm
 
----
+| Người nhận | Nội dung bàn giao |
+|---|---|
+| Vân — CI/CD | Lệnh build/start/test/smoke, fixtures, exit code và giới hạn job; tích hợp Jenkins theo issue, phần còn thiếu tại [kế hoạch](TO_DO_STAGE.md) |
+| Lân — GitOps | Image/runtime, restore KB, env/storage/probes và version; Argo CD sở hữu deploy |
+| Phúc — hạ tầng | Inputs/config dev, bundle/model cache, Qdrant/storage và quyền model; phối hợp manifest dev |
+| Kiệt — observability | Hooks trong `rag_prototype/observability.py`, traces, metrics và usage |
 
-## ⚡ Bắt Đầu Nhanh
-
-1. **Cài đặt thư viện:**
-   ```powershell
-   Set-Location rag_prototype
-   python -m pip install -r requirements_prototype.txt
-   ```
-2. **Chạy thử RAG Prototype ngay:**
-   ```powershell
-   python run_prototype.py --fast-test
-   ```
-3. **Chạy Unit Test:**
-   ```powershell
-   python -m pytest tests -q
-   ```
+Chi tiết chạy và contract duy trì tại [GUIDE_HANDOFF.md](rag_prototype/GUIDE_HANDOFF.md). Người mới bắt đầu từ [README runtime](rag_prototype/README.md); các lệnh cài/chạy theo [GUIDE_LOCAL.md](rag_prototype/GUIDE_LOCAL.md).

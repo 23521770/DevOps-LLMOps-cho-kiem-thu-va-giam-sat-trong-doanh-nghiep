@@ -11,7 +11,7 @@
 | Flow LLMOps cần chứng minh điều gì? | [Sơ đồ high level](architecture/llmops-high-level.md); cần giải thích sâu thì đọc [vòng đời LLMOps](engineering/llmops/llmops-lifecycle.md) |
 | Hệ thống tách ba môi trường ra sao? | [Thiết kế dev/staging/production](architecture/environments.md) |
 | Vừa làm đồ án Kubernetes vừa học và ôn CKA theo từng bước? | [Lộ trình Kubernetes/CKA](reference/kubernetes-cka-learning-path.md) |
-| Chuẩn bị chạy code/script? | [Danh mục lệnh](../scripts/README.md), [hướng dẫn RAG](../llmops-model-eval-db-design/rag_prototype/GUIDE.md) |
+| Chuẩn bị chạy code/script? | [Danh mục lệnh](../scripts/README.md), [hướng dẫn RAG](../llmops-model-eval-db-design/rag_prototype/GUIDE_LOCAL.md) |
 | Thiết kế phần mình sở hữu nằm ở đâu? | [Mục lục engineering theo owner](engineering/README.md) |
 
 Người mới chỉ cần đọc checklist → sơ đồ → kế hoạch, rồi vào phần chuyên môn. Không cần đọc hết archive hoặc bài học dài trước khi nhận việc.
