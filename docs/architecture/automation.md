@@ -86,6 +86,8 @@ infrastructure/kubernetes/                   # Probe node, Ansible bootstrap và
   ansible/roles/control_plane/templates/kubeadm-init.yaml.j2
   ansible/playbooks/50-prepare-calico.yml    # Bắt đầu cụm CNI/join
   ansible/playbooks/68-verify-metrics-server.yml # Kết thúc cụm Argo/Metrics; danh sách ở README
+  ansible/playbooks/69-configure-ecr-image-pull.yml # Kubelet worker kéo image ECR; role ecr_credential_provider
+  tests/test_ecr_image_pull.py              # Plan/Apply/Verify/Rollback 69 với modules giả
   ansible/requirements-collections.yml      # Pin community.crypto để đọc CSR
   ansible/scripts/metrics_server_tls.py      # Helper TLS của bước 65/66
   labs/resource-budget/                     # YAML thực hành, tách khỏi Argo CD
