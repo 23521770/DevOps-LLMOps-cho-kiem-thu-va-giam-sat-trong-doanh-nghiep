@@ -1,5 +1,5 @@
 // Job dùng "Pipeline script from SCM" để cung cấp biến scm.
-// Giai đoạn này chỉ kiểm root Python tests; không dùng AWS/model secrets hay deploy.
+// Giai đoạn này kiểm root và RAG prototype bằng fixture/mock; không dùng AWS/model secrets hay deploy.
 pipeline {
   agent { label 'ci-linux' }
 
@@ -23,6 +23,16 @@ pipeline {
           python3 -m venv .venv
           .venv/bin/python -m pip install --disable-pip-version-check -e '.[dev]'
           .venv/bin/python -m pytest -q
+        '''
+      }
+    }
+
+    stage('RAG prototype tests') {
+      steps {
+        // Chỉ cài dependency của các test mock. Không tải Torch/BKAI hoặc gọi model thật.
+        sh '''
+          .venv/bin/python -m pip install --disable-pip-version-check -r ci/requirements-prototype-tests.txt
+          .venv/bin/python -m pytest -q llmops-model-eval-db-design/rag_prototype/tests
         '''
       }
     }
