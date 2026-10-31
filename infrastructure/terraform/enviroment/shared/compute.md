@@ -52,7 +52,11 @@ Không dùng `most_recent = true`: một Ubuntu image mới xuất hiện không
 
 `encrypted = true` yêu cầu EBS mã hóa ổ đĩa bằng KMS; đây là lớp mã hóa ổ, khác SSE-S3 `AES256` của bucket state. Code không tạo customer managed KMS key; khóa EBS mặc định của account/region được dùng. Nếu account đã chọn khóa riêng thì quyền và chi phí của khóa đó cần tính riêng.
 
-`http_tokens = "required"` bắt buộc token khi gọi metadata service; hop limit 1 giảm khả năng truy cập qua mạng container. Cấu hình này chưa phải bằng chứng cách ly metadata giữa mọi Pod. Hiện chưa gắn instance profile, nên máy chưa được cấp quyền AWS cho ECR/S3/model qua IAM role.
+`http_tokens = "required"` bắt buộc token khi gọi metadata service; hop limit 1 giảm khả năng truy cập qua mạng container. Cấu hình này chưa phải bằng chứng cách ly metadata giữa mọi Pod. Mặc định máy chưa có instance profile nên chưa được cấp quyền AWS cho ECR/S3/model.
+
+### Danh tính kéo image ECR cho worker (source chờ review)
+
+[worker-ecr-pull.tf](../../module/compute/worker-ecr-pull.tf) tạo role, inline policy và instance profile `nt548-g5-worker-ecr-pull` **chỉ khi** `enable_worker_ecr_pull = true` trong `terraform.tfvars` local; mặc định `false` nên Plan không đổi. Profile chỉ gắn cho worker-1/2, quyền là `ecr:GetAuthorizationToken` cộng pull (`BatchGetImage`, `GetDownloadUrlForLayer`) trên đúng ARN repository `nt548-g5-rag-api`. Gắn hoặc gỡ profile là cập nhật tại chỗ (provider gọi Associate/Replace/Disassociate), không thay máy. Instance đặt `iam_instance_profile = ""` khi không bật, nên một profile gắn tay ngoài Terraform sẽ hiện thành `-> ""` trong Plan: dừng và đối soát thay vì Apply. Người Apply cần quyền tạo/tag IAM role và instance profile, `iam:PassRole` và các quyền EC2 associate/describe/disassociate instance profile (danh sách ở README Kubernetes). Kubelet dùng profile qua playbook 69; lý do chọn, bảng quyền, rủi ro và thứ tự Plan → Apply → Verify ở [README Kubernetes](../../../kubernetes/README.md#21-kubelet-trên-worker-kéo-image-private-từ-ecr). Kiểm offline: `terraform init -backend=false && terraform test` trong thư mục này (mock provider, không gọi AWS).
 
 ## 3. Ngân sách và năng lực đã chốt
 

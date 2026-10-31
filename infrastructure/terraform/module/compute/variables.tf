@@ -50,6 +50,20 @@ variable "root_volume_gib" {
   }
 }
 
+variable "worker_ecr_pull_repository_arn" {
+  description = "ARN một repository ECR mà kubelet trên worker được pull image; null giữ worker không có IAM role."
+  type        = string
+  default     = null
+
+  validation {
+    condition = var.worker_ecr_pull_repository_arn == null || can(regex(
+      "^arn:aws:ecr:[a-z]{2}(-[a-z]+)+-[0-9]:[0-9]{12}:repository/[a-z0-9]+([._-][a-z0-9]+)*(/[a-z0-9]+([._-][a-z0-9]+)*)*$",
+      var.worker_ecr_pull_repository_arn,
+    ))
+    error_message = "Chỉ nhận ARN của đúng một repository ECR, không wildcard."
+  }
+}
+
 variable "ssh_public_key" {
   description = "Nội dung public key OpenSSH; tuyệt đối không truyền private key vào Terraform."
   type        = string

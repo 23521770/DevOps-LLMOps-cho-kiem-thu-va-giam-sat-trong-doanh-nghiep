@@ -72,6 +72,10 @@ resource "aws_instance" "nodes" {
     var.control_plane_security_group_id,
   ] : [var.node_security_group_id]
 
+  # Profile chỉ pull ECR cho các node trong worker-ecr-pull.tf; gắn/gỡ là cập nhật tại chỗ, không thay máy.
+  # Dùng "" thay null: thuộc tính Optional+Computed nên null giữ profile cũ, còn "" mới tháo profile khi tắt.
+  iam_instance_profile = contains(local.worker_ecr_pull_nodes, each.key) ? aws_iam_instance_profile.worker_ecr_pull[0].name : ""
+
   # Shutdown trong Ubuntu dừng máy; lịch 4 giờ/ngày vẫn cần người vận hành thực hiện.
   instance_initiated_shutdown_behavior = "stop"
   monitoring                           = false
