@@ -938,3 +938,117 @@ Kiểm offline: `python3 -m unittest discover -s infrastructure/kubernetes/tests
 Hai manifest học tập nằm ở [labs/resource-budget](labs/resource-budget/): `namespace.yaml` tạo `nt548-resource-lab`, `limit-range.yaml` minh họa defaults cho container. **Sửa file trong repo trên máy Windows/WSL**, không dùng `~/limit-range-lab.yaml` trên EC2 làm bản nguồn. Đường dẫn WSL `/mnt/c/Users/MSi/IdeaProjects/...` và đường dẫn Windows `C:\Users\MSi\IdeaProjects\...` là cùng một working tree; EC2 là máy khác. Bài lab không thuộc nguồn Argo CD của ba môi trường `rag-*`; các policy chính thức sau khi đo và review sẽ nằm ở `gitops/platform/environments/`.
 
 Nếu đã gõ YAML trên EC2, giữ nó để đối chiếu với bản trong repo trước khi bỏ. Kiểm `git status` và remote branch để biết source đã commit/push chưa. Kết quả `kubectl`/recap không tự vào Git: lưu số đo, ngày, phiên bản và giới hạn tại [checklist](../../docs/evidence/README.md), tránh đưa Secret/kubeconfig vào repo. Hai YAML lab hiện mới là source, **chưa apply lên cluster**; bước thực thi từ WSL sẽ dùng Ansible chuyển nội dung file repo tới `kubectl` trên control plane, tách Plan/Apply/Verify để giữ một nguồn YAML duy nhất.
+
+## 21. Kubelet trên worker kéo image private từ ECR
+
+**Owner:** Lân viết source (issue #16); Phúc review rồi tự chạy thật theo #9. **Trạng thái:** source và kiểm offline; **chưa Plan/Apply/Verify trên AWS/EC2, chưa chứng minh kéo image thật**. Kết quả ghi tại [INF-07](../../docs/evidence/README.md).
+
+### 21.1. Vì sao cần và cách hoạt động
+
+Workload sẽ khai báo image `<account>.dkr.ecr.<region>.amazonaws.com/nt548-g5-rag-api@sha256:...`. Khi node chưa có image, kubelet phải xác thực với ECR. Token ECR hết hạn sau 12 giờ, nên Secret chứa password tĩnh sẽ hỏng sau một buổi lab hoặc sau Stop/Start. Cơ chế [kubelet credential provider](https://kubernetes.io/docs/tasks/administer-cluster/kubelet-credential-provider/) giải quyết việc này:
+
+1. Image khớp `matchImages` trong `CredentialProviderConfig` → kubelet chạy binary `ecr-credential-provider`.
+2. Provider lấy credentials tạm của **instance profile** qua IMDSv2 rồi gọi `ecr:GetAuthorizationToken`.
+3. Kubelet nhận token, giữ trong bộ nhớ theo `cacheDuration` và đưa cho containerd để pull.
+4. Token hết hạn hoặc kubelet restart → kubelet gọi lại provider. Credentials của instance profile do AWS tự xoay vòng, nên không có access key dài hạn trên node, trong Secret hay trong Terraform state.
+
+So với các cách khác: access key trên node hoặc trong Secret là dài hạn và phải xoay tay; CronJob làm mới `imagePullSecret` vẫn cần một danh tính AWS trong cluster và để token đọc được qua API; IAM Roles Anywhere cần PKI riêng; EKS Pod Identity/IRSA không có trên cluster tự quản lý.
+
+### 21.2. Quyền dự kiến
+
+| Ai gọi ECR | Action | Resource | Ghi chú |
+|---|---|---|---|
+| Provider trên worker-1/2, instance profile `nt548-g5-worker-ecr-pull` | `ecr:GetAuthorizationToken` | `*` | API đăng nhập registry không hỗ trợ giới hạn theo repository; token chỉ có tác dụng với quyền pull ở dòng dưới |
+| Containerd dùng token đó | `ecr:BatchGetImage`, `ecr:GetDownloadUrlForLayer` | `arn:aws:ecr:ap-southeast-1:<account>:repository/nt548-g5-rag-api` | Chỉ đọc manifest/layer; không push, tag, xóa hoặc đọc repository khác |
+| Jenkins publish (#9, Vân) | Push/tag | Cùng repository | Danh tính riêng, **không** nằm trong role của node |
+| Control plane | — | — | Không gắn profile; giữ taint NoSchedule, không chạy workload ứng dụng |
+
+Cùng account nên không cần sửa repository policy của ECR; nếu repository policy có `Deny` thì phải đối chiếu trước khi kiểm thật.
+
+### 21.3. Rủi ro đã biết
+
+- Mọi tiến trình trên worker đọc được IMDS đều dùng được role này: kubelet, containerd và Pod `hostNetwork` (như Calico). Module compute đã bắt buộc IMDSv2 với hop limit 1, nên Pod mạng thường không lấy được token metadata. Muốn chặn chắc hơn, thêm NetworkPolicy chặn egress tới `169.254.169.254/32` cho namespace ứng dụng. Phạm vi lộ giới hạn ở quyền **đọc** image của một repository.
+- Image đã kéo về node có thể được Pod khác trên cùng node dùng lại (`imagePullPolicy: IfNotPresent`) mà không cần credentials. Không coi node là ranh giới phân quyền image giữa dev/staging/production.
+- `matchImages` khớp theo tiền tố đường dẫn, nên `nt548-g5-rag-api-khac` cũng khớp. Mẫu này chỉ quyết định khi nào kubelet gọi provider; ranh giới thật là IAM theo ARN repository.
+- artifacts.k8s.io chưa có bản provider 1.36.x được promote; dùng **v1.37.0** vì API exec `credentialprovider.kubelet.k8s.io/v1` đã GA từ 1.26. Khi nâng version: đổi URL và SHA-256 trong [vars](ansible/vars/ecr-image-pull.yml) sau khi đối chiếu file `.sha256` của release.
+
+### 21.4. File, đầu vào và tác động
+
+- **Terraform:** [worker-ecr-pull.tf](../terraform/module/compute/worker-ecr-pull.tf) chỉ tạo role, policy và instance profile khi được bật. Root `enviroment/shared` có biến `enable_worker_ecr_pull` (mặc định `false`) và `ecr_pull_repository_name`, cùng output `worker_ecr_pull`. Mặc định Plan không đổi gì. Repository `nt548-g5-rag-api` do Phúc tạo ngoài source trên `main` (#9): module chỉ tham chiếu ARN, không tạo hoặc import repository.
+- **Ansible:** [playbook 69](ansible/playbooks/69-configure-ecr-image-pull.yml), role [ecr_credential_provider](ansible/roles/ecr_credential_provider/) và [vars/ecr-image-pull.yml](ansible/vars/ecr-image-pull.yml) (version, URL, SHA-256, đường dẫn). Chỉ chạy trên hai worker.
+- **Inventory:** thêm `ecr_account_id` (12 chữ số, đặt trong nháy đơn) và `ecr_region` vào `kubernetes.vars` của `hosts.yml` local, giống [mẫu](ansible/inventories/shared/hosts.yml.example).
+- **Trên worker:** binary `/usr/local/libexec/kubelet/credential-providers/ecr-credential-provider` (0755), `/etc/kubernetes/credential-providers/ecr.yaml` và `/etc/default/kubelet` chứa `KUBELET_EXTRA_ARGS`. Dùng `/etc/default/kubelet` vì unit kubeadm nạp file này và kubeadm không ghi đè nó; không sửa template init/join vì hash của chúng đã gắn vào receipt D1.
+- **File `/etc/default/kubelet` có sẵn:** gói kubelet của pkgs.k8s.io cài file này (conffile) với đúng một dòng `KUBELET_EXTRA_ARGS=`. Playbook nhận nội dung mặc định đó; nội dung khác không do playbook 69 quản lý, hoặc symlink, làm playbook dừng để gộp tay. Rollback trả file về `KUBELET_EXTRA_ARGS=` thay vì xóa. Gói kubelet đang được hold; khi nâng cấp có chủ đích, dpkg sẽ hỏi về conffile đã sửa: giữ bản local.
+- **Tác động:** Apply restart kubelet trên worker-2 rồi worker-1. Unit kubelet dùng `Restart=always`, nên ngay sau restart systemd đã báo active, và Node vẫn Ready vài chục giây dù kubelet có thể sắp thoát. Vì vậy, trước khi sang máy kế, playbook:
+  1. đợi `http://127.0.0.1:10248/healthz` trả `ok`;
+  2. theo dõi 20 giây (lâu hơn `RestartSec=10`), yêu cầu PID và `NRestarts` không đổi, tiến trình đang chạy có đúng hai cờ;
+  3. đợi Node Ready.
+
+  Nếu lần chạy trước đã ghi file nhưng bị ngắt trước khi restart, lần sau vẫn restart vì so với cờ của tiến trình đang chạy. Restart kubelet không dừng container đang chạy; node có thể NotReady vài giây. Worker-2 đang chạy Jenkins.
+
+### 21.5. Kiểm offline
+
+Từ gốc repo trong Ubuntu WSL đã có venv Ansible:
+
+```bash
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/69-configure-ecr-image-pull.yml --syntax-check
+python3 -m unittest discover -s infrastructure/kubernetes/tests -p test_ecr_image_pull.py -v
+(cd infrastructure/terraform/enviroment/shared && terraform init -backend=false && terraform test)
+git diff --check
+```
+
+Fixture chạy Ansible thật với file, IMDS, kubelet và provider giả; không SSH, IMDS, ECR hay AWS thật. Các ca kiểm:
+- Plan mặc định không ghi gì.
+- Apply restart mỗi worker đúng một lần; chạy lại thì `changed=0` và không tải lại binary.
+- Kubelet trên worker-2 tự restart liên tục sau Apply thì rollout dừng, worker-1 không bị đụng tới.
+- Lần chạy bị ngắt sau khi ghi file nhưng trước khi restart: lần sau vẫn restart.
+- Config chỉ khớp đúng repository.
+- Verify đạt mà không in token, kể cả khi chạy với `-v`.
+- Verify lỗi khi kubelet chưa restart, kubelet đã dừng, provider bị từ chối hoặc thiếu binary.
+- Apply dừng trước mọi bước ghi khi thiếu hoặc sai instance profile, hay IMDS lỗi.
+- Không tiếp quản file do nguồn khác quản lý hoặc symlink.
+- Tải lỗi thì kubelet không bị đụng tới.
+- Từ chối đầu vào placeholder và `--check`.
+- Rollback chạy được.
+
+`terraform test` dùng mock provider: mặc định không có danh tính, chỉ hai worker được gắn profile, policy đúng hai statement, repository wildcard bị chặn. Kiểm offline **không** chứng minh quyền AWS hay image pull thật.
+
+### 21.6. Thứ tự chạy thật cho người vận hành sau review
+
+1. **Terraform:** thêm `enable_worker_ecr_pull = true` vào `enviroment/shared/terraform.tfvars` local, chạy `pwsh -File ./ops.ps1 infra plan -PlanName worker-ecr-pull.tfplan`. Kỳ vọng:
+   - tạo 3 tài nguyên IAM (role, inline policy, instance profile);
+   - **cập nhật tại chỗ** `iam_instance_profile` của worker-1 và worker-2;
+   - không destroy/replace, control plane không đổi.
+
+   Trước khi bật cờ, Plan phải là `No changes`. Nếu Plan báo `iam_instance_profile -> ""` ở node nào thì máy đó đang có profile gắn ngoài Terraform: dừng và đối soát, đừng Apply. Review xong mới chạy `ops.ps1 infra apply -PlanName worker-ecr-pull.tfplan`, rồi `ops.ps1 infra verify`.
+
+   Phiên AWS của người Apply cần:
+   - `iam:CreateRole`, `iam:TagRole`, `iam:PutRolePolicy`;
+   - `iam:CreateInstanceProfile`, `iam:TagInstanceProfile`, `iam:AddRoleToInstanceProfile`;
+   - `iam:PassRole` cho role này;
+   - `ec2:AssociateIamInstanceProfile`, `ec2:DescribeIamInstanceProfileAssociations`;
+   - khi gỡ: `ec2:DisassociateIamInstanceProfile` và các quyền IAM xóa/gỡ tương ứng.
+
+   Thiếu một quyền thì Apply dừng giữa chừng; chạy lại Plan để xem phần còn lại.
+2. **Plan Ansible** (mặc định, chỉ đọc):
+
+   ```bash
+   ansible-playbook infrastructure/kubernetes/ansible/playbooks/69-configure-ecr-image-pull.yml
+   ```
+
+   Kỳ vọng mỗi worker in `WOULD_INSTALL`/`WOULD_WRITE` và `Instance profile: OK`, cả ba máy `changed=0 failed=0`. Nếu báo `THIẾU`, quay lại bước 1; không thay bằng access key.
+3. **Apply và Verify riêng:**
+
+   ```bash
+   ansible-playbook infrastructure/kubernetes/ansible/playbooks/69-configure-ecr-image-pull.yml -e ecr_image_pull_action=apply
+   ansible-playbook infrastructure/kubernetes/ansible/playbooks/69-configure-ecr-image-pull.yml -e ecr_image_pull_action=verify
+   ```
+
+   Chạy lại Apply phải `changed=0`. Verify chỉ đọc, kiểm tiến trình kubelet đang có hai cờ, và gọi provider lấy token thật (`ecr:GetAuthorizationToken`) nhưng không in token. Mỗi worker phải in một dòng `ĐẠT:`. Không dùng `--check`/`--limit` vì preflight chặn. Không bật `ANSIBLE_DEBUG=1` khi chạy Verify: chế độ đó của Ansible bỏ qua `no_log` và có thể in token.
+4. **Kiểm pull thật** (chưa tự động hóa; ghi kết quả vào INF-07):
+   - tạo Pod thử trong namespace lab theo digest, `imagePullPolicy: Always`, không `imagePullSecrets`, lần lượt `nodeName: worker-1` rồi `worker-2` → Pod Running, rồi xóa Pod;
+   - lặp lại sau restart kubelet, sau Stop/Start máy và sau hơn 12 giờ (token cũ đã hết hạn);
+   - phép thử deny: image ở repository khác của cùng account phải lỗi `ImagePullBackOff`.
+5. **Rollback:** `-e ecr_image_pull_action=rollback` trả `/etc/default/kubelet` về `KUBELET_EXTRA_ARGS=`, gỡ config và binary, rồi restart kubelet từng worker với cùng phép kiểm healthz/ổn định. Pod đang chạy giữ nguyên; image ECR mới sẽ `ImagePullBackOff`.
+
+   Gỡ quyền AWS sau rollback Ansible: đặt lại `enable_worker_ecr_pull = false` rồi chạy Plan. Kỳ vọng gỡ profile tại chỗ ở hai worker và xóa 3 tài nguyên IAM. Terraform xóa instance profile và policy trước, gỡ profile khỏi worker, rồi mới xóa role. Thứ tự này không ảnh hưởng nếu đã rollback Ansible trước, vì kubelet không còn gọi provider. Review rồi Apply.

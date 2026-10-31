@@ -1,0 +1,167 @@
+---
+# Chỉ đọc trạng thái worker và danh tính node; chạy cho cả hai worker trước mọi bước ghi.
+- name: Chỉ nhận Plan, Apply, Verify hoặc Rollback với đầu vào ECR đã điền
+  ansible.builtin.assert:
+    that:
+      - ecr_pull_action in ['plan', 'apply', 'verify', 'rollback']
+      - not ansible_check_mode
+      - ecr_account_id | default('') | string is match('^[0-9]{12}$')
+      - ecr_account_id | string != '000000000000'
+      - ecr_region | default('') is match('^[a-z]{2}(-[a-z]+)+-[0-9]$')
+      - ecr_pull_repository is match('^[a-z0-9]+([._-][a-z0-9]+)*(/[a-z0-9]+([._-][a-z0-9]+)*)*$')
+      - ecr_credential_provider_sha256 is match('^[0-9a-f]{64}$')
+      - ecr_credential_provider_url is match('^https://artifacts\.k8s\.io/')
+    fail_msg: >-
+      Cần ecr_image_pull_action là plan/apply/verify/rollback (không dùng --check), ecr_account_id
+      12 chữ số và ecr_region thật trong inventory hosts.yml; không để placeholder.
+    quiet: true
+
+- name: Đọc dấu hiệu worker đã join cluster
+  ansible.builtin.stat:
+    path: /etc/kubernetes/kubelet.conf
+    get_checksum: false
+  register: ecr_joined
+
+- name: Đọc unit kubeadm để biết kubelet nạp file môi trường nào
+  ansible.builtin.slurp:
+    src: "{{ ecr_kubelet_dropin }}"
+  register: ecr_dropin
+  failed_when: false
+
+- name: Chặn worker chưa join hoặc unit kubelet không nạp KUBELET_EXTRA_ARGS từ file môi trường
+  ansible.builtin.assert:
+    that:
+      - ecr_joined.stat.exists and (ecr_joined.stat.isreg | default(false))
+      - ('EnvironmentFile=-' ~ ecr_kubelet_env_file) in (ecr_dropin.content | default('') | b64decode)
+      - "'$KUBELET_EXTRA_ARGS' in (ecr_dropin.content | default('') | b64decode)"
+    fail_msg: >-
+      {{ inventory_hostname }} chưa join cluster hoặc {{ ecr_kubelet_dropin }} không nạp
+      {{ ecr_kubelet_env_file }}; dừng vì hai cờ kubelet sẽ không có tác dụng.
+    quiet: true
+
+- name: Đọc metadata binary provider, cấu hình provider và file môi trường kubelet
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    follow: false
+    get_checksum: true
+    checksum_algorithm: sha256
+  loop:
+    - "{{ ecr_credential_provider_bin_dir }}/{{ ecr_credential_provider_name }}"
+    - "{{ ecr_credential_provider_config }}"
+    - "{{ ecr_kubelet_env_file }}"
+  register: ecr_files
+
+- name: Đọc nội dung cấu hình provider và file môi trường kubelet nếu đã có
+  ansible.builtin.slurp:
+    src: "{{ item.item }}"
+  loop: "{{ ecr_files.results[1:] }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: item.stat.exists
+  register: ecr_contents
+
+- name: So trạng thái hiện tại với source
+  ansible.builtin.set_fact:
+    ecr_binary_stat: "{{ ecr_files.results[0].stat }}"
+    ecr_config_current: "{{ (ecr_contents.results[0].content | b64decode) if ecr_files.results[1].stat.exists else '' }}"
+    ecr_env_current: "{{ (ecr_contents.results[1].content | b64decode) if ecr_files.results[2].stat.exists else '' }}"
+    ecr_expected_config: "{{ lookup('ansible.builtin.template', 'credential-provider-config.yaml.j2') }}"
+    ecr_expected_env: "{{ lookup('ansible.builtin.template', 'kubelet-default.j2') }}"
+
+- name: Tính phần nào đã khớp
+  ansible.builtin.set_fact:
+    ecr_binary_ready: >-
+      {{ ecr_binary_stat.exists and (ecr_binary_stat.isreg | default(false))
+         and ecr_binary_stat.checksum | default('') == ecr_credential_provider_sha256
+         and ecr_binary_stat.mode | default('') == '0755' and ecr_binary_stat.pw_name | default('') == 'root' }}
+    ecr_config_ready: "{{ ecr_config_current == ecr_expected_config }}"
+    ecr_env_ready: "{{ ecr_env_current == ecr_expected_env }}"
+
+# Gói kubelet cài sẵn file môi trường chỉ có "KUBELET_EXTRA_ARGS="; nội dung khác là cấu hình của người khác.
+- name: Không tiếp quản file do nguồn khác quản lý hoặc symlink
+  ansible.builtin.assert:
+    that:
+      - ecr_env_current | trim in ['', ecr_kubelet_env_default | trim] or ecr_managed_marker in ecr_env_current
+      - ecr_config_current | trim == '' or ecr_managed_marker in ecr_config_current
+      - ecr_files.results | map(attribute='stat') | selectattr('islnk', 'defined') | selectattr('islnk') | list | length == 0
+    fail_msg: >-
+      {{ inventory_hostname }}: {{ ecr_kubelet_env_file }} hoặc {{ ecr_credential_provider_config }} có nội dung
+      không do playbook 69 quản lý, hoặc một đường dẫn là symlink. Gộp tay sau review; playbook không ghi đè.
+    quiet: true
+
+- name: Đọc cờ của tiến trình kubelet đang chạy
+  ansible.builtin.include_tasks: kubelet-state.yml
+
+# Lần chạy trước có thể đã ghi file rồi bị ngắt trước khi restart; khi đó vẫn phải restart.
+- name: Tính việc restart kubelet cần làm
+  ansible.builtin.set_fact:
+    ecr_restart_needed: >-
+      {{ not (ecr_config_ready | bool and ecr_env_ready | bool)
+         or ecr_kubelet_flags != (([] if ecr_pull_action == 'rollback' else ecr_kubelet_flag_args) | sort) }}
+
+# Token IMDSv2 chỉ dùng đọc metadata trên chính node, hạn 60 giây; không gọi AWS API ở bước này.
+- name: Lấy token IMDSv2 trên worker
+  ansible.builtin.uri:
+    url: http://169.254.169.254/latest/api/token
+    method: PUT
+    headers:
+      X-aws-ec2-metadata-token-ttl-seconds: '60'
+    return_content: true
+    timeout: 5
+  register: ecr_imds_token
+  failed_when: false
+  no_log: true
+  when: ecr_pull_action != 'rollback'
+
+- name: Đọc instance profile đang gắn với worker
+  ansible.builtin.uri:
+    url: http://169.254.169.254/latest/meta-data/iam/info
+    headers:
+      X-aws-ec2-metadata-token: "{{ ecr_imds_token.content | default('') }}"
+    return_content: true
+    status_code: [200, 404]
+    timeout: 5
+  register: ecr_imds_iam
+  failed_when: false
+  no_log: true
+  when: ecr_pull_action != 'rollback' and (ecr_imds_token.status | default(0)) == 200
+
+- name: Đối chiếu instance profile với profile chỉ pull ECR của Terraform
+  ansible.builtin.set_fact:
+    ecr_expected_profile_arn: "arn:aws:iam::{{ ecr_account_id }}:instance-profile/{{ ecr_pull_instance_profile }}"
+    ecr_profile_arn: >-
+      {{ ((ecr_imds_iam.content | from_json).InstanceProfileArn | default(''))
+         if (ecr_imds_iam.status | default(0)) == 200 else '' }}
+  when: ecr_pull_action != 'rollback'
+
+- name: Tóm tắt Plan, không ghi gì
+  ansible.builtin.debug:
+    msg:
+      - "{{ inventory_hostname }} provider {{ ecr_credential_provider_version }}: {{ 'READY' if ecr_binary_ready else 'WOULD_INSTALL' }}"
+      - "{{ ecr_credential_provider_config }}: {{ 'READY' if ecr_config_ready else 'WOULD_WRITE' }}"
+      - "{{ ecr_kubelet_env_file }}: {{ 'READY' if ecr_env_ready else 'WOULD_WRITE' }}"
+      - "Kubelet đang chạy với cờ provider: {{ ecr_kubelet_flags or 'không có' }}"
+      - "Restart kubelet khi Apply: {{ 'có' if ecr_restart_needed | bool else 'không' }}"
+      - "Instance profile: {{ 'OK' if ecr_profile_arn == ecr_expected_profile_arn else 'THIẾU (' ~ (ecr_profile_arn or 'không có') ~ '), Apply sẽ dừng' }}"
+  when: ecr_pull_action == 'plan'
+
+- name: Hiện nội dung sẽ ghi khi Apply
+  ansible.builtin.debug:
+    msg: "{{ item.path }} sẽ thành:\n{{ item.content }}"
+  loop:
+    - {path: "{{ ecr_credential_provider_config }}", content: "{{ ecr_expected_config }}", ready: "{{ ecr_config_ready }}"}
+    - {path: "{{ ecr_kubelet_env_file }}", content: "{{ ecr_expected_env }}", ready: "{{ ecr_env_ready }}"}
+  loop_control:
+    label: "{{ item.path }}"
+  when: ecr_pull_action == 'plan' and not (item.ready | bool)
+
+- name: Chặn Apply/Verify khi worker chưa có instance profile chỉ pull ECR
+  ansible.builtin.assert:
+    that:
+      - ecr_profile_arn == ecr_expected_profile_arn
+    fail_msg: >-
+      {{ inventory_hostname }}: IMDS báo instance profile '{{ ecr_profile_arn or "không có" }}', cần
+      {{ ecr_expected_profile_arn }}. Review và Apply Terraform enviroment/shared với
+      enable_worker_ecr_pull = true trước; không thay bằng access key hoặc Secret.
+    quiet: true
+  when: ecr_pull_action in ['apply', 'verify']

@@ -8,6 +8,9 @@ all:
         ansible_user: ubuntu
         ansible_python_interpreter: /usr/bin/python3
         ansible_ssh_private_key_file: ~/.ssh/nt548-g5-k8s-2026
+        # Chỉ playbook 69 dùng: account/region chứa repository ECR nt548-g5-rag-api (không phải secret).
+        ecr_account_id: 'REPLACE_WITH_12_DIGIT_ACCOUNT_ID'
+        ecr_region: ap-southeast-1
       children:
         control_plane:
           hosts:

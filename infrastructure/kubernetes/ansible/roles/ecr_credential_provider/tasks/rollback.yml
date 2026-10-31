@@ -1,0 +1,38 @@
+---
+# Gỡ cờ, cấu hình và binary provider trên một worker. Pod đang chạy không bị dừng và image đã
+# kéo vẫn nằm trong cache; sau rollback, lần kéo image ECR mới sẽ lỗi xác thực.
+# File môi trường là conffile của gói kubelet nên được trả về nội dung mặc định, không bị xóa.
+- name: Trả file môi trường kubelet về nội dung mặc định của gói
+  ansible.builtin.copy:
+    content: "{{ ecr_kubelet_env_default }}"
+    dest: "{{ ecr_kubelet_env_file }}"
+    owner: root
+    group: root
+    mode: '0644'
+  when: ecr_managed_marker in ecr_env_current
+  notify: Khởi động lại kubelet để nạp credential provider
+
+- name: Gỡ CredentialProviderConfig do playbook 69 quản lý
+  ansible.builtin.file:
+    path: "{{ ecr_credential_provider_config }}"
+    state: absent
+  when: ecr_managed_marker in ecr_config_current
+  notify: Khởi động lại kubelet để nạp credential provider
+
+- name: Gỡ binary provider
+  ansible.builtin.file:
+    path: "{{ ecr_credential_provider_bin_dir }}/{{ ecr_credential_provider_name }}"
+    state: absent
+
+- name: Yêu cầu restart khi kubelet vẫn chạy với cờ credential provider cũ
+  ansible.builtin.debug:
+    msg: "{{ inventory_hostname }}: kubelet còn chạy với cờ {{ ecr_kubelet_flags }}, sẽ restart"
+  changed_when: true
+  notify: Khởi động lại kubelet để nạp credential provider
+  when: ecr_kubelet_flags | length > 0
+
+- name: Restart kubelet trên worker này trước khi sang worker kế tiếp
+  ansible.builtin.meta: flush_handlers
+
+- name: Đợi kubelet ổn định không có cờ provider và Node sẵn sàng
+  ansible.builtin.include_tasks: wait-ready.yml

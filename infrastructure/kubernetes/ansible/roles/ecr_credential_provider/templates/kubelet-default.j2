@@ -1,0 +1,3 @@
+# {{ ecr_managed_marker }} — sinh bởi playbook 69-configure-ecr-image-pull.yml; sửa ở source rồi Apply lại.
+# Unit 10-kubeadm.conf nạp file này; hai cờ cho kubelet gọi ecr-credential-provider khi kéo image ECR.
+KUBELET_EXTRA_ARGS="{{ ecr_kubelet_flag_args | join(' ') }}"
