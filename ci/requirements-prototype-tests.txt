@@ -1,0 +1,13 @@
+# Dependency cần để chạy regression tests RAG bằng mock trong Jenkins.
+# Không cài torch/sentence-transformers: suite này không kiểm BKAI hoặc LLM thật.
+qdrant-client==1.19.1
+pyvi==0.1.1
+requests==2.34.2
+boto3==1.43.36
+python-dotenv==1.2.2
+pytest==8.4.2
+fastapi==0.115.12
+prometheus-client==0.22.1
+opentelemetry-api==1.33.1
+opentelemetry-sdk==1.33.1
+opentelemetry-exporter-otlp-proto-http==1.33.1
