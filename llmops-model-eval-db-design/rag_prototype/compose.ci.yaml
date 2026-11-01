@@ -1,0 +1,57 @@
+# CI độc lập: project/volumes theo run, không bind host ports hoặc nhận credentials model.
+x-runtime: &runtime
+  image: ${RAG_CI_IMAGE:?runner must set image}
+  platform: linux/amd64
+  cpus: 1.5
+  mem_limit: 2300m
+  environment: &environment
+    CORPUS_PATH: /app/datasets_raw/bidding_knowledge_corpus.jsonl
+    QDRANT_MODE: docker
+    QDRANT_URL: http://qdrant:6333
+    EMBEDDING_DEVICE: cpu
+    EMBEDDING_CACHE_PATH: /app/.hf-cache
+    USE_MOCK_EMBEDDING: "false"
+    USE_PYVI: "true"
+    LLM_PROVIDER: mock
+    OTEL_TRACES_SAMPLER_ARG: "0"
+    RELEASE_ID: ${RAG_CI_PROJECT:?runner must set project}
+    ENVIRONMENT: dev
+  volumes:
+    - ${RAG_CI_BUNDLE_DIR:?runner must set bundle}:/kb:ro
+    - ${RAG_CI_RUNTIME_DIR:?runner must set runtime}:/runtime
+    - model-cache:/app/.hf-cache
+
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.19.2
+    cpus: 0.5
+    mem_limit: 1g
+    volumes:
+      - qdrant-data:/qdrant/storage
+  kb-restore:
+    <<: *runtime
+    depends_on:
+      - qdrant
+    entrypoint: [python, -m, rag_prototype.kb_transfer]
+    command: [restore, --bundle, /kb, --manifest-out, /runtime/kb-full.json]
+  rag-api:
+    <<: *runtime
+    depends_on:
+      kb-restore:
+        condition: service_completed_successfully
+    environment:
+      <<: *environment
+      KB_MANIFEST_PATH: /runtime/kb-full.json
+    volumes:
+      - ${RAG_CI_RUNTIME_DIR:?runner must set runtime}:/runtime:ro
+      - model-cache:/app/.hf-cache
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      start_period: 180s
+      retries: 20
+
+volumes:
+  qdrant-data:
+  model-cache:

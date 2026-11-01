@@ -4,7 +4,7 @@
 
 ## Ưu tiên hiện tại — bàn giao contract CI
 
-**Owner:** Phú ([@giaphu39](https://github.com/giaphu39)). **Cập nhật kế hoạch:** 29/10/2026. Mục tiêu issue: người khác clone source và chạy build/start/test thật trên agent **2 vCPU/4 GiB**, có PASS và FAIL có chủ đích. Hoàn thiện phần bàn giao này trước; không đợi làm xong GĐ4–GĐ8 mới giao source cho nhóm.
+**Owner:** Phú ([@giaphu39](https://github.com/giaphu39)). **Cập nhật kế hoạch:** 01/11/2026. Mục tiêu issue: người khác clone source và chạy build/start/test thật trên agent **2 vCPU/4 GiB**, có PASS và FAIL có chủ đích. Hoàn thiện phần bàn giao này trước; không đợi làm xong GĐ4–GĐ8 mới giao source cho nhóm.
 
 Đường đọc: [README runtime](rag_prototype/README.md) → [GUIDE_HANDOFF.md](rag_prototype/GUIDE_HANDOFF.md). Phú phát triển/demo từ source theo [GUIDE_LOCAL.md](rag_prototype/GUIDE_LOCAL.md). Các mục dưới đây là công việc dự kiến, không phải checklist nghiệm thu thứ hai; kết quả nghiệm thu chung vẫn tại [checklist](../docs/evidence/README.md).
 
@@ -17,11 +17,45 @@
 | HANDOFF-05 | Nối Jenkinsfile gọi lệnh thật và truyền exit code; tách PR nhanh khỏi evaluation đầy đủ | Vân sở hữu Jenkins; Phú hỗ trợ contract | Jenkins run PASS/FAIL và artifacts; evaluation có phí/bộ Dev/CI/Holdout thuộc GĐ4–GĐ5, không nằm trong smoke PR |
 | HANDOFF-06 | Bàn giao image/runtime cho Lân; inputs/schema cấu hình dev cho Phúc để phối hợp manifest dev; chốt probes/storage/model access | Phú → Lân/Phúc | Người nhận xác nhận contract và kiểm môi trường đích. Argo CD tiếp tục sở hữu deploy; Phú không tự dựng AWS hoặc thay GitOps trong đợt tài liệu này |
 
-**Phụ thuộc cần đối chiếu với Vân:** issue dẫn `infrastructure/jenkins/README.md`, nhưng đường dẫn đó chưa có trong checkout khi rà ngày 29/10/2026. Cần xác định nhánh/commit chứa Jenkins nền và lệnh smoke trước khi tích hợp; chưa tạo tài liệu hoặc Jenkinsfile thay thế.
+### Kế hoạch thực hiện để chốt issue #6 — 01/11/2026
+
+**Kết quả cần đạt:** một bản source/image có identity rõ ràng, người nhận chạy lại được install/build/start/test, có report PASS và FAIL chủ đích, đo được tài nguyên toàn job và Jenkins giữ exit code. Chỉ nghiệm thu đúng bằng chứng, không tick hoàn thành chỉ vì đã viết kế hoạch. Bảng HANDOFF-01–06 ở trên là tiêu chí; bảng dưới là thứ tự triển khai, không phải nguồn trạng thái thứ hai.
+
+**Giữ phạm vi:** BKAI revision đã pin, Qdrant và Haiku/Bedrock hiện tại; corpus 405 văn bản và dataset ready 230 giữ nguyên. Gemini để thực nghiệm sau. Baseline Ragas đầy đủ, report adapter/quality gate GĐ5 và triển khai ba môi trường không nằm trên đường bắt buộc của issue này. Sửa lỗi runtime trên Dev; CI/Holdout không dùng tinh chỉnh.
+
+| Bước / liên kết nghiệm thu | Việc làm và nơi thay đổi dự kiến | Đầu ra để chuyển bước | Người thực hiện / phụ thuộc |
+|---|---|---|---|
+| **0 — Chuẩn bị bản bàn giao**; HANDOFF-01/04 | Kiểm Git diff và phạm vi PR runtime, giữ thay đổi ngoài phạm vi. Đối chiếu lock/base image, corpus/snapshot, Release bundle đã có và model cache. Xác định source candidate sẽ được người nhận dùng; không gộp evaluator chưa nghiệm thu chỉ vì cùng working tree | Danh sách source/config/artifact và hash; rõ bản nào là candidate, bản API đang chạy còn v4. Chưa có commit/digest thì giữ là pending, không tự tạo số nhận diện | AI hỗ trợ local, Phú sở hữu PR. Vân xác định song song nhánh Jenkins/agent ở bước 5 |
+| **1 — Sửa retrieval và kiểm runtime**; G3-P-01 | Điều tra ca independence thiếu điểm d khoản 1 Điều 6: candidate selection, top-k/dedup và dẫn chiếu trong nguồn. Mở rộng có giới hạn dựa trên metadata/căn cứ truy xuất, giữ source/snapshot filter và version retriever; không hard-code QA ID/gold hoặc tự nạp cả Điều vào prompt không giới hạn. Kiểm đường thiếu nguồn/khác số hiệu và không làm mất câu trả lời đủ căn cứ | Retrieval lấy đủ đoạn bắt buộc trong nguồn thật; tests hồi quy đạt; tám ca dùng đúng câu/version của Dev hiện tại được kiểm lại, có nhận xét claim/ngoại lệ/từ chối/citation. Chỉ gọi model sau khi retrieval/tests offline đạt | AI làm code/tests và AI review, Phú kiểm mẫu/giới hạn còn mở. Bước 0 trước |
+| **2 — Chuẩn hóa smoke và exit code**; HANDOFF-01/02 | Gom tám ca smoke thành fixture nhỏ có version dưới domain runtime, đồng bộ hai câu scope/independence với Dev ready; tránh giữ hai bộ câu khác nhau trong `smoke_runtime.py` và evaluator. Mở rộng entrypoint có sẵn cho kiểm expected identity/status/citation/source. Tách unit fixtures, HTTP retrieval thật + generator mock, smoke Haiku có phí. FAIL chủ đích dùng fixture kỳ vọng sai trên API mock, không phá KB | PASS thật exit 0; sai assertion/expected snapshot trả exit 1; lỗi config/provider/transport/schema thực thi trả exit 2. Test subprocess kiểm exit code; HTTP 422 được mong đợi chỉ là kiểm schema đạt, không thay bằng chứng CLI/job thất bại | AI + Phú; Vân review giao diện/exit code. Bước 1 ổn định trước khi chốt fixture cuối |
+| **3 — Đóng gói bản có thể tái lập**; HANDOFF-01/04 | Build image từ đúng source cuối, lock dependencies và base digest; chạy tests trong image rồi smoke/restart cùng image đó. Lưu image ID local; khi registry đã có thì lưu digest registry, không dùng tag `local` thay digest phát hành. Giữ Release KB cũ nếu recipe không đổi; recipe đổi thì tạo bundle/snapshot mới theo version, không sửa hash cũ. Cập nhật lệnh cài từ source/build/start/test và config mẫu tại GUIDE_HANDOFF | Fresh checkout/package từ đúng candidate không dựa `.env`, cache/venv/outputs riêng của Phú; bundle tải/nhận đúng hash, restore/verify đúng 405/21.904, health/version/query/restart đạt. Chứng cứ ghi commit hoặc source hash, image, KB, prompt/retriever, fixtures | AI chuẩn bị và kiểm local; Phú cung cấp artifact đã phát hành. Bước 2 trước; clean clone từ main chỉ có sau review/merge |
+| **4 — Cách ly và đo job 2 vCPU/4 GiB**; HANDOFF-03 | Mở rộng Compose/runner trong domain runtime cho project, ports và volumes theo job, không chạm volumes laptop đang phục vụ. Tự động preflight inputs/disk, build → restore → start → smoke → collect artifacts → cleanup tài nguyên do job tạo. Đo cả build/model download/restore/startup/query/test, gồm process/BuildKit/containers và headroom agent; không chỉ giới hạn riêng container API ở 4 GiB | Run cold cache và warm cache có peak RAM, disk tăng/đỉnh, thời gian từng bước, CPU/exit codes, cache policy và trần disk đã chốt với Vân. Không OOM hoặc vượt 2 vCPU/4 GiB toàn job; có report fail khi vượt budget. Nếu chỉ đo laptop/single container thì vẫn chưa đạt agent | AI làm runner/checks và test fixture; Vân cung cấp agent thật/giới hạn disk. Bước 3 trước; có thể kiểm điều phối offline khi agent chưa sẵn sàng |
+| **5 — Nối Jenkins và lưu bằng chứng**; HANDOFF-05 | Nhận đúng nhánh/README Jenkins từ Vân, dùng cùng entrypoints bước 2–4. Jenkins giữ lỗi, vẫn archive report/log và cleanup trong đường lỗi; không dùng echo, nuốt lỗi hoặc bật Bedrock secrets ở PR. Chạy hai lượt riêng: PASS và FAIL có chủ đích; paid smoke là luồng có quyền riêng | Jenkins PASS/FAIL có run URL, log/exit code và artifacts gắn đúng candidate, agent/caches và fixture. FAIL chủ đích làm job thất bại đúng nguyên nhân; thiếu inputs/transport/model lỗi cũng không được xanh | Vân sở hữu Jenkins, AI/Phú bàn giao contract và hỗ trợ tích hợp. Xác minh nền Jenkins có thể làm song song từ bước 0; nghiệm thu sau bước 4 |
+| **6 — Người nhận nghiệm thu và review/merge**; HANDOFF-06 + toàn issue | Lân nhận image/start/storage/restore/probes/identity; Phúc nhận schema/env/Secret refs, volume/KB binding và resource measurements để hoàn thiện manifest dev qua GitOps. Người nhận chạy lại bản review; source được merge theo quy trình rồi người khác clone main đúng commit chạy lại build/start/test. Phúc review trước mọi thao tác cloud/cluster | Có xác nhận nhận contract và log tái lập từ main, đủ bằng chứng HANDOFF-01–06; comment tổng hợp vào issue/PR khi người dùng yêu cầu. Đủ tiêu chí mới đóng #6. Quá trình review/merge có thể đan xen bước 5, nhưng run cũ phải đối chiếu đúng commit cuối | Phú phối hợp Vân/Lân/Phúc; người nhận xác nhận thật. AI không thay danh tính người nhận, không tự commit/push/merge, gửi comment hay deploy cloud |
+
+#### Quy tắc triển khai trong các bước trên
+
+- **Chốt provider/budget trước lời gọi thật:** trần cumulative 5 USD đã được Phú cho phép, giữ nguyên ledger; cập nhật guard và tests cần thiết theo [nguồn quyền chi phí](../docs/evidence/README.md), không lấy số usage thấp để reset reservation. Ưu tiên kiểm retrieval không gọi model, sau đó chỉ smoke tối đa tám ca cùng phiên bản và một số request HTTP cần thiết. Chưa chạy Ragas 230 ca trong đợt đóng issue.
+- **Tự động hóa cùng thay đổi:** mở rộng `smoke_runtime.py`/`smoke_http.py` và Compose trước; nếu cần runner thu tài nguyên/điều phối thì đặt trong `rag_prototype/`, có inputs, owner, cleanup phạm vi job, exit code và fixtures lỗi/rerun. Tên/file/giao diện cuối chốt khi triển khai, không tạo script placeholder ở bước lập kế hoạch. Thêm route `ops.ps1` chỉ khi đã có entrypoint thực, đồng thời cập nhật help/catalog/fixture tests.
+- **Không ghi đè môi trường đang chạy:** Compose hiện dùng volumes tên cố định, đổi project name một mình chưa cách ly storage. Runner phải nhận diện tài nguyên của job; không `down -v`/xóa volume dùng chung, không force restore/index. Với cold-cache run, tạo cache/volume job mới; warm-cache run giữ cache do job sở hữu.
+- **Tài nguyên phải đo đúng ranh giới:** một agent/VM thực sự 2 vCPU/4 GiB hoặc sandbox đã chứng minh bao trùm cả BuildKit và workload. Container API giới hạn 4 GiB trên Docker laptop 11,54 GiB không chứng minh toàn job đạt. Disk chưa có giới hạn từ issue: Vân chốt dung lượng workspace/cache/artifact và trần hữu hạn trước run; ghi cả image/layers/cache/model/KB/log, không chỉ snapshot. Nếu build không vừa, tối ưu hoặc thống nhất contract build/cache mới bằng bằng chứng, không âm thầm chuyển build sang máy lớn rồi báo cả job đạt.
+- **Evidence và dữ liệu:** artifact local tiếp tục trong `verify/evidence_verification/`; khi làm runner sẽ khóa schema report và cấu trúc thư mục theo run ID, archive sang Jenkins artifact. Giữ cả run FAIL/ERROR, lệnh/cấu hình không secrets và hash inputs/source; reviewer AI ghi model thực biết được, không gán human-reviewed. Trạng thái chỉ cập nhật tại checklist chung; README domain giữ lệnh chạy, không nhân bản trạng thái.
+
+#### Ai cần làm gì ngay?
+
+**AI/Phú:** bắt đầu bước 0–2 tại local, chốt retrieval và bộ smoke trước khi rebuild bản bàn giao. Khi lập kế hoạch chỉ sửa tài liệu; kết quả thực thi các bước sau đó xem [checklist](../docs/evidence/README.md) và lệnh thật tại [contract CI](rag_prototype/README.md#chạy-job-ci-local). Không cần thêm dữ liệu tuyển, model embedding mới hay full evaluator để bắt đầu.
+
+**Vân:** cung cấp nhánh/commit Jenkins nền và cấu hình agent CPU/RAM/disk/cache/quyền Docker; xác nhận đường tải bundle/cache vào CI. Không chờ xong runtime mới chuẩn bị các thông tin này.
+
+**Lân/Phúc:** review trước contract image/runtime/config dev; xác nhận nguồn nhận artifact và người chạy lại. Deploy AWS/cluster do người phụ trách thực hiện sau review, Argo CD giữ quyền sở hữu workload.
+
+**Ước lượng công sức lập kế hoạch:** bước 0–3 khoảng 1–2 ngày làm việc local nếu lỗi retrieval không đòi đổi index; bước 4–5 khoảng 0,5–1,5 ngày khi agent/Jenkins sẵn sàng. Review/merge/người nhận phụ thuộc lịch nhóm, không hứa ngày đóng issue trước khi đủ bằng chứng. Khi chưa có Jenkins/agent, có thể bàn giao source để review và ghi riêng phần nghiệm thu tích hợp còn thiếu.
+
+**Phụ thuộc cần đối chiếu với Vân:** issue dẫn `infrastructure/jenkins/README.md`, nhưng đường dẫn đó chưa có trong checkout khi rà ngày **01/11/2026**. Có manifest bootstrap Jenkins dưới `gitops/bootstrap/`, chưa dùng sự tồn tại của manifest để kết luận Jenkins nền đã chạy hoặc biết contract agent. Cần xác định nhánh/commit chứa Jenkins nền và lệnh smoke trước khi tích hợp; chưa tạo tài liệu hoặc Jenkinsfile thay thế. Trạng thái PR/main trên GitHub chưa được kiểm lại trong đợt lập kế hoạch này.
 
 **Phân biệt ba lượt chạy:** PR kiểm fixtures/hồi quy nhanh; smoke tích hợp chạy API với retrieval thật và generator mock; evaluation đầy đủ dùng runtime/model thật theo ngân sách ở GĐ4–GĐ5. Mock generator phải công khai qua trạng thái `DEMO_MOCK`; không coi đó là bằng chứng chất lượng sinh câu trả lời.
 
-**Đợt này chỉ tổ chức tài liệu.** Chưa bổ sung automation, kiểm giới hạn agent, tích hợp Jenkins hoặc triển khai AWS. Khi thực hiện quy trình mới, mở rộng CLI/script hiện có và cập nhật hướng dẫn trong cùng đợt; không để bước tay lặp lại thành contract cuối.
+**Phạm vi kế hoạch bàn giao ngày 29/10:** tách contract source khỏi kiểm agent/Jenkins/deploy. Code evaluator triển khai sau nằm tại [evaluation](evaluation/README.md); kết quả và phần chưa đạt xem [checklist duy nhất](../docs/evidence/README.md). Khi thực hiện quy trình mới, mở rộng CLI/script cùng hướng dẫn; không dùng kế hoạch làm bằng chứng đã chạy.
 
 ## 1. Giữ đúng quy mô và phạm vi
 
@@ -109,6 +143,8 @@ Phần GĐ3 bên dưới giữ tiêu chí và kế hoạch đã dùng để đ�
 
 ## GĐ4 — Dataset và Ragas (25/10)
 
+Điểm chạy source: [verify](verify/verify_evidence_README.md#data-v1-1) chuẩn bị dataset; [evaluation](evaluation/README.md) thu output thật và chấm điểm. Không nhân bản code thành các thư mục GĐ3/GĐ4; phân trách nhiệm theo domain, đánh dấu tiến độ bằng ID trong [checklist](../docs/evidence/README.md).
+
 **Làm theo thứ tự:**
 1. Chốt tiêu chí tuyển QA và rubric Behavior. Review nguồn/phiên bản, evidence, đáp án extractive và abstractive; xác nhận căn cứ có trong KB GĐ3.
 2. Tạo manifest **50 Dev / 50 CI / 100 Holdout** theo nhóm căn cứ, seed cố định; chuẩn bị **30 Behavior** đúng ba nhóm. Giữ Holdout khỏi mọi vòng tinh chỉnh.
@@ -123,7 +159,7 @@ Phần GĐ3 bên dưới giữ tiêu chí và kế hoạch đã dùng để đ�
 ## GĐ5 — Automated Evaluation và Quality Gate (01/11)
 
 **Làm theo thứ tự:**
-1. Với Vân, chốt một schema dataset/report và CLI: hiện dataset là JSON array có `question_id`, còn `ci/quality_gate.py` đọc JSONL có `id`; cần chuyển đổi có kiểm tra, không chỉ đổi đuôi.
+1. Với Vân, chốt schema report và CLI: dataset ready v1.1 đã là JSONL có `id`; evaluator trả report JSON chứa danh sách per-case. Cần adapter có kiểm tra sang input `ci/quality_gate.py`, không chỉ đổi đuôi hoặc đưa checkpoint PARTIAL/ERROR vào gate như kết quả đầy đủ.
 2. Tự động hóa chạy evaluator → report → gate bằng entrypoint thật. Gắn commit/image digest, KB snapshot, dataset hash, runtime config và evaluator version; giới hạn retry/budget, không ghi secrets.
 3. Khóa baseline **CI 50** bằng evaluator đã chốt; candidate và baseline dùng cùng cases/KB/evaluator khi so cấu hình. Có quy trình review baseline mới khi đổi dữ liệu/KB/evaluator.
 4. Cùng Vân chốt policy: đề xuất F≥0,85; Relevance≥0,80; Precision/Recall≥0,75; giảm tối đa 0,02/metric. Latency p95 và budget phải được xác nhận bằng số đo; 5 giây/$5-run chưa tự thành policy đã duyệt. Behavior dùng điều kiện chặn riêng.

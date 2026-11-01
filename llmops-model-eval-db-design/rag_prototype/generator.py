@@ -6,7 +6,7 @@ from html import escape
 from .config import BEDROCK_MODEL
 
 REFUSAL = "Dựa trên các văn bản quy phạm được cung cấp, tôi không tìm thấy căn cứ để trả lời câu hỏi này."
-PROMPT_VERSION = "bidding-grounded-v4-structured"
+PROMPT_VERSION = "bidding-grounded-v5-citation-list"
 SYSTEM_PROMPT = f"""Bạn là trợ lý pháp luật về đấu thầu doanh nghiệp tại Việt Nam.
 1. Chỉ dùng evidence trong <context>; không thêm kiến thức ngoài hoặc suy diễn thiếu căn cứ.
 2. Trả lời ngắn gọn bằng tiếng Việt trang trọng. Mỗi kết luận phải dẫn tên văn bản,
@@ -58,6 +58,15 @@ class LLMGenerator:
             blocks.append(f"<source>\n{escape(metadata)}\nNội dung gốc:\n{escape(p['text_raw'])}\n</source>")
         return "\n".join(blocks)
 
+    def build_user_prompt(self, question, results):
+        # Lặp lại whitelist chính xác, không đưa ví dụ ID giả khiến model chép nhầm.
+        citations = [f"[{hit['payload']['chunk_id']}]" for hit in results if hit["payload"].get("chunk_id")]
+        return (f"<context>\n{self.format_context_blocks(results)}\n</context>\n"
+                f"allowed_citations: {json.dumps(citations, ensure_ascii=False)}\n"
+                "Mỗi kết luận có căn cứ phải chép nguyên một citation trong allowed_citations. "
+                "Không đổi ID thành tên Điều, không thêm nhãn vào bên trong ngoặc vuông.\n"
+                f"Câu hỏi: {question}")
+
     def generate_result(self, question, results):
         if not results:
             return {"answer": REFUSAL, "status": "INSUFFICIENT_EVIDENCE", "token_usage": None}
@@ -68,7 +77,7 @@ class LLMGenerator:
                 f"{hit['payload']['text_raw'][:350]}" for hit in results)
             return {"answer": "[MOCK DEMO — chỉ hiển thị kết quả retrieval, chưa sinh đáp án pháp lý]\n\n" + excerpts,
                     "status": "DEMO_MOCK", "token_usage": None}
-        user_prompt = f"<context>\n{self.format_context_blocks(results)}\n</context>\nCâu hỏi: {question}"
+        user_prompt = self.build_user_prompt(question, results)
         try:
             if self.provider == "bedrock":
                 answer, usage = self._generate_bedrock(user_prompt)

@@ -11,8 +11,8 @@ from .embeddings import EmbeddingManager
 from .vector_store import QdrantVectorStore
 from .generator import LLMGenerator, PROMPT_VERSION, ProviderError
 from .snapshots import recipe, identifier, save_manifest, load_manifest
+from .retrieval import RETRIEVER_VERSION, deduplicate, retrieve
 
-RETRIEVER_VERSION = "dense-explicit-source-v1"
 
 class RAGPipeline:
     def __init__(self, cfg=None, telemetry=None):
@@ -169,26 +169,7 @@ class RAGPipeline:
 
     @staticmethod
     def _deduplicate(hits, top_k):
-        kept = []
-        for hit in hits:
-            p = hit["payload"]
-            duplicate = False
-            for earlier in kept:
-                q = earlier["payload"]
-                if p["doc_id"] != q["doc_id"]:
-                    continue
-                a, b = p["span"], q["span"]
-                intersection = max(0, min(a["end"], b["end"])-max(a["start"], b["start"]))
-                minimum = min(a["end"]-a["start"], b["end"]-b["start"])
-                if p["text_raw"] == q["text_raw"] or (minimum and intersection/minimum >= 0.8):
-                    duplicate = True
-                    break
-            if not duplicate:
-                hit["rank"] = len(kept)+1
-                kept.append(hit)
-            if len(kept) >= top_k:
-                break
-        return kept
+        return deduplicate(hits, top_k)
 
     def query(self, question):
         if self.telemetry:
@@ -211,8 +192,7 @@ class RAGPipeline:
             with self._span("rag.query_embedding"):
                 vector = self.embedder.embed_query(question)
             with self._span("rag.qdrant_retrieval"):
-                contexts = self._deduplicate(self.vector_store.search(vector, self.cfg.candidate_k,
-                    scope["document_numbers"], scope["article_numbers"]), self.cfg.top_k)
+                contexts = retrieve(question, vector, self.vector_store, scope, self.cfg.candidate_k, self.cfg.top_k)
             with self._span("rag.context_construction"):
                 sources = self._build_sources(contexts)
             with self._span("rag.llm_generation", {

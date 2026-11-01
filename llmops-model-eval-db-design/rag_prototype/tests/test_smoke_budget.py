@@ -48,7 +48,9 @@ def test_http_smoke_refuses_paid_server_before_query():
     from rag_prototype.smoke_runtime import check_api
     response = Mock()
     response.json.return_value = {"model_version": "haiku", "snapshot_id": "kb"}
-    with patch("requests.get", return_value=response), patch("requests.post") as post:
+    with patch("requests.Session") as session:
+        http = session.return_value.__enter__.return_value
+        http.get.return_value = response
         with pytest.raises(ValueError, match="mock"):
             check_api("http://127.0.0.1:8000", {"snapshot_id": "kb"})
-        post.assert_not_called()
+        http.post.assert_not_called()

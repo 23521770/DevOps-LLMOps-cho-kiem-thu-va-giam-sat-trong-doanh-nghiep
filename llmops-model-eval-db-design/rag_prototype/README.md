@@ -9,6 +9,10 @@
 | Biết việc cần làm cho issue CI và lộ trình evaluation | [TO_DO_STAGE.md](../TO_DO_STAGE.md) |
 | Chạy Phoenix, Prometheus và Grafana local | [Hướng dẫn observability](../../docs/engineering/observability/README.md) |
 | Xem nghiệm thu chung | [Checklist của nhóm](../../docs/evidence/README.md) |
+| Test API Docker đang bật, có preflight/ledger cho Haiku thật | [Verify guide](../verify/verify_evidence_README.md#test-rag-docker-đang-chạy), entrypoint `smoke_http.py` |
+| GĐ4: thu output RAG rồi chấm Ragas/Behavior bằng worker riêng | [Evaluation README](../evaluation/README.md); không cài evaluator vào API |
+| So tài nguyên BKAI và phương án Gemini Embedding 2 | [MODEL_GEMINI_CHANGING.md](../MODEL_GEMINI_CHANGING.md), phân tích/đề xuất, chưa chuyển provider |
+| Build/test/restore/HTTP/restart bằng job CI riêng, không phí model | [Chạy job CI local](#chạy-job-ci-local), `python -m rag_prototype.ci_job` |
 
 ## Luồng RAG và thành phần
 
@@ -17,8 +21,13 @@ Corpus → chunking → BKAI → Qdrant → contexts → generator → answer/ci
 ```
 
 - `chunker.py`, `embeddings.py`: chia Điều/Khoản, giữ text gốc/span; BKAI vector 768 chiều. Cấu hình baseline tối đa 224 tokens/chunk, overlap 32; không tự fallback sang mock.
-- `vector_store.py`, `pipeline.py`: truy xuất theo snapshot, lọc nguồn khi câu hỏi nêu rõ số hiệu/Điều, xây contexts và kiểm citation.
+- `retrieval.py`: chọn contexts, ưu tiên khoản được hỏi rõ, bổ sung một hop khoản dẫn chiếu cùng Điều; giới hạn top-k, không chứa QA/gold.
+- `vector_store.py`, `pipeline.py`: I/O Qdrant theo snapshot và điều phối RAG; citation/schema vẫn kiểm ở pipeline.
+- `fixtures/runtime-smoke.v1.json`, `smoke_contract.py`: một bộ tám câu từ Dev/Behavior ready v1.1, assertions nguồn/citation/status; không đưa gold vào model.
+- `smoke_http_mock.py`: HTTP retrieval thật/generator mock, chặn paid server trước query; `smoke_runtime.py` là CLI chung và ledger.
+- `ci_job.py`: điều phối job; `ci_docker.py`: Docker commands/preflight/cleanup; `ci_metrics.py`: đo tài nguyên và phân biệt laptop với agent nghiệm thu. `compose.ci.yaml` cách ly volumes/network, không nhận model credentials.
 - `generator.py`: generator mock hoặc provider thật; baseline Haiku qua Bedrock. Gọi Bedrock có phí.
+- Prompt source hiện là `bidding-grounded-v5-citation-list`: thêm danh sách citation ID chính xác để model chép đúng; giữ kiểm lỗi citation lạ. Image/API v4 đang chạy không tự nhận thay đổi này, cần build/smoke lại khi bàn giao bản mới.
 - `snapshots.py`, `kb_transfer.py`: manifest/identity, build và chuyển KB bằng export/restore/verify.
 - `run_prototype.py`: CLI `preflight`, `demo`, `ingest`, `query`, `verify`.
 - `service.py`: `/ask`, `/health/live`, `/health/ready`, `/version`, `/metrics`.
@@ -40,6 +49,7 @@ Hai lệnh này dùng fixtures/mock, không tải BKAI hoặc gọi model có ph
 
 ## Đọc kết quả
 
+
 - `ANSWERED`: có câu trả lời; citation đúng ID chưa chứng minh mọi claim đúng hoặc đầy đủ.
 - `INSUFFICIENT_EVIDENCE`: thiếu căn cứ; có thể do nguồn không có hoặc retrieval chưa lấy đủ.
 - `DEMO_MOCK`: generator mock, đọc contexts để kiểm luồng; xem `embedding_mode` để biết embedding thật hay mock.
@@ -47,3 +57,15 @@ Hai lệnh này dùng fixtures/mock, không tải BKAI hoặc gọi model có ph
 - Output có contexts, sources/citations, snapshot/model/prompt/retriever, latency và usage. CLI exit `0` là thực thi hoàn tất, `2` là lỗi, `130` là dừng; exit 0 chưa phải đạt quality gate.
 
 `.env`, `.venv`, cache, outputs và artifacts giữ local, không đưa secrets vào Git. Các lệnh local chưa tạo dev/staging/production; binding môi trường và deployment theo [thiết kế chung](../../docs/architecture/environments.md), Argo CD sở hữu deploy.
+
+## Chạy job CI local
+
+Từ `llmops-model-eval-db-design/`, sau khi nhận bundle KB theo GUIDE_HANDOFF, chạy:
+
+```powershell
+python -m rag_prototype.ci_job --bundle artifacts/kb-release --output-dir artifacts/ci/pass-new --project rag-ci-pass-new
+```
+
+Runner tự build, test, restore, kiểm API/restart và dọn containers/volumes riêng. Generator mock, không gọi model có phí. Báo cáo nằm trong output đã chọn; exit 0 = PASS, 1 = FAIL, 2 = lỗi. Output/project phải mới.
+
+Kiểm FAIL cùng image: chạy lệnh trên với output/project mới, thêm `--candidate-report artifacts/ci/pass-new/report.json --expected-snapshot intentionally-wrong`; kết quả phải exit 1. Trên agent đích thêm `--require-agent-envelope`; laptop lớn hơn bị chặn. Số đo laptop chưa thay nghiệm thu toàn job 2 vCPU/4 GiB/disk hoặc Jenkins.

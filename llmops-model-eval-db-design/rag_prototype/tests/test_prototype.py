@@ -161,6 +161,13 @@ class PersistenceTests(unittest.TestCase):
 
 
 class GeneratorTests(unittest.TestCase):
+    def test_prompt_whitelist_uses_real_context_ids(self):
+        gen = LLMGenerator()
+        context = [{"payload": {"chunk_id": "real:s:0:5", "text_raw": "Nguồn"}}]
+        prompt = gen.build_user_prompt("Hỏi?", context)
+        self.assertIn('allowed_citations: ["[real:s:0:5]"]', prompt)
+        self.assertIn("Câu hỏi: Hỏi?", prompt)
+
     def test_empty_context_refuses_without_call(self):
         gen = LLMGenerator(provider="bedrock")
         self.assertEqual(gen.generate("ngoài phạm vi", []), REFUSAL)

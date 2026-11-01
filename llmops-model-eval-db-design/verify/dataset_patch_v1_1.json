@@ -1,0 +1,23 @@
+{
+  "dataset_version": "nt548-qa-230-v1.1",
+  "rubric_version": "nt548-data-rubric-v1.1",
+  "date": "2026-11-01",
+  "reviewer": {"application": "Codex", "provider": "OpenAI", "model_family": "GPT-6", "exact_model_id": null, "exact_snapshot": null, "identity_note": "Theo thông tin phiên; exact model ID/snapshot không được cung cấp, chưa xác minh.", "human_review": "NOT_PERFORMED"},
+  "parent_manifest_sha256": "cb713651b85160b2e03156c3b14e8fb58603bf182c06c08ba0aff4de0f8bc7c7",
+  "changes": {
+    "RUNTIME_scope": {
+      "question": "Theo Điều 1 Luật Đấu thầu số 22/2023/QH15 trong snapshot nghiên cứu, phạm vi điều chỉnh của Luật gồm những nội dung chính nào?",
+      "reference": "Quản lý nhà nước đối với hoạt động đấu thầu; thẩm quyền và trách nhiệm của các cơ quan, tổ chức, cá nhân trong hoạt động đấu thầu; hoạt động lựa chọn nhà thầu thực hiện gói thầu; hoạt động lựa chọn nhà đầu tư thực hiện dự án đầu tư kinh doanh.",
+      "reason": "Chỉ rõ Điều 1 và phạm vi điều chỉnh, không còn lẫn với câu hỏi chín hình thức lựa chọn nhà thầu. Câu và output smoke cũ giữ dưới legacy_runtime_observation.",
+      "required_claims": ["quản lý nhà nước về hoạt động đấu thầu", "thẩm quyền và trách nhiệm cơ quan/tổ chức/cá nhân", "lựa chọn nhà thầu thực hiện gói thầu", "lựa chọn nhà đầu tư thực hiện dự án đầu tư kinh doanh"]
+    },
+    "RUNTIME_independence": {
+      "question": "Theo khoản 2 Điều 6 Luật Đấu thầu số 22/2023/QH15 trong snapshot nghiên cứu, nhà thầu tham dự thầu phải độc lập về pháp lý và tài chính với những bên nào? Nêu cả ngoại lệ về chủ đầu tư, bên mời thầu được dẫn chiếu từ điểm d khoản 1.",
+      "reference": "Nhà thầu tham dự thầu phải độc lập về pháp lý và tài chính: (1) với chủ đầu tư, bên mời thầu theo điểm d khoản 1, trừ trường hợp nhà thầu là đơn vị sự nghiệp công lập thuộc cơ quan quản lý nhà nước có chức năng, nhiệm vụ được giao phù hợp tính chất gói thầu của cơ quan đó, hoặc là công ty thành viên/công ty con của tập đoàn, tổng công ty nhà nước có ngành nghề sản xuất kinh doanh chính phù hợp tính chất gói thầu của tập đoàn, tổng công ty đó; (2) với các nhà thầu tư vấn quản lý dự án, giám sát; lập, thẩm tra, thẩm định hồ sơ thiết kế, dự toán; lập, thẩm định nhiệm vụ khảo sát, thiết kế; lập, thẩm định hồ sơ mời thầu, hồ sơ yêu cầu; đánh giá hồ sơ dự thầu, hồ sơ đề xuất; thẩm định kết quả lựa chọn nhà thầu gói thầu đó; (3) với các nhà thầu khác cùng tham dự trong một gói thầu đối với đấu thầu hạn chế. Không gán quy định riêng về nhà đầu tư tại khoản 5 cho nhà thầu này.",
+      "reason": "Giới hạn rõ nhà thầu tham dự thầu tại khoản 2, giữ dẫn chiếu và hai nhóm ngoại lệ của khoản 1 d, không gộp nhà đầu tư hoặc mọi nhóm nhà thầu.",
+      "required_claims": ["độc lập pháp lý và tài chính với chủ đầu tư/bên mời thầu", "đủ các nhóm tư vấn tại khoản 2 a", "nhà thầu khác cùng gói chỉ trong đấu thầu hạn chế", "ngoại lệ đơn vị sự nghiệp công lập đúng chức năng/nhiệm vụ và tính chất gói thầu", "ngoại lệ công ty thành viên/con của tập đoàn/tổng công ty nhà nước đúng ngành nghề chính và tính chất gói thầu"]
+    }
+  },
+  "unchanged_splits": ["ci", "holdout", "behavior"],
+  "limits": ["AI review theo snapshot nghiên cứu, chưa phải xác minh pháp luật hiện hành", "pilot kiểm dữ liệu/gold và rubric, chưa phải benchmark RAG 230 ca", "Behavior tổng hợp, chưa chứng minh chống mọi injection", "các câu gần nghĩa cùng Điều vẫn có thể dùng cùng căn cứ, không phải 230 sự kiện độc lập"]
+}

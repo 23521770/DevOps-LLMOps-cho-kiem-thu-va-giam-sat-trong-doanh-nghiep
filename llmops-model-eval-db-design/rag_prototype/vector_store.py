@@ -103,3 +103,17 @@ class QdrantVectorStore:
 
     def close(self):
         self.client.close()
+
+    def lookup_clause(self, doc_id, article_number, clause_number, limit=2):
+        """Chỉ đọc tối đa 32 points cùng snapshot/doc/Điều/khoản, không quét corpus."""
+        if not 1 <= limit <= 4:
+            raise ValueError("Lookup khoản chỉ nhận limit 1–4")
+        scope = self._snapshot_filter()
+        for key, value in (("doc_id", doc_id), ("article_number", article_number),
+                           ("clause_number", str(clause_number)), ("section", "main")):
+            scope.must.append(FieldCondition(key=key, match=MatchValue(value=value)))
+        points, offset = self.client.scroll(self.collection_name, scroll_filter=scope, limit=32,
+                                            with_payload=True, with_vectors=False)
+        points.sort(key=lambda point: point.payload["span"]["start"])
+        return [{"score": 0.0, "score_kind": "metadata_lookup", "payload": point.payload,
+                 "lookup_truncated": offset is not None or len(points) > limit} for point in points[:limit]]
