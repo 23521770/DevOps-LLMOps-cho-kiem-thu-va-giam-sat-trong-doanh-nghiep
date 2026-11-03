@@ -24,7 +24,7 @@ Nguồn cập nhật: source/checks local và output người vận hành theo t
   - Terraform tạo role, policy và instance profile chỉ pull `nt548-g5-rag-api`, gắn cho hai worker sau cờ `enable_worker_ecr_pull` (mặc định tắt).
   - Playbook 69 cài `ecr-credential-provider` v1.37.0 đã pin SHA-256, config chỉ khớp repo của nhóm, hai cờ kubelet; có Plan/Apply/Verify/Rollback.
 
-  Kiểm offline đạt, xem nhật ký 31/10. Chưa Terraform Plan/Apply, chưa chạy Ansible trên EC2, chưa có Pod thử theo digest hay kiểm lại sau restart/hết hạn token. [Hướng dẫn](../../infrastructure/kubernetes/README.md#21-kubelet-trên-worker-kéo-image-private-từ-ecr).
+  Kiểm offline đạt, xem nhật ký 31/10. Review 03/11 sau khi ghép `main`: 12 fixture test Ansible và syntax playbook 69 đạt; Gitleaks quét 326 file, 0 finding. Terraform mock test trên Windows chưa vào assertion vì AWS provider không phản hồi khi tải schema; kết quả 3/3 trong nhật ký 31/10 là từ lần chạy của Lân. Chưa Terraform Plan/Apply, chưa chạy Ansible trên EC2, chưa có Pod thử theo digest hay kiểm lại sau restart/hết hạn token. [Hướng dẫn](../../infrastructure/kubernetes/README.md#21-kubelet-trên-worker-kéo-image-private-từ-ecr).
 
 ## 2. Automation local — Lân, Vân
 
