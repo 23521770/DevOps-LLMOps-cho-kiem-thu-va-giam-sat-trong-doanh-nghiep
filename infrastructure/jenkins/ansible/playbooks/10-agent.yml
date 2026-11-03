@@ -1,0 +1,191 @@
+---
+# Plan/Apply/Verify riêng; SSH từ WSL đến EC2 thứ tư, không đụng ba node K8s.
+- name: Cấu hình Jenkins inbound agent cho buổi lab
+  hosts: ci_agents
+  gather_facts: true
+  become: true
+  become_method: sudo
+  become_flags: '-H -n'
+  vars:
+    jenkins_action: "{{ jenkins_agent_action | default('plan') }}"
+    repo_root: "{{ (playbook_dir + '/../../../..') | realpath }}"
+    controller_url: https://10.50.0.15:32080/
+    local_cert: "{{ jenkins_cert_path | default(lookup('env', 'HOME') + '/.local/share/nt548/jenkins/cert.pem') }}"
+    local_secret: "{{ jenkins_agent_secret_path | default(lookup('env', 'HOME') + '/.local/share/nt548/jenkins/agent-secret') }}"
+  tasks:
+    - name: Chỉ nhận đúng một EC2 CI và jenkins_action hợp lệ
+      ansible.builtin.assert:
+        that:
+          - jenkins_action in ['plan', 'apply', 'verify']
+          - not ansible_check_mode
+          - groups['ci_agents'] | length == 1
+          - inventory_hostname == 'ci-linux-1'
+          - ansible_distribution == 'Ubuntu'
+          - ansible_distribution_version is version('24.04', '>=')
+          - ansible_architecture == 'x86_64'
+        quiet: true
+    - name: Kiểm private IP thật của EC2 CI
+      ansible.builtin.assert:
+        that:
+          - ci_private_ip in ansible_all_ipv4_addresses
+        fail_msg: "Inventory CI không khớp private IP trên EC2; cập nhật từ Terraform output."
+        quiet: true
+    - name: Đọc metadata hai file local, không in secret
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop: ["{{ local_cert }}", "{{ local_secret }}"]
+      delegate_to: localhost
+      become: false
+      register: local_files
+      no_log: true
+    - name: Chặn thiếu chứng chỉ hoặc secret agent ngoài Git
+      ansible.builtin.assert:
+        that:
+          - local_files.results[0].stat.isreg | default(false)
+          - local_files.results[1].stat.isreg | default(false)
+          - local_files.results[1].stat.mode | default('') == '0600'
+          - not ((local_secret | realpath) is match('^' ~ (repo_root | regex_escape) ~ '(/|$)'))
+        fail_msg: "Thiếu cert.pem/agent-secret ở WSL hoặc quyền secret không phải 0600. Xem README Jenkins."
+        quiet: true
+    - name: Kiểm định dạng secret node mà không ghi nội dung vào log
+      ansible.builtin.assert:
+        that:
+          - "(lookup('ansible.builtin.file', local_secret) | trim) is match('^[0-9a-fA-F]{64}$')"
+        quiet: true
+      no_log: true
+    - name: Kiểm chứng chỉ còn hạn và SAN đúng private IP controller
+      ansible.builtin.command:
+        argv: [openssl, x509, -in, "{{ local_cert }}", -noout, -checkip, 10.50.0.15, -checkend, '604800']
+      delegate_to: localhost
+      become: false
+      changed_when: false
+    - name: Plan phạm vi cấu hình agent
+      ansible.builtin.debug:
+        msg: "Sẽ cài Java 21/Git/Python, user jenkins, truststore, agent.jar và systemd; kết nối TLS WebSocket {{ controller_url }}. Không có IAM role/ECR publish."
+      when: jenkins_action == 'plan'
+    - name: Cài runtime tối thiểu cho agent
+      ansible.builtin.apt:
+        name: [openjdk-21-jre-headless, git, curl, python3, python3-venv, python3-pip]
+        state: present
+        update_cache: true
+      when: jenkins_action == 'apply'
+    - name: Tạo user không có quyền sudo để chạy job
+      ansible.builtin.user:
+        name: jenkins
+        system: true
+        shell: /bin/bash
+        home: /var/lib/jenkins-agent
+        create_home: true
+      when: jenkins_action == 'apply'
+    - name: Tạo thư mục code và cấu hình
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: "{{ item.owner }}"
+        group: "{{ item.group }}"
+        mode: "{{ item.mode }}"
+      loop:
+        - {path: /opt/jenkins, owner: root, group: root, mode: '0755'}
+        - {path: /etc/jenkins-agent, owner: root, group: jenkins, mode: '0750'}
+        - {path: /var/lib/jenkins-agent, owner: jenkins, group: jenkins, mode: '0700'}
+      when: jenkins_action == 'apply'
+    - name: Sao chứng chỉ công khai đã đối chiếu sang agent
+      ansible.builtin.copy:
+        src: "{{ local_cert }}"
+        dest: /etc/jenkins-agent/cert.pem
+        owner: root
+        group: root
+        mode: '0644'
+      register: cert_copy
+      when: jenkins_action == 'apply'
+    - name: Sao secret kết nối qua SSH, không in log
+      ansible.builtin.copy:
+        src: "{{ local_secret }}"
+        dest: /etc/jenkins-agent/secret
+        owner: jenkins
+        group: jenkins
+        mode: '0600'
+      no_log: true
+      notify: Restart Jenkins agent
+      when: jenkins_action == 'apply'
+    - name: Xóa truststore cũ khi chứng chỉ controller được thay
+      ansible.builtin.file:
+        path: /etc/jenkins-agent/truststore.p12
+        state: absent
+      when: jenkins_action == 'apply' and cert_copy.changed
+    - name: Đọc trạng thái truststore trước khi quyết định tạo
+      ansible.builtin.stat:
+        path: /etc/jenkins-agent/truststore.p12
+      register: truststore_stat
+      when: jenkins_action == 'apply'
+    - name: Tạo truststore chỉ chứa chứng chỉ công khai của controller
+      ansible.builtin.command:
+        argv:
+          - keytool
+          - -importcert
+          - -alias
+          - nt548-jenkins
+          - -file
+          - /etc/jenkins-agent/cert.pem
+          - -keystore
+          - /etc/jenkins-agent/truststore.p12
+          - -storetype
+          - PKCS12
+          - -storepass
+          - changeit
+          - -noprompt
+      when: jenkins_action == 'apply' and not truststore_stat.stat.exists
+      notify: Restart Jenkins agent
+    - name: Tải agent.jar đúng phiên bản từ controller qua TLS đã xác minh
+      ansible.builtin.shell: >-
+        set -e; tmp=$(mktemp); trap 'rm -f "$tmp"' EXIT;
+        curl --fail --silent --show-error --cacert /etc/jenkins-agent/cert.pem
+        {{ controller_url }}jnlpJars/agent.jar -o "$tmp";
+        if test -f /opt/jenkins/agent.jar && cmp -s "$tmp" /opt/jenkins/agent.jar;
+        then echo READY; else install -m 0644 "$tmp" /opt/jenkins/agent.jar; echo UPDATED; fi
+      args:
+        executable: /bin/bash
+      register: jar_download
+      changed_when: "'UPDATED' in jar_download.stdout"
+      notify: Restart Jenkins agent
+      when: jenkins_action == 'apply'
+    - name: Cài systemd service dùng secret từ file, không đưa vào process args
+      ansible.builtin.template:
+        src: ../templates/jenkins-agent.service.j2
+        dest: /etc/systemd/system/nt548-jenkins-agent.service
+        owner: root
+        group: root
+        mode: '0644'
+      notify: Restart Jenkins agent
+      when: jenkins_action == 'apply'
+    - name: Bật agent service và khởi động
+      ansible.builtin.systemd_service:
+        name: nt548-jenkins-agent
+        enabled: true
+        state: started
+        daemon_reload: true
+      when: jenkins_action == 'apply'
+    - name: Flush handler trước khi kiểm trạng thái
+      ansible.builtin.meta: flush_handlers
+      when: jenkins_action == 'apply'
+    - name: Kiểm systemd service đã hoạt động
+      ansible.builtin.command:
+        argv: [systemctl, is-active, nt548-jenkins-agent]
+      register: service_state
+      changed_when: false
+      when: jenkins_action == 'verify'
+    - name: Kiểm endpoint HTTPS từ agent với cert đã pin
+      ansible.builtin.command:
+        argv: [curl, --fail, --silent, --show-error, --cacert, /etc/jenkins-agent/cert.pem, -o, /dev/null, "{{ controller_url }}login"]
+      changed_when: false
+      when: jenkins_action == 'verify'
+    - name: Báo giới hạn kiểm tại host
+      ansible.builtin.debug:
+        msg: "Agent service và TLS đạt; xem Jenkins → Nodes → ci-linux-1 Online để xác nhận handshake thực."
+      when: jenkins_action == 'verify'
+  handlers:
+    - name: Restart Jenkins agent
+      ansible.builtin.systemd_service:
+        name: nt548-jenkins-agent
+        state: restarted
+        daemon_reload: true

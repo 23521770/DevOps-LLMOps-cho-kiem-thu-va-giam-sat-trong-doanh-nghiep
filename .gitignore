@@ -34,3 +34,4 @@ crash.*.log
 # Inventory live thay đổi theo stop/start; chỉ commit bản example.
 /infrastructure/kubernetes/ansible/inventories/shared/hosts.yml
 /infrastructure/kubernetes/ansible/inventories/shared/.inventory-*
+/infrastructure/jenkins/ansible/inventories/ci/hosts.yml

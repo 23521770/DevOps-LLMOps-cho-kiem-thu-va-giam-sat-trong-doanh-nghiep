@@ -29,7 +29,11 @@ Trong terminal PowerShell 7 có thể viết ngắn `./ops.ps1 help`. Các ví d
 | Đổi IP quản trị /32 | `pwsh -File ./ops.ps1 infra plan -PlanName admin-ip.tfplan -RotateAdminCidr` | Chỉ plan hai cặp rule SSH/API; review rồi Apply riêng với cùng cờ; [hướng dẫn](../infrastructure/terraform/enviroment/shared/scripts/README.md#9-đổi-ip-quản-trị-khi-ssh-timeout) |
 | Xem EC2 health | `pwsh -File ./ops.ps1 infra status` | Đọc AWS cho đúng IDs từ state; chưa kiểm SSH/Kubernetes |
 | Xem output nodes trong state | `pwsh -File ./ops.ps1 infra outputs` | IP có thể là snapshot cũ sau stop/start |
-| Kiểm bộ script PowerShell | `pwsh -File ./ops.ps1 test powershell` | Bốn bộ mô phỏng local, dừng khi bộ đầu lỗi |
+| Lập kế hoạch EC2 CI agent | `pwsh -File ./ops.ps1 ci plan -PlanName ci-agent.tfplan` | Terraform CI state riêng; lưu plan để review, chưa Apply |
+| Áp dụng kế hoạch EC2 CI đã review | `pwsh -File ./ops.ps1 ci apply -PlanName ci-agent.tfplan` | Có thể tạo máy CI và tính phí; không tự Plan |
+| Kiểm state hoặc xem output CI | `pwsh -File ./ops.ps1 ci verify` / `ci outputs` | Verify đọc AWS/Terraform; outputs đọc Terraform state |
+| Xem, bật hoặc dừng máy CI | `pwsh -File ./ops.ps1 ci status` / `ci start -WhatIf` / `ci stop -WhatIf` | Status/WhatIf chỉ đọc; bỏ WhatIf ở start/stop sẽ đổi trạng thái EC2 |
+| Kiểm bộ script PowerShell | `pwsh -File ./ops.ps1 test powershell` | Sáu bộ mô phỏng local, dừng khi bộ đầu lỗi |
 | Kiểm riêng điểm gọi ngắn | `pwsh -File ./ops.ps1 test entrypoint` | Dùng script domain giả; không gọi cloud hoặc tạo key thật |
 | Kiểm syntax và policy PowerShell | `pwsh -File ./ops.ps1 lint powershell` | Laptop/CI; cần analyzer 1.25.0, chỉ đọc source |
 | Kiểm syntax/lint/format Bash | `bash scripts/quality/check-bash.sh` | WSL/Linux; cần ShellCheck/shfmt đúng pin, không chạy probe |
@@ -41,9 +45,9 @@ Trong terminal PowerShell 7 có thể viết ngắn `./ops.ps1 help`. Các ví d
 | Kiểm inputs Ansible không SSH | `ansible-playbook infrastructure/kubernetes/ansible/playbooks/00-preflight.yml --tags inventory` | WSL đã activate/export config; kiểm topology, inputs và metadata key local |
 | Kiểm Ansible tới ba EC2 | `ansible-playbook infrastructure/kubernetes/ansible/playbooks/00-preflight.yml` | WSL qua SSH; ping/facts/sudo chỉ đọc sau đối soát inputs và host fingerprint; [hướng dẫn](../infrastructure/kubernetes/README.md#55-bước-4--chạy-preflight-từ-wsl) |
 
-`infra init`/`infra validate` cũng được hỗ trợ. Thiếu action ở `state`, `infra`, `key`, `test`, `lint` chỉ hiện help; không tự chọn thao tác cloud. `check` mặc định kiểm Bootstrap theo checker gốc. `infra apply` yêu cầu ghi rõ `-PlanName`; lựa chọn file không thay việc đọc/review plan. Có thể dùng cùng tên `recreate-compute.tfplan` cho Plan rồi Apply theo runbook recovery.
+`infra init`/`infra validate` cũng được hỗ trợ. Thiếu action ở `state`, `infra`, `ci`, `key`, `test`, `lint` chỉ hiện help; không tự chọn thao tác cloud. `check` mặc định kiểm Bootstrap theo checker gốc. `infra apply` và `ci apply` yêu cầu ghi rõ `-PlanName`; lựa chọn file không thay việc đọc/review plan. Có thể dùng cùng tên `recreate-compute.tfplan` cho Plan rồi Apply theo runbook recovery.
 
-`-AwsProfile` dùng cho `state`/`infra`; tên cũ `-Profile` là alias tương thích. `-Region` dùng cho `infra`; `-PlanName` và `-RotateAdminCidr` chỉ dùng với `infra plan/apply`. Cờ xoay CIDR chỉ nhận hai cặp rule quản trị /32, không mở quyền delete chung; Plan/Apply phải cùng mode trong receipt. `-KeyPath` và `-WhatIf` chỉ dùng với `key create`; `-WhatIf` không phải dry-run cho các task cloud. `-AnalyzerPath` chỉ dùng với `lint powershell`. Tùy chọn đặt nhầm task bị báo lỗi. Help và `-Help` không gọi script domain. Exit code của script con được giữ nguyên, không đổi lỗi thành thành công.
+`-AwsProfile` dùng cho `state`/`infra`/`ci`; tên cũ `-Profile` là alias tương thích. `-Region` dùng cho `infra`; `-PlanName` dùng với `infra plan/apply` hoặc `ci plan/apply`; `-RotateAdminCidr` chỉ dùng với `infra plan/apply`. Cờ xoay CIDR chỉ nhận hai cặp rule quản trị /32, không mở quyền delete chung; Plan/Apply phải cùng mode trong receipt. `-KeyPath` dùng với `key create`; `-WhatIf` dùng với `key create` hoặc `ci status/start/stop`, không phải dry-run cho Terraform Plan/Apply. `-AnalyzerPath` chỉ dùng với `lint powershell`. Tùy chọn đặt nhầm task bị báo lỗi. Help và `-Help` không gọi script domain. Exit code của script con được giữ nguyên, không đổi lỗi thành thành công.
 
 Chưa có lệnh deploy ứng dụng, cluster health hoặc rollout verify. Các file `.github/workflows/deploy.yml`, `evaluation.yml`, `security.yml` còn bước placeholder; tên workflow không chứng minh đã triển khai chức năng. Test PowerShell ở trên không bao gồm test Linux/Bash; xem mục 3.
 
@@ -54,6 +58,8 @@ Chưa có lệnh deploy ứng dụng, cluster health hoặc rollout verify. Các
 | `check` | [setup/Test-Toolchain.ps1](setup/Test-Toolchain.ps1); [đường dẫn cũ](Test-Toolchain.ps1) chỉ là shim |
 | `state` | [Invoke-StateBootstrap.ps1](../infrastructure/terraform/bootstrap/scripts/Invoke-StateBootstrap.ps1), Common nạp [6 nhóm hàm](../infrastructure/terraform/bootstrap/scripts/README.md#internal-library) |
 | `infra` | [Invoke-SharedInfrastructure.ps1](../infrastructure/terraform/enviroment/shared/scripts/Invoke-SharedInfrastructure.ps1), Common nạp [4 nhóm hàm](../infrastructure/terraform/enviroment/shared/scripts/README.md#internal-library) |
+| `ci plan/apply/verify/outputs` | [Invoke-CiInfrastructure.ps1](../infrastructure/terraform/enviroment/ci/scripts/Invoke-CiInfrastructure.ps1) trong Terraform state CI riêng |
+| `ci status/start/stop` | [Set-CiAgentPower.ps1](../infrastructure/terraform/enviroment/ci/scripts/Set-CiAgentPower.ps1) lấy đúng instance ID từ CI state |
 | `key` | [New-AdminSshKey.ps1](../infrastructure/terraform/enviroment/shared/scripts/New-AdminSshKey.ps1) |
 | `test` | Tests cạnh domain và [Test-OpsEntrypoint.ps1](tests/Test-OpsEntrypoint.ps1) |
 | `lint powershell` | [quality/Test-PowerShell.ps1](quality/Test-PowerShell.ps1); [điều kiện và policy](quality/README.md) |
@@ -116,6 +122,9 @@ JSON có `schema_version`, `scope`, `passed` và `checks`; từng check gồm to
 | `... -Action Apply` | Lân | Saved plan/receipt từ script đã review, cùng code/file inputs | Terraform apply, có thể tạo EC2 và tiêu credit | [Apply foundation](../infrastructure/terraform/enviroment/shared/scripts/README.md#3-apply-kế-hoạch-đã-đọc) |
 | `... -Action Init/Validate/Status/Verify/Outputs` | Lân | Root shared và phiên AWS tương ứng | Status đọc EC2 health; Verify yêu cầu no-change; chưa xác minh SSH/Kubernetes | [Status, Verify và outputs](../infrastructure/terraform/enviroment/shared/scripts/README.md#4-status-verify-và-outputs) |
 | `Test-SharedInfrastructureScripts.ps1` | Lân; Vân review test | CLI/inputs/key fixtures | 43 case mô phỏng trong process/temp riêng, không AWS/key thật | [Kiểm tra shared](../infrastructure/terraform/enviroment/shared/scripts/README.md#6-kiểm-tra-không-dùng-awskey-thật) |
+| `Invoke-CiInfrastructure.ps1` | Lân; Vân review | CI backend/inputs và phiên AWS đúng account | Plan/Apply/Verify/Outputs cho state CI riêng; Apply chỉ dùng plan đã review | [Terraform CI](../infrastructure/terraform/enviroment/ci/README.md) |
+| `Set-CiAgentPower.ps1` | Lân; Vân review | CI state và phiên AWS đúng account | Status/WhatIf chỉ đọc; Start/Stop đổi trạng thái đúng EC2 CI agent | [Terraform CI](../infrastructure/terraform/enviroment/ci/README.md) |
+| `Test-CiInfrastructure.ps1` và `Test-CiPower.ps1` | Lân; Vân review test | CLI/inputs fixtures | Kiểm guard và rerun bằng CLI giả; không AWS thật | [Terraform CI](../infrastructure/terraform/enviroment/ci/README.md) |
 | `check-node-prerequisites.sh` | Lân + Phúc | Chạy trực tiếp trên từng EC2 Ubuntu 24.04, không tham số | Đọc OS/tài nguyên/cloud-init/swap/NTP/cgroup/IP/route; kiểm HTTPS và phân loại challenge Registry V2 HTTP 401; không cài Kubernetes | [Node preflight](../infrastructure/kubernetes/README.md) |
 | `kubernetes/scripts/argocd/open-ui.sh` | Lân/Phúc | Ubuntu WSL, public IPv4 control plane, SSH key/known_hosts đã chuẩn bị | Đọc chứng chỉ công khai, mở SSH tunnel và port-forward tới Argo CD; giữ terminal mở, Ctrl+C để dừng | [Mở giao diện Argo CD](../infrastructure/kubernetes/README.md#10-mở-giao-diện-argo-cd-từ-laptop) |
 | `ansible/playbooks/59-connect-github-repository.yml` | Phúc; Lân/Vân review | WSL/venv/inventory, Python/cryptography đi cùng Ansible, deploy private key ngoài repo không có passphrase; public key đăng ký read-only trên GitHub | Chuẩn hóa CRLF/newline trong bộ nhớ cho cả probe/Secret, kiểm mở key và phân loại lỗi trước kubectl; diff/apply với `no_log`. Kết nối GitHub cần xác minh trong UI | [Repo private](../infrastructure/kubernetes/README.md#11-kết-nối-repo-github-private-cho-argo-cd), [BUG-GIT-01](../infrastructure/kubernetes/README.md#bug-git-01) |
@@ -150,7 +159,7 @@ Nếu EC2 bị xóa ngoài Terraform, dùng cùng entrypoint với `-PlanName re
 
 ## 3. Kiểm tra checker
 
-Kiểm riêng một bộ bằng `ops.ps1 test toolchain`, `test state`, `test infra`, `test entrypoint`; chạy cả bốn bộ PowerShell bằng `test powershell`. Bộ entrypoint sao chép `ops.ps1` vào temp và thay mọi script đích bằng fixture; kiểm cả đường dẫn có khoảng trắng, JSON, lỗi, Apply không tự Plan và task không được hỗ trợ.
+Kiểm riêng một bộ bằng `ops.ps1 test toolchain`, `test state`, `test infra`, `test ci`, `test ci-power`, `test entrypoint`; chạy cả sáu bộ PowerShell bằng `test powershell`. Bộ entrypoint sao chép `ops.ps1` vào temp và thay mọi script đích bằng fixture; kiểm cả đường dẫn có khoảng trắng, JSON, lỗi, Apply không tự Plan và task không được hỗ trợ.
 
 Test Linux chạy riêng từ gốc repo trong WSL; suite inventory cần venv Ansible từ [bước chuẩn bị controller](../infrastructure/kubernetes/README.md#52-bước-1--chuẩn-bị-controller-local), thiếu core sẽ SKIP phần đó:
 
@@ -161,7 +170,7 @@ python -m unittest discover -s infrastructure/kubernetes/tests -v
 
 [Refactor đợt 2 ngày 22/10](../docs/archive/reports/automation-history.md#refactor) ghi kết quả gần nhất. [automation.yml](../.github/workflows/automation.yml) đã gọi runners và checker quality đúng paths; kết quả chạy local tách riêng với một run GitHub Actions thực.
 
-Collector IP/inventory có suite riêng `pwsh -File ./infrastructure/kubernetes/tests/Test-ClusterInventory.ps1`; chưa nằm trong bốn suites của `ops.ps1 test powershell`. CI Windows gọi suite này riêng; writer Python nằm trong unittest discovery của domain Kubernetes.
+Collector IP/inventory có suite riêng `pwsh -File ./infrastructure/kubernetes/tests/Test-ClusterInventory.ps1`; chưa nằm trong sáu suites của `ops.ps1 test powershell`. CI Windows gọi suite này riêng; writer Python nằm trong unittest discovery của domain Kubernetes.
 
 ```powershell
 pwsh -NoProfile -File .\scripts\tests\Test-ToolchainScript.ps1

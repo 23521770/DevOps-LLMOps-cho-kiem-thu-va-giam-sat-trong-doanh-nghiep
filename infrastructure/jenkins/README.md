@@ -1,0 +1,154 @@
+# Jenkins cho đồ án NT548
+
+**Owner:** Vân (CI), Lân (EC2/agent), Phúc (GitOps/controller), Kiệt (cost/backup). [Cấu trúc source và thiết kế gates](../../docs/engineering/devsecops/ci-cd-design.md#jenkins-source-layout) là nguồn kiến trúc; README này chỉ hướng dẫn vận hành. [Checklist](../../docs/evidence/README.md) là nguồn nghiệm thu. Jenkins chạy **CI**, Argo CD tiếp tục chạy **CD**. Không dùng GitHub Actions security/evaluation/deploy còn `echo` làm bằng chứng.
+
+```text
+GitHub PR/main → Jenkins controller (Kubernetes worker-2, PVC local 8 GiB)
+                              │ lên lịch job, không chạy build (0 executor)
+                              └─ HTTPS WebSocket → EC2 ci-linux-1 (4 GiB, 1 executor)
+GitOps đã review → Argo CD → rag-dev/staging/production
+```
+
+Controller chart Jenkins 5.9.45 / core 2.568.1-jdk21 trong [Application](../../gitops/bootstrap/jenkins-application.yaml). [values](../../gitops/platform/jenkins/values.yaml) giữ JCasC: admin đăng nhập, 0/1 executor, node inbound và job `ci-agent-smoke`. [PV/PVC](../../gitops/platform/jenkins/storage/kustomization.yaml) giữ `/var/jenkins_home` trên **worker-2**. Secret admin và JKS được tạo bởi Ansible trên cluster, **không có trong Git**. HTTPS NodePort `32080` chỉ nhận từ SG CI agent hoặc lưu lượng nội bộ ba node. Không mở Jenkins ra Internet, không mở agent TCP 50000. Agent chưa có IAM role/ECR publish; `ci-agent-smoke` chỉ kiểm toolchain.
+
+## 1. Chuẩn bị EC2 CI
+
+Từ PowerShell ở gốc repo, xem [Terraform CI](../terraform/enviroment/ci/README.md). `backend.hcl`/`terraform.tfvars` local đã được chuẩn bị trên máy tác giả ngày 28/10; kiểm lại account, bucket và IP trước Plan. Lần đầu AWS Free plan từ chối `t3.medium` sau khi tạo SG + ba rule. Plan khôi phục chỉ tạo EC2 `c7i-flex.large`; người vận hành đã Apply, `ci verify` đạt no-change, `ci status` thấy máy running và `ci outputs` có địa chỉ. SSH từ WSL đã trả hostname `ip-10-50-0-66` sau khi xác nhận fingerprint với AWS console output. Sau này nếu sửa Terraform, chạy `ci plan` với plan mới, đọc diff rồi chủ động Apply. EC2 running tiêu credit; nghiệm thu agent và job smoke được ghi tại [checklist](../../docs/evidence/README.md). Mỗi action trả 0 khi đạt, 1 khi guard/lệnh lỗi. Không dùng `-target`, `destroy`, `force`.
+
+## 2. Chuẩn bị storage và Secret trên cluster
+
+Trước hết bật ba EC2 Kubernetes; cập nhật inventory K8s và `ssh-agent` theo [README Kubernetes](../kubernetes/README.md#5-ansible-cụm-a-controller-inventory-và-kết-nối). Trong **WSL Ubuntu** ở gốc repo:
+
+```bash
+source "$HOME/.local/share/nt548/ansible-venv/bin/activate"
+export ANSIBLE_CONFIG="$PWD/infrastructure/kubernetes/ansible/ansible.cfg"
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/70-prepare-jenkins-controller.yml --syntax-check
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/70-prepare-jenkins-controller.yml
+```
+
+Plan đọc đúng node `worker-2`, private IP `10.50.0.15`, thư mục và Secret; không tạo gì. **Apply riêng** rồi Verify:
+
+```bash
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/70-prepare-jenkins-controller.yml -e jenkins_prepare_action=apply
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/70-prepare-jenkins-controller.yml -e jenkins_prepare_action=verify
+```
+
+Apply tạo `/var/lib/nt548/jenkins-home` (UID 1000) trên worker-2; tạo namespace `jenkins`; sinh admin password và JKS TLS self-signed trên control-plane, tạo hai Kubernetes Secret, rồi lưu **public cert** `~/.local/share/nt548/jenkins/cert.pem` và password admin `~/.local/share/nt548/jenkins/admin-password` trong WSL ngoài repo (file password mode 0600). Chạy lại Apply giữ password/JKS, không xoay ngoài ý muốn. Nếu worker-2 đổi private IP hoặc bị thay EC2, playbook dừng: PV, Jenkins URL và TLS phải được sửa/khôi phục cùng nhau. Local PV 8 GiB là capacity claim, **không** tạo ổ EBS mới; dữ liệu nằm trên root EBS worker-2 và mất nếu worker bị terminate. Bắt buộc backup/restore trước khi coi CI-03 hoàn tất.
+
+## 3. Đưa source lên main rồi bootstrap Argo CD
+
+Argo CD chỉ đọc `main`: người vận hành review và đưa các file `gitops/platform/jenkins/**`, `gitops/bootstrap/jenkins-*.yaml` lên main trước khi Apply bootstrap. Đừng sync khi source còn ở nhánh local. Trong WSL:
+
+```bash
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/71-bootstrap-jenkins-application.yml --syntax-check
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/71-bootstrap-jenkins-application.yml
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/71-bootstrap-jenkins-application.yml -e jenkins_bootstrap_action=apply
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/71-bootstrap-jenkins-application.yml -e jenkins_bootstrap_action=verify
+```
+
+Plan in diff AppProject/Application; Apply chỉ khai báo hai object, **chưa sync Jenkins**. Trong Argo CD, mở `platform-jenkins`, xem diff (PV/PVC, ServiceAccount, ConfigMap, Service, StatefulSet) rồi Sync thủ công, **không Prune/Force/Replace**. Chờ `Synced/Healthy`; trên control plane kiểm `kubectl -n jenkins get pvc,pod,svc`, `kubectl -n jenkins rollout status statefulset/nt548-jenkins --timeout=10m` và PV `Bound`. Nếu Pod Pending, xem `kubectl -n jenkins describe pod` để phân biệt PV/taint/resource. Helm render offline thành công **không** chứng minh cluster đã sync.
+
+## 4. Đăng nhập Jenkins và nối agent
+
+Trên WSL, mở SSH tunnel từ laptop qua control plane; giữ terminal này mở:
+
+```bash
+ssh -N -L 8444:10.50.0.15:32080 -i "$HOME/.ssh/nt548-g5-k8s-2026" ubuntu@13.212.213.162
+```
+
+Mở `https://localhost:8444/` trên browser, đối chiếu fingerprint chứng chỉ với `openssl x509 -in "$HOME/.local/share/nt548/jenkins/cert.pem" -noout -fingerprint -sha256`; self-signed nên browser cần tin cậy cert này theo quy trình lab. Username `admin`; password đọc **trên máy của bạn**, không gửi qua chat: `cat "$HOME/.local/share/nt548/jenkins/admin-password"`. Nếu public IP control plane đổi sau Stop/Start, lấy IP **live** từ bảng `ops.ps1 infra start` hoặc `Update-ClusterInventory.ps1`; Terraform output có thể còn snapshot cũ.
+
+Vào **Manage Jenkins → Nodes → ci-linux-1** để thấy lệnh inbound agent; chỉ copy **secret 64 ký tự** vào prompt local, không gửi ai và không commit:
+
+```bash
+bash infrastructure/jenkins/scripts/save-agent-secret.sh
+```
+
+Từ `pwsh ... ops.ps1 ci outputs`, điền instance ID/private/public IP vào `infrastructure/jenkins/ansible/inventories/ci/hosts.yml` (copy từ `.example`, file thật bị ignore). Kiểm SSH fingerprint của EC2 mới, nạp key bằng `ssh-add` như ba node K8s. Trong **cùng WSL**:
+
+```bash
+export ANSIBLE_CONFIG="$PWD/infrastructure/jenkins/ansible/ansible.cfg"
+ansible-playbook infrastructure/jenkins/ansible/playbooks/10-agent.yml --syntax-check
+ansible-playbook infrastructure/jenkins/ansible/playbooks/10-agent.yml
+ansible-playbook infrastructure/jenkins/ansible/playbooks/10-agent.yml -e jenkins_agent_action=apply
+ansible-playbook infrastructure/jenkins/ansible/playbooks/10-agent.yml -e jenkins_agent_action=verify
+```
+
+Plan không cài. Apply cài Java 21/Git/Python, tạo user `jenkins` không sudo, copy cert/agent secret ngoài Git, tải `agent.jar` **từ controller thật** qua TLS và bật systemd. Verify kiểm service và HTTPS từ EC2; cuối cùng UI **Nodes → ci-linux-1 phải Online**. Chạy job `ci-agent-smoke` bằng nút **Build Now**; console phải hiện UID `jenkins`, Java/Git/Python versions và `SUCCESS`. Cả job và Terraform Plan không tự chứng minh test RAG, security scan hoặc deploy.
+
+Nếu Playbook lỗi sau khi đã chạy một phần, sửa đúng nguyên nhân rồi chạy lại Plan/Apply; tasks không thay password/JKS khi file đã có. Nếu Secret hoặc PVC thuộc owner khác, dừng và đối chiếu, không xóa/force. Khi cần đổi cert, node IP hoặc thay EC2, xem lại luồng từ bước 2, không tự xóa Secret/PV.
+
+Nếu task `Cài runtime tối thiểu cho agent` báo APT `File has unexpected size ... Mirror sync in progress?`, mirror Ubuntu đang phục vụ chỉ mục chưa đồng bộ với Release file. Khi `PLAY RECAP` còn `changed=0`, chưa có package hoặc cấu hình agent nào được cài. Đợi mirror đồng bộ rồi chạy lại **cùng lệnh Apply**; Ansible sẽ kiểm lại đầu vào và tiếp tục. Không bỏ xác minh hash APT, không chạy Verify trước khi Apply đạt. Nếu lỗi vẫn lặp lại, kiểm mirror và nguồn APT trên EC2 rồi sửa qua playbook, không tự sửa tay trên máy.
+
+### Jenkins Pod kẹt ở init sau khi bật lại EC2
+
+Nếu SSH tunnel vào control plane thành công nhưng `10.50.0.15:32080` báo `Connection refused`, kiểm Pod, PVC và EndpointSlice trên control plane trước. Trường hợp 30/10: `worker-2` Ready, PVC `Bound`, nhưng Pod `nt548-jenkins-0` có init container `CrashLoopBackOff` và Service không có endpoint Ready. Log `kubectl -n jenkins logs nt548-jenkins-0 -c init --previous` dừng ở `cp: overwrite ...?`: Helm chart 5.9.45 chạy `yes n | cp -i` vào thư mục plugin tạm còn dữ liệu sau Stop/Start. Khi từ chối ghi đè, `cp` trả exit 1 và script `set -e` làm init thất bại. Cảnh báo API `Endpoints` deprecated không liên quan lỗi này.
+
+`gitops/platform/jenkins/values.yaml` đặt `controller.initializeOnce: true`: sau một lần init thành công, chart ghi file `/var/jenkins_home/initialization-completed` trên PVC và bỏ qua việc tải/copy plugin ở các lần khởi động sau. **Đã triển khai qua PR #13 ngày 30/10**: Argo CD Sync, rollout và thử tạo lại Pod đều đạt; init log xác nhận đã bỏ qua bước khởi tạo. Khi thay đổi cấu hình lần sau, vẫn phải review, đưa lên `main` và Sync Application `platform-jenkins`. Chart tính lại `checksum/config` trong Pod template nên Sync sẽ tạo Pod theo cấu hình mới; đợi StatefulSet rollout, rồi xác minh Pod `1/1 Running`, PVC `Bound`, EndpointSlice `ready=true`, file marker có thật và Jenkins/agent qua tunnel. Có thể kiểm marker bằng `kubectl -n jenkins exec nt548-jenkins-0 -c jenkins -- test -f /var/jenkins_home/initialization-completed`; exit `0` nghĩa là marker tồn tại. Nếu Pod cũ kẹt trước khi source được Sync, một lần tạo lại **chỉ Pod** dưới StatefulSet có thể khôi phục vì plugin staging là `emptyDir`; không xóa PVC/PV hoặc Secret. Sau khi bật `initializeOnce`, thay plugin/JCasC không tự áp dụng ở lần restart: cần quy trình cập nhật được review, có backup Jenkins home trước khi thay marker hay nâng phiên bản.
+
+### Kiểm bản sao lưu Jenkins home trên laptop
+
+Ngày 30/10, bản sao lưu Jenkins home được lấy từ `worker-2` ra **WSL ngoài Git**, tách `secrets/master.key` khỏi archive và mã hóa riêng. Hai Kubernetes Secret `nt548-jenkins-admin`/`nt548-jenkins-tls` cũng được lưu trong một file GPG khác. Không đưa archive, khóa hoặc Secret vào Git. Dùng [script kiểm restore](scripts/test-home-restore.sh) trong **Ubuntu WSL**; Docker Desktop cần bật **Resources → WSL integration → Ubuntu**. Nếu image chưa có, chạy `docker pull jenkins/jenkins:2.568.1-jdk21` trước. Thay timestamp khi tạo bản sao lưu mới:
+
+```bash
+bash infrastructure/jenkins/scripts/test-home-restore.sh --action plan \
+  --archive "$HOME/.local/share/nt548/jenkins-backups/jenkins-home-20261030T074402Z.tar.gz.gpg" \
+  --master-key "$HOME/.local/share/nt548/jenkins-recovery-keys/master-key-20261030T074402Z.gpg"
+bash infrastructure/jenkins/scripts/test-home-restore.sh --action verify \
+  --archive "$HOME/.local/share/nt548/jenkins-backups/jenkins-home-20261030T074402Z.tar.gz.gpg" \
+  --master-key "$HOME/.local/share/nt548/jenkins-recovery-keys/master-key-20261030T074402Z.gpg"
+```
+
+`plan` chỉ kiểm đầu vào/image/Docker. `verify` giải mã vào thư mục tạm riêng, chạy đúng Jenkins 2.568.1 với **không có mạng, không mở cổng**, kiểm log khởi động, `/login` và job smoke, rồi dừng container và xóa bản rõ tạm kể cả khi lỗi. Script hỏi **một passphrase trong terminal WSL**, ký tự gõ không hiện; không gửi qua chat. Exit `0` là local restore check đạt; khác `0` là chưa đạt, sửa nguyên nhân rồi chạy lại. Đây là phép thử dữ liệu Jenkins home trên laptop; chưa khôi phục PVC trên EC2 thay thế, chưa apply hai Kubernetes Secret hay kiểm agent sau thảm họa. Việc sao lưu định kỳ và thử phục hồi trọn cluster vẫn thuộc CI-03.
+
+### Tạo bản sao lưu Jenkins mới từ hai node
+
+Chạy trên **Ubuntu WSL**, trong thư mục gốc repo, sau khi ba máy Kubernetes đã bật và đã xác minh SSH host key cho **IP public hiện tại**. Lấy IP live từ `ops.ps1 infra start/status`, không lấy IP cũ trong Terraform output. Nạp key EC2 vào `ssh-agent` trong cùng phiên WSL; script dùng `BatchMode=yes` và `StrictHostKeyChecking=yes`, nên sẽ dừng nếu key chưa mở hoặc IP/host key chưa được tin. CI agent EC2 thứ tư không cần bật để sao lưu controller.
+
+Thay hai IP ở ví dụ bằng IP live của `control-plane` và `worker-2`. Giữ Jenkins không chạy build khi sao lưu; tar đang chạy trên Jenkins online nên đây **chưa phải snapshot nguyên tử** nếu cấu hình/job đang được ghi đồng thời.
+
+```bash
+control_ip=IP_PUBLIC_CONTROL_PLANE
+worker_ip=IP_PUBLIC_WORKER_2
+bash infrastructure/jenkins/scripts/backup-jenkins.sh --action plan \
+  --control-ip "$control_ip" --worker-ip "$worker_ip"
+bash infrastructure/jenkins/scripts/backup-jenkins.sh --action create \
+  --control-ip "$control_ip" --worker-ip "$worker_ip"
+```
+
+`plan` chỉ đọc: kiểm IPv4, quyền private key, SSH host key, đúng hostname/private IP và khả năng đọc Jenkins home/hai Secret. `create` lặp lại preflight, đưa stream Jenkins home thẳng vào GPG, mã hóa `master.key` riêng và mã hóa hai Kubernetes Secret vào file thứ ba. Không có bản rõ trung gian hoặc mật khẩu GPG trong Git/CLI. Script hỏi **một passphrase trong terminal WSL**, ẩn ký tự khi gõ; nhập xong bấm Enter. Cả ba file dùng passphrase này. Mỗi lần tạo thư mục có timestamp riêng dưới `~/.local/share/nt548/jenkins-backups/`; lệnh không ghi đè backup cũ. Nếu lỗi, thư mục chưa hoàn chỉnh không có `SHA256SUMS`; không dùng nó để restore.
+
+Lấy đường dẫn thư mục vừa được `create` in ra, rồi kiểm **riêng**:
+
+```bash
+backup_dir=/home/phandinhphuc/.local/share/nt548/jenkins-backups/backup-YYYYMMDDTHHMMSSZ-XXXXXX
+bash infrastructure/jenkins/scripts/backup-jenkins.sh --action verify --backup-dir "$backup_dir"
+bash infrastructure/jenkins/scripts/test-home-restore.sh --action plan \
+  --archive "$backup_dir/jenkins-home.tar.gz.gpg" --master-key "$backup_dir/master-key.gpg"
+bash infrastructure/jenkins/scripts/test-home-restore.sh --action verify \
+  --archive "$backup_dir/jenkins-home.tar.gz.gpg" --master-key "$backup_dir/master-key.gpg"
+```
+
+`backup-jenkins.sh verify` đối chiếu SHA-256, đọc lại archive qua GPG/tar, kiểm `master.key` tách riêng và JSON có đúng hai Secret; **không** khởi động Jenkins. `test-home-restore.sh verify` mới chạy bản Jenkins clone cô lập mạng để kiểm ứng dụng khởi động. Exit `0` chỉ chứng minh bước được gọi đạt; full restore lên node/cluster thay thế và lịch sao lưu định kỳ vẫn cần nghiệm thu. Owner: Phúc; Kiệt review backup/cost. Nếu Jenkins đang có job hoặc các file thay đổi trong lúc tar, dừng job/đợi idle rồi tạo bản mới, không dùng thư mục backup lỗi.
+
+## 5. Kiểm thử RAG prototype trong root Jenkinsfile
+
+`Jenkinsfile` ở gốc chạy lần lượt `Checkout` → `Root Python tests` → `RAG prototype tests` trên label `ci-linux`. Stage cuối cài [bộ dependency test](../../ci/requirements-prototype-tests.txt) rồi chạy `pytest` trên `llmops-model-eval-db-design/rag_prototype/tests`. Đây là test fixture/mock: không tải Torch/BKAI, không gọi Bedrock/OpenAI, không build/push image. Nếu test lỗi, lệnh `pytest` trả mã khác 0 và job Jenkins phải FAIL.
+
+Ngày 31/10, [PR #15](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/pull/15) chứa hai file CI này đã squash merge vào `main` tại `ddb1a41`. Trên Ubuntu WSL venv sạch của branch PR, 20 root và 20 prototype tests qua. Jenkins `ci-rag-pr-15` #1 đạt trên PR; sau merge, `ci-root-tests` #3 đọc đúng `main` SHA `ddb1a41ead797907a6a986b7d257ac0762743ad6` trên `ci-linux-1`: cả hai stage đều `20 passed`, `SUCCESS`. CI-01 đạt theo checklist; test mock chưa chứng minh model RAG thật.
+
+## 6. Kết thúc buổi và bàn giao nhóm
+
+Drain/hủy job đang chạy, xem Nodes agent idle, rồi từ PowerShell: `pwsh -NoProfile -File .\ops.ps1 ci stop -WhatIf`, sau đó `ci stop`. Controller vẫn chạy nếu ba node K8s còn bật. Buổi sau bật ba node K8s trước, rồi `ci start` và `ci status`; lấy public IP CI **live** từ Status để cập nhật inventory CI. Cập nhật public IP K8s bằng `Update-ClusterInventory.ps1`, mở lại SSH tunnel tới control plane mới và kiểm Node Online. Jenkins agent gọi controller bằng private IP `10.50.0.15:32080` và systemd service đã enabled/Restart=always; Stop/Start **cùng EC2** giữ private IP nên thường tự kết nối lại khi controller sẵn sàng, không cần cài lại. Nếu node vẫn Offline, SSH/Ansible Verify và xem service log. **Không có tự tắt sau 4 giờ.**
+
+| Người | Việc ngay sau smoke | Bằng chứng bàn giao | GitHub Issue |
+|---|---|---|---|
+| Vân | Jenkinsfile CI chạy root/prototype tests, report đúng SHA, job FAIL thật; đánh giá quyền PR/SCM | URL hai run PASS/FAIL, log/commit SHA, đối chiếu Actions Linux/Windows | [#8](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/issues/8) |
+| Lân | IAM tối thiểu/builder và ECR scan sau khi review 3 HIGH pilot; quyền pull image của cluster | Plan quyền, digest ECR, scan triage, không đưa credential dài hạn vào job | [#9](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/issues/9) |
+| Phú | Contract build/start/test/evaluator RAG và image/model/dataset dùng cho dev | Lệnh chạy local lặp được, schema/config rõ, test fixture và giới hạn 4 GiB | [#6](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/issues/6) |
+| Phúc | Backup/restore Jenkins home + Secret, GitOps RAG dev Deployment/Service; rollout do Argo | Restore thử, Argo diff/sync/Healthy, Pod Ready, smoke API dev | [#7](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/issues/7) |
+| Kiệt | Cost/headroom controller+agent, lịch Stop/Start, cảnh báo OOM/disk | Snapshot giá/credit mới có ngày, CPU/RAM/disk lúc chạy job | [#10](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/issues/10) |
+
+Ngày 28/10, cả năm Issue đã gán theo tài khoản GitHub được đối chiếu trong repo private: Vân `23521770` (tên hiển thị `haiTrieuHackathon`), Lân `LanTran0901`, Phú `giaphu39`, Phúc `phandinhphuc1234`, Kiệt `Kietchickengang` (tên hiển thị `hero2kk5`). Tên hiển thị không phải lúc nào cũng là username để gán Issue.
+
+GitHub Actions hiện có tiếp tục giữ required checks tới khi Jenkins có parity và đúng status SHA. Không dùng Jenkins để apply Kubernetes trực tiếp; phát hành đi qua PR GitOps → Argo CD.

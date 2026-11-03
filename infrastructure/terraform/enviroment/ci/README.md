@@ -1,0 +1,42 @@
+# EC2 CI agent — Terraform state riêng
+
+**Owner:** Lân; Vân review quyền/agent, Kiệt review chi phí. Root này chỉ tạo **EC2 thứ tư** 2 vCPU/4 GiB (`c7i-flex.large`), 40 GiB gp3 và SG. Máy này **không** là Kubernetes worker. Controller Jenkins nằm trong cluster; xem [runbook Jenkins](../../../jenkins/README.md).
+
+## Đầu vào và tác động
+
+- `backend.hcl` và `terraform.tfvars` thật nằm cạnh `.tf` nhưng bị Git ignore. Copy các file `.example` khi clone mới. Dùng bucket state bootstrap hiện có, **key riêng** `nt548/ci/infrastructure.tfstate`, account `682849160611` và từng public IPv4 **/32** đang dùng để SSH. Validation từ chối CIDR rộng như `0.0.0.0/0`. Ngày 28/10 máy tác giả có `1.54.206.66/32`; sau khi bật/tắt Cloudflare hoặc đổi mạng, phải kiểm lại bằng `(Invoke-RestMethod 'https://checkip.amazonaws.com').Trim()` và cập nhật trước Plan.
+- `shared_state_bucket` chỉ vào S3 state của foundation; root này **đọc** output VPC/subnet/node SG. `ssh_key_name` là key pair hiện có; private key không vào Terraform.
+- Plan dự kiến tạo `aws_instance.agent`, SG CI, rule SSH theo CIDR, egress và rule **32080 chỉ từ SG CI agent** vào SG các node. Không cấp IAM instance profile; job pilot không có quyền ECR. Root volume giữ khi **Stop**, mất khi instance bị terminate/replace. Terraform đọc `aws_ec2_instance_type` và chặn ngay tại Plan nếu type không Free Tier eligible, khác 2 vCPU/4 GiB hoặc không hỗ trợ amd64. `c7i-flex` không dùng cấu hình CPU credits của họ T; kiểm giá/credit/quota hiện hành trước Apply.
+
+## Chạy từ PowerShell ở gốc repo
+
+```powershell
+pwsh -NoProfile -File .\ops.ps1 ci plan -PlanName ci-agent.tfplan
+```
+
+Đọc plan: chỉ resource CI kể trên được **create** hoặc **no-op**, không có update/delete/replace. Plan lưu `ci-agent.tfplan` và receipt local (đều bị ignore). Exit 0 là Plan được lưu, **chưa tạo máy**; exit 1 là lỗi hoặc plan vượt phạm vi. Runner tự `init -reconfigure`, `fmt -check`, `validate`, `plan -detailed-exitcode` và đọc JSON plan. Terraform vẫn kiểm provider/account/state khi Apply.
+
+Sau khi review đúng plan, người vận hành chủ động chạy:
+
+```powershell
+pwsh -NoProfile -File .\ops.ps1 ci apply -PlanName ci-agent.tfplan
+pwsh -NoProfile -File .\ops.ps1 ci verify
+pwsh -NoProfile -File .\ops.ps1 ci outputs
+```
+
+Apply chỉ nhận saved plan khớp SHA256 của source/inputs và receipt `ready`; lỗi hoặc ngắt giữa chừng thì **Plan lại**, không chạy lại plan cũ. Verify yêu cầu Terraform no-change; chưa chứng minh SSH hoặc Jenkins online. `outputs` in instance ID và private/public IP để điền inventory Ansible. Public IPv4 có thể đổi sau Stop/Start; private IP thường giữ khi cùng EC2, nhưng luôn đối chiếu output và AWS.
+
+**Khôi phục Apply dở ngày 28/10:** AWS Free plan từ chối `t3.medium` (`InvalidParameterCombination: not eligible for Free Tier`). Terraform đã lưu SG và ba rule vào CI state. AWS API xác nhận `c7i-flex.large` eligible, 2 vCPU/4096 MiB/x86_64 và được offer ở `ap-southeast-1a`; source đã đổi sang type này và thêm guard tại Plan. Saved plan cũ cùng receipt trạng thái `applying` không dùng lại. Người vận hành đã chạy Plan khôi phục **1 create EC2, 4 no-op** và Apply thành công; sau đó `ci verify` đạt no-change, `ci status` thấy máy running. `ci outputs` in địa chỉ để điền inventory; vẫn phải kiểm SSH và Jenkins agent riêng. Không chạy `destroy`, `-target` hoặc tạo máy bằng AWS CLI để chữa lỗi này.
+
+## Tiết kiệm tiền cuối buổi
+
+```powershell
+pwsh -NoProfile -File .\ops.ps1 ci status
+pwsh -NoProfile -File .\ops.ps1 ci stop -WhatIf
+pwsh -NoProfile -File .\ops.ps1 ci stop
+pwsh -NoProfile -File .\ops.ps1 ci start
+```
+
+Power script đọc đúng instance ID từ CI state, kiểm account và hai tag trước khi đổi trạng thái. `Status`/`-WhatIf` chỉ đọc, Start/Stop không terminate; chạy lại khi đã ở trạng thái đích là no-op. Khi máy đã `stopped`, `ci status` in `public=<none>` vì EC2 đã nhả public IP tự cấp. Stop máy agent làm Jenkins job chờ agent nhưng controller trong ba-node cluster vẫn tồn tại. Sau Start, chạy `ci status` để lấy public IP **live** (Terraform `ci outputs` có thể còn snapshot cũ), sửa `infrastructure/jenkins/ansible/inventories/ci/hosts.yml`, SSH kiểm fingerprint rồi Verify Ansible. Ổ EBS tiếp tục tính phí khi EC2 dừng; không có timer tự tắt sau 4 giờ.
+
+**Kiểm offline:** `terraform -chdir=./infrastructure/terraform/enviroment/ci init -backend=false` và `validate`; `pwsh -NoProfile -File ./ops.ps1 test ci`, `test ci-power`, `test entrypoint`. Các fixture dùng CLI giả; không thay bằng chứng Plan/Apply/AWS thật.

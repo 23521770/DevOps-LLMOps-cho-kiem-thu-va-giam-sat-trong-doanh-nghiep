@@ -1,0 +1,6 @@
+bucket              = "REPLACE_WITH_EXISTING_STATE_BUCKET"
+key                 = "nt548/ci/infrastructure.tfstate"
+region              = "ap-southeast-1"
+allowed_account_ids = ["REPLACE_WITH_12_DIGIT_ACCOUNT_ID"]
+encrypt             = true
+use_lockfile        = true
