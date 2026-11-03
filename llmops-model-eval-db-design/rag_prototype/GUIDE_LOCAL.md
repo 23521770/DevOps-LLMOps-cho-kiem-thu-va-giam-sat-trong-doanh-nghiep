@@ -297,4 +297,3 @@ Chỉ sau khi đọc contexts, mới chạy tối đa 8 ca Haiku với ledger m�
 Không đổi/xóa ledger để né ngân sách. Retry provider bị tắt trong paid smoke; timeout/lỗi vẫn giữ reservation. Cận bảo thủ 2/10 USD/MTok dùng để dự phòng; estimate từ usage dùng rates tham khảo 1/5 theo [Haiku pricing](https://www.anthropic.com/news/claude-haiku-4-5), kiểm 25/10/2026, chưa phải hóa đơn AWS. Không chạy Judge/Ragas hoặc bộ 230 mẫu ở GĐ3.
 
 Compose observability cũ vẫn dùng API mock embedding, cần tạo manifest riêng trước: đặt `USE_PYVI=false`, chạy CLI ingest với `--fast-test --qdrant-mode docker --limit-docs 1 --limit-articles 10 --manifest ../artifacts/kb-mock.json` trên Qdrant port 6333, rồi `docker compose -f compose.yaml --profile observability up --build -d`. Không dùng manifest mock này thay KB thật của quickstart GĐ3.
-
