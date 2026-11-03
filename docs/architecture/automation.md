@@ -50,7 +50,7 @@ infrastructure/terraform/enviroment/shared/  # Có: điều phối network/compu
   scripts/README.md
   tests/Test-SharedInfrastructureScripts.ps1
 infrastructure/terraform/enviroment/ci/      # Terraform state riêng cho EC2 CI agent
-  scripts/Invoke-CiInfrastructure.ps1       # Plan/Apply/Verify/Outputs
+  scripts/Invoke-CiInfrastructure.ps1       # Plan/Apply/Verify/Outputs; xoay SSH /32 có cờ riêng
   scripts/Set-CiAgentPower.ps1               # Status/Start/Stop; WhatIf chỉ đọc
   tests/Test-CiInfrastructure.ps1
   tests/Test-CiPower.ps1

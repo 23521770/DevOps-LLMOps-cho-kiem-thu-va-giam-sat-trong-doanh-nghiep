@@ -6,6 +6,8 @@ Network và compute cùng root/state `shared`: script gọi Terraform cho cấu 
 
 Từ gốc repo, dùng [điểm gọi ngắn](../../../../../scripts/README.md#0-chọn-việc-cần-làm): `pwsh -NoProfile -File ./ops.ps1 infra plan -PlanName shared.tfplan`, sau khi review dùng `infra apply -PlanName shared.tfplan`. `infra verify/status/outputs` và `key create` cũng gọi đúng các script bên dưới. Apply qua tên ngắn bắt buộc `-PlanName`; các kiểm receipt/hash/account vẫn do implementation domain thực hiện. File `SharedInfrastructure.Common.ps1` chứa hàm nội bộ, không chạy riêng.
 
+Nếu máy Windows dùng Avast HTTPS inspection và cần AWS CA bundle cho Terraform WSL, chạy `pwsh -NoProfile -File .\infrastructure\terraform\enviroment\shared\scripts\Export-AwsCliCaBundle.ps1`. Script chỉ đọc bộ CA công khai từ Ubuntu WSL và Avast root còn hạn trong Windows, rồi ghi `%LOCALAPPDATA%/nt548-aws-ca-bundle.pem` ngoài Git; không gọi AWS hay tắt TLS. Chạy lại với cùng chứng chỉ là no-op, trả exit 0; thiếu đúng một Avast root hoặc WSL CA thì dừng lỗi trước khi ghi. [Cách dùng trong Terraform CI](../../ci/README.md#đổi-ip-ssh-quản-trị-sau-khi-mạng-laptop-thay-đổi).
+
 **Refactor 22/10:** Common nay chỉ là loader; logic đã tách thành [4 nhóm trong lib](README.md#internal-library): Commands, Backend, Plans, Ec2Status. Tên chính chọn profile là `-AwsProfile`, giữ alias `-Profile` và khôi phục `AWS_PROFILE` sau chạy. Các actions và root/backend/plan/receipt không đổi.
 
 ## 1. Tạo key một lần, giữ khi chạy lại

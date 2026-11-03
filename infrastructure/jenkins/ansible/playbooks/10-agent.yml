@@ -61,7 +61,7 @@
       changed_when: false
     - name: Plan phạm vi cấu hình agent
       ansible.builtin.debug:
-        msg: "Sẽ cài Java 21/Git/Python, user jenkins, truststore, agent.jar và systemd; kết nối TLS WebSocket {{ controller_url }}. Không có IAM role/ECR publish."
+        msg: "Sẽ cài Java 21/Git/Python, Gitleaks 8.24.2 đã kiểm SHA-256, user jenkins, truststore, agent.jar và systemd; kết nối TLS WebSocket {{ controller_url }}. Không có IAM role/ECR publish."
       when: jenkins_action == 'plan'
     - name: Cài runtime tối thiểu cho agent
       ansible.builtin.apt:
@@ -86,9 +86,76 @@
         mode: "{{ item.mode }}"
       loop:
         - {path: /opt/jenkins, owner: root, group: root, mode: '0755'}
+        - {path: /opt/jenkins/tools, owner: root, group: root, mode: '0755'}
         - {path: /etc/jenkins-agent, owner: root, group: jenkins, mode: '0750'}
         - {path: /var/lib/jenkins-agent, owner: jenkins, group: jenkins, mode: '0700'}
       when: jenkins_action == 'apply'
+    # Scanner do root quản lý; job Jenkins chỉ được đọc/chạy, không được thay binary quét.
+    - name: Sao bộ cài Gitleaks đã review sang agent
+      ansible.builtin.copy:
+        src: "{{ repo_root }}/scripts/quality/install-gitleaks.py"
+        dest: /opt/jenkins/install-gitleaks.py
+        owner: root
+        group: root
+        mode: '0644'
+      when: jenkins_action == 'apply'
+    - name: Kiểm scanner đã có trước khi cài
+      ansible.builtin.stat:
+        path: /opt/jenkins/tools/gitleaks-8.24.2/gitleaks
+      register: gitleaks_binary
+      when: jenkins_action == 'apply'
+    - name: Cài Gitleaks vào thư mục root quản lý
+      ansible.builtin.command:
+        argv:
+          - python3
+          - /opt/jenkins/install-gitleaks.py
+          - --destination
+          - /opt/jenkins/tools/gitleaks-8.24.2
+      when: jenkins_action == 'apply' and not gitleaks_binary.stat.exists
+    - name: Giữ thư mục và binary scanner chỉ root được ghi
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: "{{ item.state }}"
+        owner: root
+        group: root
+        mode: '0755'
+      loop:
+        - {path: /opt/jenkins/tools/gitleaks-8.24.2, state: directory}
+        - {path: /opt/jenkins/tools/gitleaks-8.24.2/gitleaks, state: file}
+      when: jenkins_action == 'apply'
+    - name: Đọc quyền scanner và thư mục của nó
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - /opt/jenkins/tools
+        - /opt/jenkins/tools/gitleaks-8.24.2
+        - /opt/jenkins/tools/gitleaks-8.24.2/gitleaks
+      register: gitleaks_paths
+      when: jenkins_action in ['apply', 'verify']
+    - name: Chặn scanner có thể bị job Jenkins sửa
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+          - item.stat.pw_name == 'root'
+          - item.stat.gr_name == 'root'
+          - item.stat.mode == '0755'
+        quiet: true
+      loop: "{{ gitleaks_paths.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      when: jenkins_action in ['apply', 'verify']
+    - name: Kiểm đúng phiên bản scanner cho cả Apply và Verify
+      ansible.builtin.command:
+        argv: [/opt/jenkins/tools/gitleaks-8.24.2/gitleaks, version]
+      register: gitleaks_version
+      changed_when: false
+      when: jenkins_action in ['apply', 'verify']
+    - name: Chặn scanner thiếu hoặc sai phiên bản
+      ansible.builtin.assert:
+        that:
+          - gitleaks_version.stdout | trim | regex_replace('^v', '') == '8.24.2'
+        quiet: true
+      when: jenkins_action in ['apply', 'verify']
     - name: Sao chứng chỉ công khai đã đối chiếu sang agent
       ansible.builtin.copy:
         src: "{{ local_cert }}"

@@ -23,6 +23,7 @@ param(
     [string]$OutputFormat,
     [string]$PlanName,
     [switch]$RotateAdminCidr,
+    [switch]$UseWslTerraform,
     [Alias('Profile')]
     [string]$AwsProfile,
     [string]$Region,
@@ -46,9 +47,9 @@ NT548 — lệnh vận hành từ gốc repo (PowerShell 7.2+)
   pwsh -NoProfile -File ./ops.ps1 check [-Scope Bootstrap|Python|Containers|Kubernetes|All] [-OutputFormat Table|Json]
   pwsh -NoProfile -File ./ops.ps1 state prepare|connect|verify|migrate|create [-AwsProfile ten-profile]
   pwsh -NoProfile -File ./ops.ps1 infra init|validate|plan|apply|verify|status|outputs [-AwsProfile ten-profile] [-Region ap-southeast-1]
-  pwsh -NoProfile -File ./ops.ps1 ci plan [-PlanName ci-agent.tfplan] [-AwsProfile ten-profile]
-  pwsh -NoProfile -File ./ops.ps1 ci apply -PlanName ci-agent.tfplan [-AwsProfile ten-profile]
-  pwsh -NoProfile -File ./ops.ps1 ci verify|outputs [-AwsProfile ten-profile]
+  pwsh -NoProfile -File ./ops.ps1 ci plan [-PlanName ci-agent.tfplan] [-RotateAdminCidr] [-UseWslTerraform] [-AwsProfile ten-profile]
+  pwsh -NoProfile -File ./ops.ps1 ci apply -PlanName ci-agent.tfplan [-RotateAdminCidr] [-UseWslTerraform] [-AwsProfile ten-profile]
+  pwsh -NoProfile -File ./ops.ps1 ci verify|outputs [-UseWslTerraform] [-AwsProfile ten-profile]
   pwsh -NoProfile -File ./ops.ps1 ci status|start|stop [-WhatIf] [-AwsProfile ten-profile]
   pwsh -NoProfile -File ./ops.ps1 key create [-KeyPath duong-dan-ngoai-repo] [-WhatIf]
   pwsh -NoProfile -File ./ops.ps1 test toolchain|state|infra|ci|ci-power|entrypoint|powershell
@@ -63,7 +64,8 @@ Ví dụ:
 
 state/infra/ci/key/test/lint không có action sẽ chỉ hiện hướng dẫn.
 infra/ci apply bắt buộc -PlanName; chỉ script domain quyết định plan/receipt có hợp lệ không.
--RotateAdminCidr chỉ cho Plan/Apply đổi cặp rule SSH/API /32; không mở quyền xóa tài nguyên khác.
+-RotateAdminCidr chỉ cho infra Plan/Apply đổi cặp SSH/API /32 hoặc CI Plan/Apply đổi một rule SSH /32.
+-UseWslTerraform chạy Terraform Linux trong WSL cho CI; Plan và Apply phải dùng cùng cờ.
 state create là workflow tạo bucket + migrate có prompt; state đã có dùng verify/connect.
 ci dùng state Terraform riêng cho máy agent thứ tư; stop/start không terminate EC2.
 test powershell chạy sáu bộ test mô phỏng; chưa bao gồm test Bash hoặc cloud thật.
@@ -100,7 +102,7 @@ try {
         check = @('Scope', 'OutputFormat')
         state = @('AwsProfile')
         infra = @('PlanName', 'AwsProfile', 'Region', 'RotateAdminCidr')
-        ci = @('PlanName', 'AwsProfile', 'WhatIf')
+        ci = @('PlanName', 'AwsProfile', 'RotateAdminCidr', 'UseWslTerraform', 'WhatIf')
         key = @('KeyPath', 'WhatIf')
         test = @()
         lint = @('AnalyzerPath')
@@ -148,6 +150,9 @@ try {
             # Chỉ định tuyến; script domain mới kiểm state, account, plan và EC2.
             if ($Action -in @('status', 'start', 'stop')) {
                 if ($PSBoundParameters.ContainsKey('PlanName')) { throw 'ci status/start/stop không nhận PlanName.' }
+                if ($PSBoundParameters.ContainsKey('RotateAdminCidr') -or $PSBoundParameters.ContainsKey('UseWslTerraform')) {
+                    throw 'ci status/start/stop không nhận RotateAdminCidr hoặc UseWslTerraform.'
+                }
                 $parameters.Action = $Action
                 Invoke-OpsChild 'infrastructure/terraform/enviroment/ci/scripts/Set-CiAgentPower.ps1' $parameters
                 break
@@ -157,6 +162,9 @@ try {
             if ($PSBoundParameters.ContainsKey('WhatIf')) { throw 'ci -WhatIf chỉ dùng với status/start/stop.' }
             if ($PSBoundParameters.ContainsKey('PlanName') -and $Action -notin @('plan', 'apply')) {
                 throw '-PlanName chỉ dùng với ci plan/apply.'
+            }
+            if ($PSBoundParameters.ContainsKey('RotateAdminCidr') -and $Action -notin @('plan', 'apply')) {
+                throw '-RotateAdminCidr chỉ dùng với ci plan/apply.'
             }
             if ($Action -eq 'apply' -and [string]::IsNullOrWhiteSpace($PlanName)) {
                 throw 'ci apply cần -PlanName của saved plan đã review.'
