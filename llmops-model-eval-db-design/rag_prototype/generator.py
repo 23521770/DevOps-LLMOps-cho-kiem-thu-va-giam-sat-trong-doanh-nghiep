@@ -46,7 +46,8 @@ class LLMGenerator:
         self.max_tokens = max_tokens
         self._bedrock_client = None
 
-    def format_context_blocks(self, results):
+    @staticmethod
+    def format_context_blocks(results):
         blocks = []
         for hit in results:
             p = hit["payload"]

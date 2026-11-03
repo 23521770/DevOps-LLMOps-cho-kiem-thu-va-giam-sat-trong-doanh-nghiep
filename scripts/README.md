@@ -51,6 +51,14 @@ Trong terminal PowerShell 7 có thể viết ngắn `./ops.ps1 help`. Các ví d
 
 Chưa có lệnh deploy ứng dụng, cluster health hoặc rollout verify. Các file `.github/workflows/deploy.yml`, `evaluation.yml`, `security.yml` còn bước placeholder; tên workflow không chứng minh đã triển khai chức năng. Test PowerShell ở trên không bao gồm test Linux/Bash; xem mục 3.
 
+Helper review GĐ3 của Phú: `python llmops-model-eval-db-design/verify/review_runtime.py --reference 166581:1 --reference 166581:6`. Chỉ đọc report/corpus local và tạo bản đối chiếu trong output ignored, không gọi model; exit 0/1/2 phân biệt hoàn tất/mismatch/lỗi inputs. Cách chạy lại và rubric AI/Phú kiểm mẫu tại [verify guide](../llmops-model-eval-db-design/verify/verify_evidence_README.md#review-gđ3-ai-rà-toàn-bộ-phú-kiểm-lại-mẫu).
+
+Tuyển và áp review bộ 230 ca: `verify/curate_dataset.py` → `verify/finalize_dataset_review.py` trong `llmops-model-eval-db-design/`. Phú sở hữu; Python offline, không gọi model; exit 0/2, chỉ ghi output mới, khóa review theo ID/hash. Inputs, cách chạy lại và giới hạn tại [verify guide](../llmops-model-eval-db-design/verify/verify_evidence_README.md#bộ-230-ca-đã-tuyển-và-ai-rà-ngày-01112026). Quyết định nguồn là `verify/curation_corrections_v1.json`; không tự gọi đó là human review hoặc kết quả RAGAS.
+
+Smoke API Haiku đang chạy: `python -m rag_prototype.smoke_http` từ domain Phú, dùng runtime venv. Phú sở hữu; chỉ loopback, opt-in paid, retrieval preflight cùng snapshot và ledger cộng dồn; exit 0/1/2 cho đạt assertions/FAIL/lỗi. Contract server 1024 output tokens và tối đa 3 SDK attempts cần được kiểm trước; không có entrypoint cloud/apply. Inputs, chi phí và chạy lại tại [verify guide](../llmops-model-eval-db-design/verify/verify_evidence_README.md#test-rag-docker-đang-chạy).
+
+Chốt data v1.1: `python llmops-model-eval-db-design/verify/freeze_dataset.py --pilot-report <report> --output-dir <thư-mục-mới>`, cần `verify/requirements-validation.txt`; kiểm schema/nguồn/split/hash và chỉ gắn ready khi pilot đúng bộ đã PASS. Pilot có phí là `verify/pilot_data_bedrock.py`: plan-only, opt-in, region rõ, mốc ngân sách giữ nguyên, resume có kiểm hash/prompt; không gửi nội dung CI/Holdout cho judge. Phú sở hữu; xem [data v1.1 và ngân sách](../llmops-model-eval-db-design/verify/verify_evidence_README.md#data-v1-1). Freeze exit 0/2, pilot 0/1/2; chưa phải quality gate RAG.
+
 ### Tên ngắn gọi vào đâu?
 
 | Nhóm task | Implementation / nơi đọc khi cần sửa |
@@ -104,6 +112,9 @@ JSON có `schema_version`, `scope`, `passed` và `checks`; từng check gồm to
 | Lệnh/quy trình | Owner | Đầu vào chính | Tác động | Hướng dẫn |
 |---|---|---|---|---|
 | `ops.ps1` | Vân; Lân review state/infra/key | Task/action và tùy chọn trong mục 0 | Chỉ gọi entrypoint cố định; tác động theo domain | Mục 0; [audit](../docs/archive/reports/automation-history.md#cli) |
+| `python -m rag_prototype.ci_job` | Phú; Vân nhận CI/agent | Source, Docker Linux/Compose, bundle/hash, output/project mới; guard agent tùy chọn | Build/tests/restore/start/mock HTTP/restart/report và cleanup riêng job; không model credentials hoặc cloud | [Contract CI](../llmops-model-eval-db-design/rag_prototype/README.md#chạy-job-ci-local), chạy từ domain Phú |
+| `python -m evaluation plan/collect/score` | Phú; Vân nhận CLI/report | Dataset ready/hash, config evaluator, KB manifest, ledger/anchor; paid cần opt-in | Plan chỉ đọc; collect chạy RAG thật, score dùng Judge thật; checkpoint và exit 0/1/2, chưa là release gate | [Evaluation](../llmops-model-eval-db-design/evaluation/README.md), chạy từ domain Phú |
+| `python -m evaluation.package_worker` / `evaluation.ledger_sync` | Phú | Source allowlist / incoming và canonical ledger cùng prefix, budget cố định | Archive loại env/cache; đồng bộ ledger sau kiểm lịch sử, không gọi AWS | [Worker và ledger](../llmops-model-eval-db-design/evaluation/README.md#worker-tách-khỏi-api-đang-bật) |
 | `Test-OpsEntrypoint.ps1` | Vân; Lân review routing | Scripts giả/fixtures trong temp riêng | Kiểm help, tham số, action, exit code, fail-fast; không cloud | Mục 3 |
 | `Test-Toolchain.ps1` | Vân; Lân/Phú review yêu cầu tool | `-Scope`, `-OutputFormat` | Đọc version local | Phần 1 ở trên |
 | `quality/Test-PowerShell.ps1` | Vân | PSScriptAnalyzer 1.25.0, policy, source local | Parse và phân tích tĩnh, không thực thi script được kiểm | [Quality](quality/README.md) |

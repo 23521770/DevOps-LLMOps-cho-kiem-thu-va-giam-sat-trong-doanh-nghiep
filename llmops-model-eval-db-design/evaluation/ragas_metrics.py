@@ -59,6 +59,7 @@ class RagasScorer:
 
     async def score(self, case, result, checkpoint):
         from ragas.dataset_schema import SingleTurnSample
+        self.judge.faithfulness_trace.clear()
         sample = SingleTurnSample(**ragas_input(case, result))
         scores = {}
         for name, metric in self.metrics.items():
@@ -67,5 +68,5 @@ class RagasScorer:
             if not math.isfinite(value):
                 raise ValueError("Metric không hữu hạn: " + name)
             scores[name] = value
-            checkpoint(dict(scores))
+            checkpoint(dict(scores), faithfulness_trace=list(self.judge.faithfulness_trace))
         return scores

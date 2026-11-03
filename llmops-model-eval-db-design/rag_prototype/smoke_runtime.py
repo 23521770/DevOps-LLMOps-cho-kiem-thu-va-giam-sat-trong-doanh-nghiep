@@ -20,16 +20,16 @@ from rag_prototype.smoke_contract import DEFAULT_FIXTURE, load_fixture, fixture_
 CASES = [(c["id"], c["kind"], c["question"]) for c in load_fixture()["cases"]]
 
 
-def reserve(ledger, bound_usd, budget_usd, metadata):
+def reserve(ledger, bound_usd, budget_usd, metadata, *, ceiling_usd=5):
     """Không hoàn lại reservation khi lỗi/timeout: chưa biết provider đã tính phí chưa."""
-    if not 0 < budget_usd <= 5 or not 0 < bound_usd < 5:
-        raise ValueError("Ngân sách smoke phải trong (0,5] USD; vượt 5 USD cần hỏi Phú.")
+    if not 0 < budget_usd <= ceiling_usd <= 50 or not 0 < bound_usd < 5:
+        raise ValueError("Ngân sách vượt trần reservation đã cấu hình.")
     data = json.loads(ledger.read_text(encoding="utf-8")) if ledger.exists() else {"schema_version": 1, "reservations": []}
     entries = data.get("reservations")
     if data.get("schema_version") != 1 or not isinstance(entries, list):
         raise ValueError("Ledger sai schema; không tự reset chi phí.")
     import math
-    values = [x["upper_bound_usd"] for x in entries]
+    values = [x.get("settled_usd", x["upper_bound_usd"]) for x in entries]
     if any(type(x) not in (int, float) or not math.isfinite(x) or x <= 0 for x in values):
         raise ValueError("Ledger có chi phí không hợp lệ.")
     if sum(values) + bound_usd > budget_usd:

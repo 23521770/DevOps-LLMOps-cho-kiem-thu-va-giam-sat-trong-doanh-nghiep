@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 import sys
 
-from .budget import Budget, remaining
+from .budget import Budget, SONNET_MAX_OUTPUT_TOKENS, remaining
 from .dataset import Dataset
 from .io import digest, read, save
 
@@ -20,7 +20,7 @@ def main(argv=None):
     parser.add_argument("--limit", type=int)
     parser.add_argument("--metric", action="append", choices=["faithfulness", "answer_relevancy", "context_precision", "context_recall"])
     parser.add_argument("--allow-holdout", action="store_true")
-    parser.add_argument("--config", type=Path, default=ROOT / "config/evaluator.v1.json")
+    parser.add_argument("--config", type=Path, default=ROOT / "config/evaluator.sonnet.v1.json")
     parser.add_argument("--ledger", type=Path, required=True)
     parser.add_argument("--budget-start-total", type=float, required=True)
     parser.add_argument("--budget-usd", type=float, default=1)
@@ -37,6 +37,10 @@ def main(argv=None):
             raise ValueError("--metric chỉ dùng score và không trùng")
         if config["model_id"] != "us.anthropic.claude-haiku-4-5-20251001-v1:0" or not 1 <= config["max_output_tokens"] <= 1024:
             raise ValueError("Model/output khác contract được duyệt")
+        if "judge_model_id" in config or "judge_max_output_tokens" in config:
+            if (config.get("judge_model_id") != "global.anthropic.claude-sonnet-4-5-20250929-v1:0"
+                    or not 1 <= config.get("judge_max_output_tokens", 0) <= SONNET_MAX_OUTPUT_TOKENS):
+                raise ValueError("Judge/output khác contract được duyệt")
         available = remaining(args.ledger, args.budget_start_total, args.budget_usd)
         if args.command == "plan":
             print({"cases": [case["id"] for case in dataset.cases], "dataset": dataset.manifest_hash,
@@ -83,11 +87,13 @@ def main(argv=None):
         from .provenance import source_identity
         report["source_sha256"] = source_identity(rag_prototype.__file__)
         from .ragas_metrics import RagasScorer
-        from .behavior import score_behavior
+        from .behavior import BEHAVIOR_PROMPT_VERSION, score_behavior
         from .runner import score
         judge = Judge(config, budget)
         scorer = RagasScorer(config, judge, args.embedding_cache, args.metric) if any(case["kind"] == "answerable" for case in dataset.cases) else None
         collected = read(args.runtime_report)
+        if any(case["kind"] != "answerable" for case in dataset.cases):
+            report["behavior_prompt_version"] = BEHAVIOR_PROMPT_VERSION
         report["runtime_report_sha256"] = digest(args.runtime_report)
         return score(dataset, collected, scorer, lambda case, result, rubric: score_behavior(case, result, rubric, judge), report, output, budget)
     except Exception as error:

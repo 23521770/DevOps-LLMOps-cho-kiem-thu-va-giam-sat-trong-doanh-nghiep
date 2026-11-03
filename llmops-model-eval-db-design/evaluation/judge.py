@@ -18,11 +18,15 @@ class Judge:
             config=Config(connect_timeout=10, read_timeout=90, retries={"total_max_attempts": 1}))
         self.config, self.budget = config, budget
         self.phase = "judge"
+        self.faithfulness_trace = []
 
     def text(self, prompt):
-        response = self.budget.invoke(self.client, self.config["model_id"], SYSTEM, prompt,
-                                      self.config["max_output_tokens"], self.phase)
-        return "\n".join(block["text"] for block in response["output"]["message"]["content"] if "text" in block)
+        response = self.budget.invoke(self.client, self.config.get("judge_model_id", self.config["model_id"]), SYSTEM, prompt,
+                                      self.config.get("judge_max_output_tokens", self.config["max_output_tokens"]), self.phase)
+        text = "\n".join(block["text"] for block in response["output"]["message"]["content"] if "text" in block)
+        if self.phase == "ragas.faithfulness":
+            self.faithfulness_trace.append(text)
+        return text
 
 
 def ragas_llm(judge, run_config):

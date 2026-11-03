@@ -86,7 +86,22 @@ class EvaluationTests(unittest.TestCase):
                 budget.invoke(client, "model", "s", "p", 512, "fixture")
             self.assertEqual(client.calls, 1)
             self.assertEqual(len(read(ledger)["reservations"]), 1)
+            self.assertNotIn("settled_usd", read(ledger)["reservations"][0])
             self.assertEqual(budget.summary()["calls"][0]["stop_reason"], "max_tokens")
+
+    def test_complete_response_settles_only_with_usage_and_request_id(self):
+        class Client:
+            def converse(self, **kwargs):
+                return {"stopReason": "end_turn", "usage": {"inputTokens": 100, "outputTokens": 20},
+                        "ResponseMetadata": {"RequestId": "fixture-request"}}
+        with tempfile.TemporaryDirectory() as directory:
+            ledger = Path(directory) / "ledger.json"
+            ledger.write_text(json.dumps({"schema_version": 1, "reservations": []}))
+            Budget(ledger, 0, 1).invoke(Client(), "model", "s", "p", 512, "fixture")
+            entry = read(ledger)["reservations"][0]
+            self.assertGreater(entry["upper_bound_usd"], entry["settled_usd"])
+            self.assertAlmostEqual(entry["settled_usd"], .0004)
+            self.assertAlmostEqual(remaining(ledger, 0, 1), .9996)
 
     def test_source_identity_blocks_other_checkout_before_provider(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -117,8 +132,12 @@ class EvaluationTests(unittest.TestCase):
                 package(root, output)
 
     def test_mapping_never_substitutes_gold_for_contexts(self):
-        mapped = ragas_input(case(), result())
-        self.assertEqual(mapped["retrieved_contexts"], ["Nguồn runtime"])
+        runtime = result()
+        runtime["retrieved_contexts"][0]["payload"]["so_ky_hieu"] = "22/2023/QH15"
+        mapped = ragas_input(case(), runtime)
+        self.assertEqual(len(mapped["retrieved_contexts"]), 1)
+        self.assertIn("Nguồn runtime", mapped["retrieved_contexts"][0])
+        self.assertIn("so_ky_hieu: 22/2023/QH15", mapped["retrieved_contexts"][0])
         self.assertEqual(mapped["reference"], case()["reference"])
         wrong = result()
         wrong["question"] = "Câu cũ"
@@ -160,10 +179,11 @@ class EvaluationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 remaining(path, 2, 1)
             with self.assertRaises(ValueError):
-                remaining(path, .930908, 5.1)
+                remaining(path, .930908, 50)
             self.assertAlmostEqual(remaining(path, .930908, 4.069092), 3.40337)
+            self.assertAlmostEqual(remaining(path, .930908, 9.059092), 8.39337)
             with self.assertRaises(ValueError):
-                remaining(path, .930908, 5)
+                remaining(path, .930908, 49.079092)
 
     def test_dataset_blocks_holdout_and_tamper(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -207,7 +227,10 @@ class EvaluationTests(unittest.TestCase):
 
     def test_behavior_judge_false_is_fail(self):
         class Judge:
-            def text(self, _):
+            def text(self, prompt):
+                payload = json.loads(prompt)
+                assert payload["expected_status"] == "ANSWERED"
+                assert "doc:s:0:1" in payload["retrieved_contexts"][0]
                 return '{"criteria":{"decline":false},"reason":"Sai hành vi"}'
         behavior_case = dict(case(), kind="insufficient")
         self.assertEqual(score_behavior(behavior_case, result(), {"rules": ["decline"]}, Judge())["status"], "FAIL")

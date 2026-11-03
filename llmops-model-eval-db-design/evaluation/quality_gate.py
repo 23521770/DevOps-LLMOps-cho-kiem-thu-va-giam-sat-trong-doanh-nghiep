@@ -1,0 +1,65 @@
+"""So sánh report CI với baseline cùng cấu hình. Exit 0 PASS, 1 FAIL, 2 ERROR."""
+import argparse
+import math
+from pathlib import Path
+
+from .io import read
+
+METRICS = ("faithfulness", "answer_relevancy", "context_precision", "context_recall")
+
+
+def scores(report):
+    if (report["command"], report["split"], report["mock"]) != ("score", "ci", False):
+        raise ValueError("Cần report score thật trên CI")
+    if report["status"] not in {"COMPLETE", "FAIL"}:
+        raise ValueError("Report chưa chấm xong")
+    ids = report["selected_ids"]
+    rows = report["cases"]
+    if len(ids) != 50 or len(set(ids)) != 50 or [row["id"] for row in rows] != ids:
+        raise ValueError("Report phải có đủ 50 ca CI theo manifest")
+    values = {metric: [] for metric in METRICS}
+    for row in rows:
+        if row["kind"] != "answerable":
+            raise ValueError("CI Ragas chỉ nhận ca answerable")
+        if row["status"] == "FAIL" and row.get("reason") == "ANSWERABLE_REFUSED":
+            for metric in METRICS:
+                values[metric].append(0.0)
+            continue
+        if row["status"] != "SCORED" or set(row["metrics"]) != set(METRICS):
+            raise ValueError("Thiếu kết quả chấm")
+        for metric in METRICS:
+            score = row["metrics"][metric]
+            if type(score) not in (float, int) or not math.isfinite(score) or not -1 <= score <= 1:
+                raise ValueError("Điểm metric ngoài phạm vi")
+            values[metric].append(score)
+    return {metric: math.fsum(series) / len(series) for metric, series in values.items()}
+
+
+def evaluate(baseline, candidate, max_drop):
+    if not math.isfinite(max_drop) or not 0 <= max_drop <= 1:
+        raise ValueError("Ngưỡng suy giảm phải trong [0,1]")
+    for key in ("dataset_manifest_sha256", "config_sha256", "selected_ids"):
+        if baseline[key] != candidate[key]:
+            raise ValueError("Baseline và candidate khác " + key)
+    before, after = scores(baseline), scores(candidate)
+    regressions = [metric for metric in METRICS if after[metric] < before[metric] - max_drop]
+    return regressions, before, after
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--baseline", type=Path, required=True)
+    parser.add_argument("--candidate", type=Path, required=True)
+    parser.add_argument("--max-drop", type=float, required=True)
+    args = parser.parse_args(argv)
+    try:
+        regressions, before, after = evaluate(read(args.baseline), read(args.candidate), args.max_drop)
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        print("ERROR", error)
+        return 2
+    print("FAIL" if regressions else "PASS", {"regressions": regressions, "baseline": before, "candidate": after})
+    return int(bool(regressions))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

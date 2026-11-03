@@ -46,6 +46,8 @@ def ragas_input(case, result):
     """Gold chỉ vào reference; contexts lấy từ chính request đã sinh answer."""
     if result.get("question") != case["question"]:
         raise ValueError("Runtime answer thuộc câu hỏi khác")
+    from rag_prototype.generator import LLMGenerator
     return {"user_input": case["question"], "response": result.get("answer") or "",
-            "retrieved_contexts": [hit["payload"]["text_raw"] for hit in result.get("retrieved_contexts", [])],
+            "retrieved_contexts": [LLMGenerator.format_context_blocks([hit])
+                                   for hit in result.get("retrieved_contexts", [])],
             "reference": case["reference"]}

@@ -172,6 +172,8 @@ Phần GĐ3 bên dưới giữ tiêu chí và kế hoạch đã dùng để đ�
 
 ## GĐ6 — Versioning, tracking và benchmark (08/11)
 
+**Điểm chạy local:** từ thư mục này, dùng `python -m evaluation.benchmark --runtime artifacts/g45-sonnet/dev3-runtime.json --score artifacts/g45-sonnet/dev3-score.json --output artifacts/g45-sonnet/dev3-benchmark.json`. Chọn tên output mới khi chạy lại. Lệnh kiểm hash cặp report, split và đủ ca, rồi xuất điểm theo ca, latency, usage ước tính và định danh cấu hình. Exit 0 khi xuất thành công, 2 khi input sai. Phú duy trì; lượt này đọc report có sẵn và không gọi Bedrock.
+
 1. Version prompt, retriever/chunker, model revisions, KB, dataset và evaluator; nối MLflow để lưu params, metrics, per-case artifacts và liên kết commit/run.
 2. Tự thiết kế giả thuyết và thử **ít nhất hai biến thể** trên Dev 50, mỗi lượt đổi một yếu tố chính: prompt, overlap hoặc top-k. Không bắt buộc so nhiều model.
 3. Nếu thử top-k vượt `candidate_k` hiện tại phải tăng số ứng viên tương ứng. Đổi chunking/embedding phải xây index mới; evaluator embedding giữ cố định khi so retriever.
@@ -189,6 +191,16 @@ Phần GĐ3 bên dưới giữ tiêu chí và kế hoạch đã dùng để đ�
 **Dừng để nghiệm thu:** benchmark cuối gắn đúng bản phát hành, kết quả Holdout đầy đủ, có phân tích lỗi/giới hạn và quyết định cấu hình rõ ràng.
 
 ## GĐ8 — Hoàn thiện kết quả và bàn giao (22/11)
+
+| Mốc | Source và hướng dẫn người nhận | Artifact đối chiếu local |
+|---|---|---|
+| GĐ3 · Phúc/Lân và Vân | [Restore KB và chạy API](rag_prototype/GUIDE_HANDOFF.md) | `artifacts/runtime/`, report smoke của issue #6 |
+| GĐ4 · Phú/Vân | [Plan, collect và score](evaluation/README.md) | `artifacts/g45-sonnet/dev3-runtime.json`, `dev3-score.json`, `negative-score.json` |
+| GĐ5 · Vân | [CLI quality gate](evaluation/quality_gate.py) | `artifacts/g45-sonnet/gate-fixture-*.json` cho PASS/FAIL/ERROR |
+| GĐ6 · Phú | [CLI benchmark](evaluation/benchmark.py) | `artifacts/g45-sonnet/dev3-benchmark.json` |
+| GĐ7 · Phú và nhóm | Khóa cấu hình và image digest trước Holdout | Lưu report từng split và manifest của bản được chọn |
+
+**GĐ9 · Diễn tập local:** truy vấn một ca có dẫn chứng và một ca thiếu nguồn; mở verdict Sonnet cho cặp đúng nguồn/sai nguồn; mở bản tổng hợp Dev; chạy gate với hai fixture PASS/FAIL và đọc exit code. Ghi rõ fixture gate khi trình bày. Khi bàn giao, chuyển artifact local qua kênh của nhóm và kiểm người nhận mở được report cùng phiên bản source.
 
 1. Hoàn thiện báo cáo dataset/split, phương pháp đánh giá, cấu hình, thực nghiệm, kết quả từng split, latency/cost và giới hạn; phân biệt mock/local với AWS thật.
 2. Cập nhật README hiện có: chuẩn bị môi trường → ingest → serve → evaluate → gate; version/dependencies, inputs/outputs/exit codes, cách chạy lại và xử lý lỗi.

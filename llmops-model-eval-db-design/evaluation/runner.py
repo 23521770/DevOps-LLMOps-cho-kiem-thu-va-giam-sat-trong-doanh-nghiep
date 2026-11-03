@@ -68,8 +68,10 @@ def score(dataset, collected, scorer, behavior, report, output, budget):
                 raise ValueError("Kết quả runtime không tương thích")
             entry = {"id": case["id"], "kind": case["kind"], "status": "RUNNING", "metrics": {}}
             report["cases"].append(entry)
-            def checkpoint(metrics):
+            def checkpoint(metrics, *, faithfulness_trace=None):
                 entry["metrics"] = metrics
+                if faithfulness_trace:
+                    entry["faithfulness_trace"] = faithfulness_trace
                 report["budget"] = budget.summary()
                 save(output, report)
             if case["kind"] == "answerable":
