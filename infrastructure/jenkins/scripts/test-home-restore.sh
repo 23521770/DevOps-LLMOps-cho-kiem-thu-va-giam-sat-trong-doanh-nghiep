@@ -15,26 +15,36 @@ verify: giải mã vào thư mục tạm ngoài Git, khởi động Jenkins cô 
 EOF
 }
 
-fail() { printf '[FAIL] %s\n' "$*" >&2; exit 1; }
+fail() {
+  printf '[FAIL] %s\n' "$*" >&2
+  exit 1
+}
 
 action=''
 archive=''
 master_key=''
 while (($#)); do
   case "$1" in
-    --action|--archive|--master-key)
-      (($# >= 2)) || fail "Thiếu giá trị cho $1"
-      case "$1" in
-        --action) action="$2" ;;
-        --archive) archive="$2" ;;
-        --master-key) master_key="$2" ;;
-      esac
-      shift 2 ;;
-    -h|--help) usage; exit 0 ;;
-    *) fail "Tham số không hỗ trợ: $1" ;;
+  --action | --archive | --master-key)
+    (($# >= 2)) || fail "Thiếu giá trị cho $1"
+    case "$1" in
+    --action) action="$2" ;;
+    --archive) archive="$2" ;;
+    --master-key) master_key="$2" ;;
+    esac
+    shift 2
+    ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  *) fail "Tham số không hỗ trợ: $1" ;;
   esac
 done
-[[ "$action" == plan || "$action" == verify ]] || { usage >&2; fail 'Chọn --action plan hoặc verify'; }
+[[ "$action" == plan || "$action" == verify ]] || {
+  usage >&2
+  fail 'Chọn --action plan hoặc verify'
+}
 [[ -n "$archive" && -n "$master_key" ]] || fail 'Cần --archive và --master-key'
 
 for tool in realpath gpg tar docker mktemp; do
@@ -84,9 +94,9 @@ trap cleanup EXIT
 # Loopback tránh lỗi pinentry không gắn được với terminal Ubuntu WSL.
 restore_passphrase=''
 if [[ -t 0 && -r /dev/tty ]]; then
-  printf 'Nhập passphrase GPG (ký tự không hiện): ' > /dev/tty
-  IFS= read -r -s restore_passphrase < /dev/tty || fail 'Không đọc được passphrase từ terminal'
-  printf '\n' > /dev/tty
+  printf 'Nhập passphrase GPG (ký tự không hiện): ' >/dev/tty
+  IFS= read -r -s restore_passphrase </dev/tty || fail 'Không đọc được passphrase từ terminal'
+  printf '\n' >/dev/tty
   [[ -n "$restore_passphrase" ]] || fail 'Passphrase GPG không được rỗng'
 fi
 gpg_decrypt() {
@@ -96,45 +106,48 @@ gpg_decrypt() {
     gpg --quiet --decrypt "$1"
   fi
 }
-if ! gpg_decrypt "$archive" 2>"$run_dir/gpg-archive.log" \
-  | tar --no-same-owner --no-same-permissions -xz -C "$home_dir" 2>"$run_dir/tar.log"; then
+if ! gpg_decrypt "$archive" 2>"$run_dir/gpg-archive.log" |
+  tar --no-same-owner --no-same-permissions -xz -C "$home_dir" 2>"$run_dir/tar.log"; then
   fail 'Không giải mã hoặc giải nén archive. Mở khóa GPG trong terminal WSL rồi chạy lại.'
 fi
-[[ -s "$home_dir/config.xml" && -s "$home_dir/jobs/ci-agent-smoke/config.xml" && -s "$home_dir/secrets/hudson.util.Secret" ]] \
-  || fail 'Archive thiếu config, job smoke hoặc dữ liệu mã hóa Jenkins'
+[[ -s "$home_dir/config.xml" && -s "$home_dir/jobs/ci-agent-smoke/config.xml" && -s "$home_dir/secrets/hudson.util.Secret" ]] ||
+  fail 'Archive thiếu config, job smoke hoặc dữ liệu mã hóa Jenkins'
 [[ ! -e "$home_dir/secrets/master.key" ]] || fail 'Archive không được chứa master.key dạng rõ'
 
 if ! gpg_decrypt "$master_key" >"$run_dir/master-key.pending" 2>"$run_dir/gpg-key.log"; then
   fail 'Không giải mã được master.key. Mở khóa GPG trong terminal WSL rồi chạy lại.'
 fi
-[[ "$(wc -c < "$run_dir/master-key.pending")" -eq 256 ]] || fail 'master.key không đúng kích thước mong đợi'
+[[ "$(wc -c <"$run_dir/master-key.pending")" -eq 256 ]] || fail 'master.key không đúng kích thước mong đợi'
 chmod 600 -- "$run_dir/master-key.pending"
 mv -- "$run_dir/master-key.pending" "$home_dir/secrets/master.key"
 
 docker run --rm --detach --name "$container" --network none --memory 2g --cpus 1 \
   --user "$(id -u):$(id -g)" \
-  --mount "type=bind,src=$home_dir,dst=/var/jenkins_home" "$image" >/dev/null \
-  || fail 'Không khởi động được container thử nghiệm'
+  --mount "type=bind,src=$home_dir,dst=/var/jenkins_home" "$image" >/dev/null ||
+  fail 'Không khởi động được container thử nghiệm'
 
 ready=0
 deadline=$((SECONDS + 180))
 while ((SECONDS < deadline)); do
   docker logs "$container" >"$run_dir/jenkins.log" 2>&1 || true
-  if grep -q 'Jenkins is fully up and running' "$run_dir/jenkins.log"; then ready=1; break; fi
-  [[ "$(docker inspect "$container" --format '{{.State.Running}}' 2>/dev/null || true)" == true ]] \
-    || fail 'Container Jenkins đã dừng trước khi sẵn sàng'
+  if grep -q 'Jenkins is fully up and running' "$run_dir/jenkins.log"; then
+    ready=1
+    break
+  fi
+  [[ "$(docker inspect "$container" --format '{{.State.Running}}' 2>/dev/null || true)" == true ]] ||
+    fail 'Container Jenkins đã dừng trước khi sẵn sàng'
   sleep 5
 done
 [[ "$ready" -eq 1 ]] || fail 'Jenkins không sẵn sàng trong 180 giây'
 
-docker exec "$container" curl --fail --silent --show-error --output /dev/null http://127.0.0.1:8080/login \
-  || fail 'Jenkins không trả trang /login'
-docker exec "$container" test -s /var/jenkins_home/jobs/ci-agent-smoke/config.xml \
-  || fail 'Không thấy job smoke trong Jenkins home'
-[[ "$(docker inspect "$container" --format '{{.HostConfig.NetworkMode}}')" == none ]] \
-  || fail 'Container thử nghiệm không bị cô lập mạng'
-[[ "$(docker inspect "$container" --format '{{json .NetworkSettings.Ports}}')" == '{}' ]] \
-  || fail 'Container thử nghiệm đang mở cổng'
+docker exec "$container" curl --fail --silent --show-error --output /dev/null http://127.0.0.1:8080/login ||
+  fail 'Jenkins không trả trang /login'
+docker exec "$container" test -s /var/jenkins_home/jobs/ci-agent-smoke/config.xml ||
+  fail 'Không thấy job smoke trong Jenkins home'
+[[ "$(docker inspect "$container" --format '{{.HostConfig.NetworkMode}}')" == none ]] ||
+  fail 'Container thử nghiệm không bị cô lập mạng'
+[[ "$(docker inspect "$container" --format '{{json .NetworkSettings.Ports}}')" == '{}' ]] ||
+  fail 'Container thử nghiệm đang mở cổng'
 
 printf '[OK] Jenkins khởi động, /login trả lời, job smoke có mặt; container không có mạng/cổng.\n'
 printf '[INFO] Đang dừng container và xóa bản rõ tạm; archive/khóa GPG đầu vào được giữ.\n'

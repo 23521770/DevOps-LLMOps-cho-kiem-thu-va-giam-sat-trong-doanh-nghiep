@@ -43,20 +43,20 @@ $env:PATH = "$tmp;$previousPath"
 $env:NT548_CI_FIXTURE_LOG = Join-Path $tmp 'calls.log'
 $env:NT548_CI_FIXTURE_ROOT = $root
 $shell = (Get-Process -Id $PID).Path
-function Run-Case([string]$action) {
+function Invoke-Case([string]$action) {
     & $shell -NoProfile -File $entry -RootPath $root -Action $action 2>&1 | Out-String | Out-Null
     return [int]$LASTEXITCODE
 }
 try {
     $env:NT548_CI_BAD_PLAN = '1'
-    if ((Run-Case 'Plan') -ne 1) { throw 'Plan ngoài phạm vi không bị chặn.' }
-    if ((Run-Case 'Apply') -ne 1) { throw 'Apply sau Plan lỗi không bị chặn.' }
+    if ((Invoke-Case 'Plan') -ne 1) { throw 'Plan ngoài phạm vi không bị chặn.' }
+    if ((Invoke-Case 'Apply') -ne 1) { throw 'Apply sau Plan lỗi không bị chặn.' }
     $env:NT548_CI_BAD_PLAN = '0'
-    if ((Run-Case 'Plan') -ne 0) { throw 'Plan hợp lệ không đạt.' }
+    if ((Invoke-Case 'Plan') -ne 0) { throw 'Plan hợp lệ không đạt.' }
     [IO.File]::AppendAllText((Join-Path $root 'main.tf'), "`nchange")
-    if ((Run-Case 'Apply') -ne 1) { throw 'Source đổi sau Plan vẫn Apply được.' }
-    if ((Run-Case 'Plan') -ne 0 -or (Run-Case 'Apply') -ne 0) { throw 'Plan/Apply hợp lệ không đạt.' }
-    if ((Run-Case 'Apply') -ne 1) { throw 'Saved plan dùng lại sau Apply.' }
+    if ((Invoke-Case 'Apply') -ne 1) { throw 'Source đổi sau Plan vẫn Apply được.' }
+    if ((Invoke-Case 'Plan') -ne 0 -or (Invoke-Case 'Apply') -ne 0) { throw 'Plan/Apply hợp lệ không đạt.' }
+    if ((Invoke-Case 'Apply') -ne 1) { throw 'Saved plan dùng lại sau Apply.' }
     $outputJson = & $shell -NoProfile -File $entry -RootPath $root -Action Outputs
     if ($LASTEXITCODE -ne 0 -or (($outputJson -join "`n" | ConvertFrom-Json).agent.value.instance_id) -ne 'i-fixture') {
         throw 'Outputs không in JSON của Terraform.'

@@ -28,29 +28,29 @@ $env:NT548_CI_ACCOUNT = '682849160611'
 $env:NT548_CI_NAME = 'nt548-g5-ci-agent'
 $env:NT548_CI_STATE = 'stopped'
 $shell = (Get-Process -Id $PID).Path
-function Run-Case([string[]]$arguments) {
+function Invoke-Case([string[]]$arguments) {
     [IO.File]::WriteAllText($env:NT548_CI_POWER_LOG, '')
     $output = & $shell -NoProfile -File $entry -RootPath $tmp @arguments 2>&1 | Out-String
     return @{ code = [int]$LASTEXITCODE; calls = @(Get-Content $env:NT548_CI_POWER_LOG); output = $output }
 }
 try {
-    $result = Run-Case @('-Action', 'Status')
+    $result = Invoke-Case @('-Action', 'Status')
     if ($result.code -ne 0 -or $result.calls.Count -ne 2 -or $result.output -notmatch 'stopped public=<none>') { throw 'Status phải chỉ đọc và xử lý EC2 không có public IP.' }
-    $result = Run-Case @('-Action', 'Start', '-WhatIf')
+    $result = Invoke-Case @('-Action', 'Start', '-WhatIf')
     if ($result.code -ne 0 -or $result.calls.Count -ne 2) { throw 'WhatIf không được đổi EC2.' }
-    $result = Run-Case @('-Action', 'Start')
+    $result = Invoke-Case @('-Action', 'Start')
     if ($result.code -ne 0 -or $result.calls[-1] -ne 'start-instances') { throw 'Start không gọi đúng EC2.' }
     $env:NT548_CI_STATE = 'running'
-    $result = Run-Case @('-Action', 'Start')
+    $result = Invoke-Case @('-Action', 'Start')
     if ($result.code -ne 0 -or $result.calls.Count -ne 2) { throw 'Start chạy lại phải no-op.' }
-    $result = Run-Case @('-Action', 'Stop')
+    $result = Invoke-Case @('-Action', 'Stop')
     if ($result.code -ne 0 -or $result.calls[-1] -ne 'stop-instances') { throw 'Stop không gọi đúng EC2.' }
     $env:NT548_CI_NAME = 'other-instance'
-    $result = Run-Case @('-Action', 'Stop')
+    $result = Invoke-Case @('-Action', 'Stop')
     if ($result.code -ne 1 -or $result.calls.Count -ne 2) { throw 'Sai tag không bị chặn.' }
     $env:NT548_CI_NAME = 'nt548-g5-ci-agent'
     $env:NT548_CI_ACCOUNT = '000000000000'
-    $result = Run-Case @('-Action', 'Stop')
+    $result = Invoke-Case @('-Action', 'Stop')
     if ($result.code -ne 1 -or $result.calls.Count -ne 1) { throw 'Sai account không bị chặn.' }
     Write-Host '[PASS] CI power Status/WhatIf/Start/Stop, rerun, tag và account với CLI giả.'
     exit 0

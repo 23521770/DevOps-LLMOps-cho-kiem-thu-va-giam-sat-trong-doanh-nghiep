@@ -8,7 +8,8 @@ export HOME="$tmp"
 destination="$HOME/.local/share/nt548/jenkins/agent-secret"
 
 if printf 'invalid\n' | bash "$entry" >/dev/null 2>&1; then
-  echo '[FAIL] Secret không hợp lệ được nhận.' >&2; exit 1
+  echo '[FAIL] Secret không hợp lệ được nhận.' >&2
+  exit 1
 fi
 test ! -e "$destination"
 secret="$(printf 'a%.0s' {1..64})"

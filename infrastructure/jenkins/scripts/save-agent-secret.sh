@@ -16,7 +16,7 @@ if [[ ! "$value" =~ ^[0-9a-fA-F]{64}$ ]]; then
   exit 1
 fi
 umask 077
-printf '%s' "$value" > "$dest"
+printf '%s' "$value" >"$dest"
 unset value
 chmod 600 -- "$dest"
 printf '[OK] Đã lưu secret ngoài Git, mode 0600.\n'
