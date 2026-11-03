@@ -62,7 +62,7 @@ Các file `*.Common.ps1` là thư viện nội bộ, không chạy riêng. Khôn
 
 Common hiện là loader nhỏ cho `lib/`; mở file theo trách nhiệm trong lib khi cần sửa logic. Test `.ps1` hiện là runner độc lập, không dùng Pester hoặc đổi sang đuôi `.Tests.ps1`. Bảng đổi vị trí/tương thích và lý do giữ các tên `Invoke-*`, `enviroment` nằm trong [báo cáo refactor](../docs/archive/reports/automation-history.md#refactor).
 
-Các CLI Python trong `llmops-model-eval-db-design/` phục vụ RAG/corpus/provider, giữ cạnh code và theo hướng dẫn của Phú: [prototype](../llmops-model-eval-db-design/rag_prototype/README.md), [verify evidence](../llmops-model-eval-db-design/verify/verify_evidence_README.md). `check_bedrock.py` gọi model thật và có thể tính phí; không nằm trong `ops check` hoặc test offline.
+Các CLI Python trong `llmops-model-eval-db-design/` phục vụ RAG/corpus/provider, giữ cạnh code và theo hướng dẫn của Phú: [prototype](../llmops-model-eval-db-design/rag_prototype/README.md), [verify evidence](../llmops-model-eval-db-design/verify/verify_evidence_README.md). Runtime project `rag-runtime` dùng `rag_prototype/compose.runtime.yaml`, dependencies image khóa tại `requirements.cpu.lock`; smoke bằng `python -m rag_prototype.smoke_runtime` theo [guide bàn giao](../llmops-model-eval-db-design/rag_prototype/GUIDE_HANDOFF.md). `check_bedrock.py` gọi model thật và có thể tính phí; không nằm trong `ops check` hoặc test offline.
 
 ## 1. Người mới bắt đầu ở đâu?
 
@@ -102,6 +102,8 @@ JSON có `schema_version`, `scope`, `passed` và `checks`; từng check gồm to
 | `Test-Toolchain.ps1` | Vân; Lân/Phú review yêu cầu tool | `-Scope`, `-OutputFormat` | Đọc version local | Phần 1 ở trên |
 | `quality/Test-PowerShell.ps1` | Vân | PSScriptAnalyzer 1.25.0, policy, source local | Parse và phân tích tĩnh, không thực thi script được kiểm | [Quality](quality/README.md) |
 | `quality/check-bash.sh` | Vân; Phúc review | Bash, ShellCheck 0.11.0, shfmt v3.12.0 | Kiểm syntax/lint/format, không chạy source | [Quality](quality/README.md) |
+| `quality/scan-secrets.py` | Vân; Phúc review | Python 3.11+, Git checkout, Gitleaks 8.24.2; `--repo/--gitleaks/--report` | Quét tracked HEAD trong temp; report ngoài Git, exit 0/1/2; không cloud | [Secret scan](quality/README.md#secret-scan-cho-jenkins-prsource) |
+| `quality/install-gitleaks.py` | Vân; Phúc cài agent sau review | Linux/Windows x64; `--destination` mới ngoài Git | Tải release 8.24.2, kiểm SHA-256 trước khi lấy binary; exit 0/2; không cài trong job | [Bộ cài và fixture](quality/README.md#cài-scanner-một-lần-ngoài-repository) |
 | `Invoke-StateBootstrap.ps1 -Action Prepare` | Lân | Templates trong bootstrap | Tạo inputs mẫu nếu chưa có | [Bootstrap scripts](../infrastructure/terraform/bootstrap/scripts/README.md) |
 | `... -Action Create` | Lân | Inputs đã review, phiên AWS đúng account | Plan/apply bucket mới, backup và migrate state; có prompt | [Tạo bootstrap](../infrastructure/terraform/bootstrap/scripts/README.md#4-tạo-bootstrap-mới) |
 | `... -Action Migrate` | Lân | State local tương ứng, bucket đã tạo | Backup và chuyển local state sang S3; có prompt | [Tiếp tục từ buổi chạy tay](../infrastructure/terraform/bootstrap/scripts/README.md#5-tiếp-tục-từ-bước-đã-chạy-tay) |

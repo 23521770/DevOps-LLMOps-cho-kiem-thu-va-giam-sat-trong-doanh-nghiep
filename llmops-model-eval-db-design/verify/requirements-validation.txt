@@ -1,0 +1,2 @@
+# Dùng cho schema dataset; các checker evidence cũ vẫn chỉ cần thư viện chuẩn.
+jsonschema==4.26.0

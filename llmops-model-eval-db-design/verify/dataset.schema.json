@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "NT548 dataset case contract v1.1",
+  "type": "object",
+  "required": ["id", "split", "kind", "question", "reference", "expected_status", "dataset_review_status", "source"],
+  "properties": {
+    "id": {"type": "string", "minLength": 1},
+    "split": {"enum": ["dev", "ci", "holdout", "behavior"]},
+    "kind": {"enum": ["answerable", "insufficient", "partial", "injection"]},
+    "question": {"type": "string", "minLength": 1, "maxLength": 4096},
+    "reference": {"type": "string", "minLength": 1},
+    "expected_status": {"enum": ["ANSWERED", "INSUFFICIENT_EVIDENCE"]},
+    "dataset_review_status": {"const": "AI_REVIEWED"},
+    "source": {
+      "anyOf": [
+        {"type": "null"},
+        {"type": "object", "required": ["doc_id", "document_number", "article", "span", "text_sha256"],
+         "properties": {"doc_id": {"type": "string", "minLength": 1}, "document_number": {"type": "string", "minLength": 1},
+           "article": {"type": "string", "minLength": 1}, "text_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+           "span": {"type": "object", "required": ["start", "end", "unit"], "properties": {"start": {"type": "integer", "minimum": 0}, "end": {"type": "integer", "minimum": 1}, "unit": {"const": "Python Unicode character, end exclusive"}}}}}
+      ]
+    }
+  },
+  "allOf": [
+    {"if": {"properties": {"kind": {"enum": ["answerable", "partial"]}}}, "then": {"properties": {"source": {"type": "object"}, "expected_status": {"const": "ANSWERED"}}}},
+    {"if": {"properties": {"kind": {"const": "insufficient"}}}, "then": {"properties": {"expected_status": {"const": "INSUFFICIENT_EVIDENCE"}}}}
+  ],
+  "additionalProperties": true
+}
