@@ -40,7 +40,66 @@ python3 -m unittest discover -s infrastructure/kubernetes/tests -v
 
 Node unittest dùng CLI giả và PATH giới hạn; không thay output thật của ba EC2. Tests Python ở đây là `unittest`, tên `test_*.py` cũng tương thích discovery của pytest nhưng không có nghĩa đã chuyển framework.
 
-## Local và CI
+## Secret scan cho Jenkins PR/source
+
+**Owner:** Vân; Phúc review và vận hành agent. Runtime: Python **3.11+**, Git, Gitleaks **8.24.2** (Linux/Windows x64). [Jenkinsfile](../../Jenkinsfile) gọi [scan-secrets.py](scan-secrets.py) ngay sau Checkout, trước hai stage test hiện có. Hướng dẫn job và ranh giới tại [README CI](../../docs/engineering/devsecops/README.md#jenkins-prsource--gitleaks-gate).
+
+### Cài scanner một lần, ngoài repository
+
+Script không tự cài trong job. Phúc cài trên agent sau review; thành viên có thể cài local để chạy fixture. [install-gitleaks.py](install-gitleaks.py) tải đúng release qua HTTPS, kiểm SHA-256 đã pin trước khi lấy binary; không dùng `latest`, không cần sudo. Chỉ hỗ trợ Linux/Windows x64, không tự fallback kiến trúc. Destination phải mới và ngoài mọi Git repo; có sẵn thì exit 2, giữ nguyên bộ cài. Nếu tải/checksum lỗi, dừng, kiểm mạng/TLS hoặc release; không bỏ kiểm checksum. Nếu ghi file lỗi giữa chừng, kiểm và dọn đúng destination riêng trước khi thử lại.
+
+```bash
+# Linux/WSL, từ gốc repo; dùng thư mục chưa tồn tại
+python3 scripts/quality/install-gitleaks.py --destination "$HOME/.local/nt548-gitleaks-8.24.2"
+export PATH="$HOME/.local/nt548-gitleaks-8.24.2:$PATH"
+gitleaks version
+```
+
+```powershell
+# Windows x64; python là Python 3.11+ đã cài trên máy
+python scripts/quality/install-gitleaks.py --destination "$env:LOCALAPPDATA/nt548-gitleaks-8.24.2"
+$env:PATH = "$env:LOCALAPPDATA/nt548-gitleaks-8.24.2;$env:PATH"
+gitleaks version
+```
+
+Checksum của [release 8.24.2](https://github.com/gitleaks/gitleaks/releases/tag/v8.24.2), từ [checksums chính thức](https://github.com/gitleaks/gitleaks/releases/download/v8.24.2/gitleaks_8.24.2_checksums.txt):
+
+| Asset | SHA-256 |
+|---|---|
+| `gitleaks_8.24.2_linux_x64.tar.gz` | `fa0500f6b7e41d28791ebc680f5dd9899cd42b58629218a5f041efa899151a8e` |
+| `gitleaks_8.24.2_windows_x64.zip` | `cc47fdc0364964e2d346fbbcbe4cc87f34d490b2647508fb05930d0ec2fbff07` |
+
+### Chạy local và fixture
+
+```bash
+python3 scripts/quality/scan-secrets.py
+python3 -m unittest discover -s scripts/quality -p 'test_*gitleaks.py' -v
+python3 -m unittest discover -s scripts/quality -p 'test_scan_secrets.py' -v
+```
+
+Windows dùng `python` thay `python3`. Scanner không ở PATH thì truyền `--gitleaks /duong/dan/gitleaks`; fixture nhận biến môi trường `GITLEAKS_BIN` là đường dẫn binary thật. Thiếu binary khi chạy fixture là lỗi, không skip. Test bộ cài chỉ dùng archive giả trong bộ nhớ; test gate dùng Git và Gitleaks thật với repo tạm ngoài Git, sinh chuỗi hex ngẫu nhiên chưa từng được provider cấp phát, kiểm xong dọn repo/report. Không có token thật hoặc chuỗi giả cố định được commit.
+
+| Kết quả | Exit của gate |
+|---|---|
+| Source sạch | `0` PASS |
+| Phát hiện secret giả/thật | `1` FAIL |
+| Thiếu/sai version scanner, checkout/HEAD lỗi, submodule chưa hỗ trợ, timeout, scan/report lỗi | `2` ERROR |
+
+CLI có `--repo` (mặc định cwd, phải là root checkout), `--gitleaks` (mặc định PATH) và `--report` (file JSON mới **ngoài repo**). Có thể gọi script bằng đường dẫn tuyệt đối từ nơi khác với `--repo`. Gate chỉ đọc Git/source; chỉ ghi snapshot tạm và report, không fetch/cài scanner/SSH/cloud/deploy. Chạy lại an toàn; report đã tồn tại bị từ chối, cần chọn tên mới. Scanner dùng mã finding nội bộ `10`; wrapper ánh xạ thành `1`, mọi lỗi thành `2`.
+
+### Phạm vi, report và false positive
+
+Quét **snapshot tất cả blob được theo dõi tại HEAD** bằng `gitleaks dir`, không chỉ diff và không chỉ `src/`. Dùng `git ls-tree`/`git cat-file` để lấy đúng nội dung object, kể cả file bị `.gitignore` hoặc `export-ignore` che. Checkout shallow vẫn chứa tree/blob của HEAD nên không cần base SHA/unshallow; thiếu object làm ERROR, không quét một phần rồi PASS. Symlink chỉ quét text target, không đi theo link; submodule làm ERROR vì chưa có contract quét source lồng nhau. File local chưa commit, untracked, cache và venv nằm ngoài phạm vi. Local muốn quét thay đổi mới phải commit vào repo fixture/nhánh trước; lệnh trên không chứng minh working tree chưa commit sạch.
+
+Theo [Gitleaks CLI 8.24.2](https://github.com/gitleaks/gitleaks/blob/v8.24.2/README.md#commands), `gitleaks git` đọc patch từ Git history; `gitleaks dir` đọc file thư mục. Gate này **không kiểm lịch sử**, kể cả secret thêm rồi xóa trong các commit trước HEAD. Incident/key cũ vẫn xử lý theo [runbook riêng](../../docs/engineering/devsecops/leaked-ssh-key-runbook.md); không coi gate PASS là bằng chứng đã thu hồi key hay sạch history. Nếu cần gate commit range sau này phải review contract base/merge-base và full history riêng.
+
+Scanner luôn có `--redact=100`; stdout/stderr scanner và Git được capture, không chuyển vào console kể cả khi lỗi. Raw JSON đã redact chỉ tồn tại trong temp và được dọn. Report bàn giao còn commit/scope/version và vị trí/rule/line; loại hẳn `Match`, `Secret` và metadata tự do. Mặc định lưu tại thư mục temp riêng `nt548-secret-report-*/report.json` ngoài Git; console in đường dẫn để reviewer xem. Report tồn tại sau gate (kể cả finding); người chạy dọn sau review, không commit. Fixture truyền đường dẫn temp và tự dọn tất cả. Chưa archive report lên Jenkins; Phúc cần quyết định retention/quyền đọc khi chạy thật. Không in/copy raw secret để chẩn đoán.
+
+Gate ép config `useDefault = true` trong temp, bỏ biến môi trường `GITLEAKS_*`, dùng ignore file rỗng và `--ignore-gitleaks-allow`. `.gitleaks.toml`, `.gitleaksignore` và inline allow của source không tắt gate. Với false positive: ghi rule/file/line và lý do không chứa secret, Vân đề xuất ngoại lệ nhỏ kèm fixture, Phúc review trước khi sửa config do gate sở hữu. Không thêm blanket allowlist/baseline hoặc đổi exit code để xanh. Nếu là secret thật: thu hồi/rotate trước, bỏ khỏi source, làm theo runbook rồi scan lại; redact không thay cho rotate.
+
+Kết quả/ngày và giới hạn nghiệm thu tại [CI-03 trong checklist](../../docs/evidence/README.md#5-cicd-gitops-và-vận-hành--vân-phúc-kiệt). Fixture local không xác nhận Jenkins hoặc trigger/required check đã hoạt động.
+
+## Local và CI automation
 
 `ops.ps1 test powershell` chạy bốn bộ runner mô phỏng; `ops.ps1 lint powershell` là checker source riêng. Workflow gọi cùng các entrypoint này và checker Bash. Kiểm local đạt không xác nhận một GitHub Actions run đã thành công; kết quả CI phải ghi URL/run riêng khi thực sự chạy.
 
