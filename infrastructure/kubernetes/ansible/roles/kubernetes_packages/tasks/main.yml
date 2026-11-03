@@ -12,7 +12,7 @@
   ansible.builtin.get_url:
     url: '{{ kubernetes_repository }}Release.key'
     dest: /etc/apt/keyrings/nt548-kubernetes.asc
-    checksum: 'sha256:{{ kubernetes_key_sha256 }}'
+    checksum: 'sha256:{{ kubernetes_signer_checksum }}'
     owner: root
     group: root
     mode: '0644'
