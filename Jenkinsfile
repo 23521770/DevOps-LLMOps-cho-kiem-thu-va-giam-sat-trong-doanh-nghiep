@@ -1,0 +1,40 @@
+// Job dùng "Pipeline script from SCM" để cung cấp biến scm.
+// Giai đoạn này kiểm root và RAG prototype bằng fixture/mock; không dùng AWS/model secrets hay deploy.
+pipeline {
+  agent { label 'ci-linux' }
+
+  options {
+    timeout(time: 10, unit: 'MINUTES')
+    skipDefaultCheckout()
+  }
+
+  stages {
+    stage('Checkout') {
+      steps {
+        // Lấy đúng commit và credential đọc repo do job Jenkins khai báo.
+        checkout scm
+        sh 'git rev-parse HEAD'
+      }
+    }
+
+    stage('Root Python tests') {
+      steps {
+        sh '''
+          python3 -m venv .venv
+          .venv/bin/python -m pip install --disable-pip-version-check -e '.[dev]'
+          .venv/bin/python -m pytest -q
+        '''
+      }
+    }
+
+    stage('RAG prototype tests') {
+      steps {
+        // Chỉ cài dependency của các test mock. Không tải Torch/BKAI hoặc gọi model thật.
+        sh '''
+          .venv/bin/python -m pip install --disable-pip-version-check -r ci/requirements-prototype-tests.txt
+          .venv/bin/python -m pytest -q llmops-model-eval-db-design/rag_prototype/tests
+        '''
+      }
+    }
+  }
+}

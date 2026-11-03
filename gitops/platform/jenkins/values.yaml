@@ -34,6 +34,11 @@ controller:
     - job-dsl:3732.v9a_c49a_61a_313
   # Chart mặc định kéo dependency mới nhất; dùng bản tối thiểu tương thích để giảm drift.
   installLatestPlugins: false
+  # Sau lần khởi tạo thành công, chart ghi marker trên PVC để bỏ qua init ở lần
+  # khởi động lại. Nếu init chạy lại trong cùng Pod sau Stop/Start EC2, lệnh
+  # `yes n | cp -i` của chart gặp plugin đã có trong emptyDir và trả exit 1.
+  # Đổi plugin hoặc JCasC về sau cần quy trình cập nhật có review riêng.
+  initializeOnce: true
   testEnabled: false
   # Không cấp quyền xem ConfigMap cho sidecar; JCasC nạp khi controller khởi động.
   sidecars:
