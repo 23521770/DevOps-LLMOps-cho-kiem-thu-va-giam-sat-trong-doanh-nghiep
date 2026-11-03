@@ -1,0 +1,89 @@
+---
+# Chỉ khai báo AppProject/Application; Argo CD mới render và sync Jenkins.
+- name: Kiểm kết nối đúng ba node Kubernetes
+  ansible.builtin.import_playbook: 00-preflight.yml
+
+- name: Plan, Apply hoặc Verify Jenkins Application
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  become_method: sudo
+  become_flags: '-H -n'
+  vars:
+    repo_root: "{{ (playbook_dir + '/../../../..') | realpath }}"
+    jenkins_action: "{{ jenkins_bootstrap_action | default('plan') }}"
+    kubectl: [/usr/bin/kubectl, --kubeconfig, /etc/kubernetes/admin.conf]
+    owner_query: 'jsonpath={.metadata.name}{"|"}{.metadata.labels.app\.kubernetes\.io/managed-by}'
+    manifest: |
+      {{ lookup('ansible.builtin.file', repo_root + '/gitops/bootstrap/jenkins-project.yaml', rstrip=False) }}
+      ---
+      {{ lookup('ansible.builtin.file', repo_root + '/gitops/bootstrap/jenkins-application.yaml', rstrip=False) }}
+  tasks:
+    - name: Chặn jenkins_action sai hoặc check mode
+      ansible.builtin.assert:
+        that:
+          - jenkins_action in ['plan', 'apply', 'verify']
+          - not ansible_check_mode
+        quiet: true
+    - name: Kiểm file nguồn Jenkins có trong repo WSL
+      ansible.builtin.stat:
+        path: "{{ repo_root }}/{{ item }}"
+      loop:
+        - gitops/platform/jenkins/storage/kustomization.yaml
+        - gitops/platform/jenkins/storage/persistent-volume.yaml
+        - gitops/platform/jenkins/storage/persistent-volume-claim.yaml
+        - gitops/platform/jenkins/values.yaml
+      delegate_to: localhost
+      become: false
+      register: source_files
+    - name: Chặn thiếu source để Argo render
+      ansible.builtin.assert:
+        that:
+          - (source_files.results | selectattr('stat.isreg', 'equalto', true) | list | length) == 4
+        quiet: true
+    - name: Kiểm namespace Jenkins và hai Secret đã được chuẩn bị
+      ansible.builtin.command:
+        argv: "{{ kubectl + ['-n', 'jenkins', 'get', 'secret', 'nt548-jenkins-admin', 'nt548-jenkins-tls', '-o', 'name'] }}"
+      changed_when: false
+    - name: Đọc owner hai đối tượng bootstrap nếu đã tồn tại
+      ansible.builtin.command:
+        argv: "{{ kubectl + ['-n', 'argocd', 'get', item.kind, item.name, '--ignore-not-found=true', '-o', owner_query] }}"
+      loop:
+        - {kind: appproject, name: nt548-platform-jenkins}
+        - {kind: application, name: platform-jenkins}
+      register: owners
+      changed_when: false
+    - name: Không tiếp quản Application/Project của người khác
+      ansible.builtin.assert:
+        that:
+          - item.stdout in ['', item.item.name + '|nt548-bootstrap']
+        quiet: true
+      loop: "{{ owners.results }}"
+    - name: Plan diff server-side, exit 1 nghĩa là có thay đổi
+      ansible.builtin.command:
+        argv: "{{ kubectl + ['-n', 'argocd', 'diff', '-f', '-'] }}"
+        stdin: "{{ manifest }}"
+      register: diff_result
+      changed_when: false
+      failed_when: diff_result.rc not in [0, 1]
+      when: jenkins_action == 'plan'
+    - name: Apply hai object bootstrap sau khi nguồn đã ở main
+      ansible.builtin.command:
+        argv: "{{ kubectl + ['-n', 'argocd', 'apply', '-f', '-'] }}"
+        stdin: "{{ manifest }}"
+      register: apply_result
+      changed_when: "'created' in apply_result.stdout or 'configured' in apply_result.stdout"
+      when: jenkins_action == 'apply'
+    - name: Verify Application đã có trong Argo CD
+      ansible.builtin.command:
+        argv: "{{ kubectl + ['-n', 'argocd', 'get', 'application', 'platform-jenkins', '-o', 'json'] }}"
+      register: app_state
+      changed_when: false
+      when: jenkins_action == 'verify'
+    - name: Chỉ xác nhận khai báo; Sync và Jenkins health phải kiểm sau
+      ansible.builtin.assert:
+        that:
+          - (app_state.stdout | from_json).spec.project == 'nt548-platform-jenkins'
+          - (app_state.stdout | from_json).spec.sources | length == 3
+        quiet: true
+      when: jenkins_action == 'verify'

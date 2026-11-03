@@ -1,0 +1,21 @@
+[Unit]
+Description=NT548 Jenkins inbound agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=jenkins
+Group=jenkins
+WorkingDirectory=/var/lib/jenkins-agent
+ExecStart=/usr/bin/java -Djavax.net.ssl.trustStore=/etc/jenkins-agent/truststore.p12 -Djavax.net.ssl.trustStorePassword=changeit -jar /opt/jenkins/agent.jar -url {{ controller_url }} -secret @/etc/jenkins-agent/secret -name ci-linux-1 -webSocket -workDir /var/lib/jenkins-agent
+Restart=always
+RestartSec=15
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/jenkins-agent
+
+[Install]
+WantedBy=multi-user.target

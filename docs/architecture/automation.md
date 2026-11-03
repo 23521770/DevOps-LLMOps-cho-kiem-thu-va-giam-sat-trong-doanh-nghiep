@@ -2,7 +2,7 @@
 
 **Đối chiếu source:** 27/10/2026. **Owner quy ước:** Tường Vân; owner chuyên môn review automation thuộc phần mình. **Trạng thái:** [ops.ps1](../../ops.ps1) gọi checker, S3 state, foundation shared, SSH key, tests và lint PowerShell. Checker ở `scripts/setup/`; các thư viện bootstrap/shared đã tách theo trách nhiệm trong `scripts/lib/` của từng domain. [Ansible](../../infrastructure/kubernetes/README.md#5-ansible-cụm-a-controller-inventory-và-kết-nối) có playbook OS/runtime/cluster tới bước Metrics API; kết quả local/remote và phần chưa nghiệm thu ở [checklist](../evidence/README.md). [Workflow automation quality](../../.github/workflows/automation.yml) đã có trong source; cần run CI đúng commit trước khi kết luận đạt. Xem [audit đợt 1](../archive/reports/automation-history.md#cli) và [refactor đợt 2](../archive/reports/automation-history.md#refactor).
 
-Mục tiêu là giúp thành viên tìm đúng lệnh, hiểu tác động, chạy lại được và bàn giao được. Automation giảm việc lặp bằng quy trình có thể kiểm chứng; số lượng script không phải thước đo tiến độ. Điểm bắt đầu vận hành là [danh mục script](../../scripts/README.md).
+Mục tiêu là giúp thành viên tìm đúng lệnh, hiểu tác động, chạy lại được và bàn giao được. Automation giảm việc lặp bằng quy trình có thể kiểm chứng; số lượng script không phải thước đo tiến độ. Điểm bắt đầu vận hành là [danh mục script](../../scripts/README.md). Bổ sung ngày 03/11/2026: `ops.ps1 ci` định tuyến tới script Terraform CI và script power của EC2 agent; kiểm thử route bằng CLI giả, chưa chạy AWS trong đợt này.
 
 Yêu cầu của người dùng ngày 21/10 được ghi thành quy ước trong [AGENTS.md](../../AGENTS.md): triển khai có bước tay lặp lại phải đi kèm script, hướng dẫn và kiểm tra ngay trong cùng đợt. Tài liệu thiết kế này mô tả tổ chức; AGENTS.md nhắc trợ lý thực hiện và rà soát trước khi kết thúc task.
 
@@ -18,7 +18,7 @@ Yêu cầu của người dùng ngày 21/10 được ghi thành quy ước trong
 GitHub Actions điều phối job và gọi cùng entrypoint/CLI đã dùng local. Phần tính điểm, so sánh baseline, kiểm report thuộc code Python có kiểm thử; script chỉ điều phối. Phú quyết định package và giao diện thực tế khi triển khai RAG/evaluator.
 
 ```text
-ops.ps1                                      # Điểm gọi ngắn: help/check/state/infra/key/test/lint
+ops.ps1                                      # Điểm gọi ngắn: help/check/state/infra/ci/key/test/lint
 scripts/                                      # Có: danh mục và checker dùng chung
   README.md
   setup/Test-Toolchain.ps1                     # Source checker chính
@@ -49,6 +49,11 @@ infrastructure/terraform/enviroment/shared/  # Có: điều phối network/compu
   scripts/lib/Shared.Ec2Status.ps1
   scripts/README.md
   tests/Test-SharedInfrastructureScripts.ps1
+infrastructure/terraform/enviroment/ci/      # Terraform state riêng cho EC2 CI agent
+  scripts/Invoke-CiInfrastructure.ps1       # Plan/Apply/Verify/Outputs
+  scripts/Set-CiAgentPower.ps1               # Status/Start/Stop; WhatIf chỉ đọc
+  tests/Test-CiInfrastructure.ps1
+  tests/Test-CiPower.ps1
 infrastructure/kubernetes/                   # Probe node, Ansible bootstrap và lab học
   scripts/linux/check-node-prerequisites.sh
   README.md                                  # Một hướng dẫn vận hành cho domain
@@ -107,11 +112,11 @@ Giữ nguyên `infrastructure/terraform/module`, `enviroment` và `docs/engineer
 
 ### 1.1. Tên ngắn cho người chạy, source cạnh domain
 
-Thành viên bắt đầu bằng `pwsh -NoProfile -File ./ops.ps1 help`. Những tên `state verify`, `infra plan`, `infra status`, `key create` diễn tả công việc; người dùng không cần nhớ đường dẫn sâu. `ops.ps1` là tiện ích dùng chung, không sở hữu tài nguyên hoặc thay thế validation của script domain.
+Thành viên bắt đầu bằng `pwsh -NoProfile -File ./ops.ps1 help`. Những tên `state verify`, `infra plan`, `infra status`, `ci plan`, `ci status`, `key create` diễn tả công việc; người dùng không cần nhớ đường dẫn sâu. `ops.ps1` là tiện ích dùng chung, không sở hữu tài nguyên hoặc thay thế validation của script domain.
 
 Ví dụ luồng gọi: `ops.ps1 infra plan -PlanName shared.tfplan` → `Invoke-SharedInfrastructure.ps1 -Action Plan -PlanName shared.tfplan` → loader `SharedInfrastructure.Common.ps1` → `lib/Shared.*.ps1` → Terraform. Một tác vụ có đúng một implementation; điểm gọi ngắn không sao chép account guard, logic state, saved plan hoặc receipt.
 
-Không có tham số hoặc thiếu action ở state/infra/key/test chỉ hiện help. `check` không có action chạy checker local với mặc định của checker. `infra apply` bắt buộc ghi `-PlanName`, gọi đúng Apply và giữ kiểm receipt/hash; không tự Plan rồi Apply. Tùy chọn không thuộc task bị từ chối thay vì bỏ qua. `-WhatIf` chỉ được chuyển cho `key create`, không đại diện dry-run của Terraform hoặc toàn hệ thống. Các lệnh nâng cao như `-BootstrapPath`, `-RootPath`, `-BackupDirectory` tiếp tục dùng entrypoint domain theo README.
+Không có tham số hoặc thiếu action ở state/infra/ci/key/test chỉ hiện help. `check` không có action chạy checker local với mặc định của checker. `infra apply` và `ci apply` bắt buộc ghi `-PlanName`; script domain kiểm receipt/hash và không tự Plan rồi Apply. Tùy chọn không thuộc task bị từ chối thay vì bỏ qua. `-WhatIf` chỉ chuyển cho `key create` hoặc `ci status/start/stop`; nó không đại diện dry-run của Terraform. Các lệnh nâng cao như `-BootstrapPath`, `-RootPath`, `-BackupDirectory` tiếp tục dùng entrypoint domain theo README.
 
 Đợt 2 chuyển checker vào `scripts/setup/`, giữ shim đường dẫn cũ và tách thư viện vào `lib/` cạnh domain. Hai file Common trở thành loader; entrypoint `Invoke-*` và cách chép probe lên EC2 giữ nguyên. Đường tính repo root của backup được cập nhật theo vị trí mới và có test chặn backup trong repo. Không di chuyển state, backend, inputs, key, Terraform root hoặc module.
 

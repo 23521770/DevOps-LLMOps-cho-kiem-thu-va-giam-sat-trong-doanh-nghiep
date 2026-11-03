@@ -1,0 +1,213 @@
+---
+# Chuẩn bị storage và hai Secret trước khi Argo CD sync chart Jenkins.
+# Plan không ghi; Apply tạo một lần; Verify chỉ đọc. Không đưa password/JKS vào Git.
+- name: Kiểm kết nối đúng ba node Kubernetes
+  ansible.builtin.import_playbook: 00-preflight.yml
+
+- name: Chuẩn bị local PV trên worker-2
+  hosts: worker-2
+  gather_facts: false
+  become: true
+  become_method: sudo
+  become_flags: '-H -n'
+  vars:
+    jenkins_action: "{{ jenkins_prepare_action | default('plan') }}"
+    home_path: /var/lib/nt548/jenkins-home
+  tasks:
+    - name: Chỉ nhận Plan, Apply hoặc Verify
+      ansible.builtin.assert:
+        that:
+          - jenkins_action in ['plan', 'apply', 'verify']
+          - not ansible_check_mode
+        quiet: true
+    - name: Đọc label và private IP của worker chứa volume
+      ansible.builtin.command:
+        argv: [/usr/bin/kubectl, --kubeconfig, /etc/kubernetes/admin.conf, get, node, worker-2, -o, json]
+      delegate_to: control-plane
+      register: node_raw
+      changed_when: false
+    - name: Chặn nếu node không đúng vị trí đã pin trong PV/Jenkins URL
+      ansible.builtin.assert:
+        that:
+          - (node_raw.stdout | from_json).metadata.labels['kubernetes.io/hostname'] == 'worker-2'
+          - "'10.50.0.15' in ((node_raw.stdout | from_json).status.addresses | selectattr('type', 'equalto', 'InternalIP') | map(attribute='address') | list)"
+        fail_msg: "Worker-2 hoặc private IP đã đổi; sửa PV, values và TLS trước khi tiếp tục."
+        quiet: true
+    - name: Kiểm thư mục Jenkins home trên worker
+      ansible.builtin.stat:
+        path: "{{ home_path }}"
+      register: home_stat
+    - name: Plan tác động storage
+      ansible.builtin.debug:
+        msg: "{{ 'READY' if home_stat.stat.exists else 'WOULD_CREATE' }} {{ home_path }} trên worker-2; local PV 8Gi dùng root EBS của worker."
+      when: jenkins_action == 'plan'
+    - name: Tạo thư mục local PV cho UID 1000 của Jenkins
+      ansible.builtin.file:
+        path: "{{ home_path }}"
+        state: directory
+        owner: '1000'
+        group: '1000'
+        mode: '0700'
+      when: jenkins_action == 'apply'
+    - name: Verify thư mục đã có và thuộc UID 1000
+      ansible.builtin.assert:
+        that:
+          - home_stat.stat.isdir | default(false)
+          - home_stat.stat.uid | default(-1) == 1000
+        quiet: true
+      when: jenkins_action == 'verify'
+
+- name: Chuẩn bị namespace, admin credential và TLS cho controller
+  hosts: control-plane
+  gather_facts: false
+  become: true
+  become_method: sudo
+  become_flags: '-H -n'
+  vars:
+    jenkins_action: "{{ jenkins_prepare_action | default('plan') }}"
+    bootstrap_dir: /var/lib/nt548/jenkins-bootstrap
+    kubectl: [/usr/bin/kubectl, --kubeconfig, /etc/kubernetes/admin.conf]
+    secret_owner_query: 'jsonpath={.metadata.name}{"|"}{.metadata.labels.app\.kubernetes\.io/managed-by}'
+    local_dir: "{{ lookup('env', 'HOME') }}/.local/share/nt548/jenkins"
+  tasks:
+    - name: Kiểm namespace Jenkins
+      ansible.builtin.command:
+        argv: "{{ kubectl + ['get', 'namespace', 'jenkins', '--ignore-not-found=true', '-o', 'name'] }}"
+      register: namespace_state
+      changed_when: false
+    - name: Kiểm tên và nhãn sở hữu của hai Secret, không đọc dữ liệu
+      ansible.builtin.command:
+        argv: "{{ kubectl + ['-n', 'jenkins', 'get', 'secret', item, '--ignore-not-found=true', '-o', secret_owner_query] }}"
+      loop: [nt548-jenkins-admin, nt548-jenkins-tls]
+      register: secrets_state
+      changed_when: false
+      when: namespace_state.stdout != ''
+    - name: Chặn Secret cùng tên không thuộc bootstrap của đồ án
+      ansible.builtin.assert:
+        that:
+          - item.stdout in ['', item.item + '|nt548-jenkins-bootstrap']
+        fail_msg: "Secret cùng tên không có owner; dừng để đối chiếu, không ghi đè."
+        quiet: true
+      loop: "{{ secrets_state.results | default([]) }}"
+      when: not (item.skipped | default(false))
+    - name: Kiểm các file bí mật hiện có ngoài Git
+      ansible.builtin.stat:
+        path: "{{ bootstrap_dir }}/{{ item }}"
+      loop: [admin-password, keystore-password, keystore.jks, jenkins.crt]
+      register: bootstrap_files
+    - name: Plan phạm vi tạo trên control plane
+      ansible.builtin.debug:
+        msg: "Namespace {{ 'đã có' if namespace_state.stdout else 'sẽ tạo' }}; Secret admin/TLS và JKS chỉ tạo khi thiếu; file giữ tại {{ bootstrap_dir }} ngoài Git."
+      when: jenkins_action == 'plan'
+    - name: Tạo namespace Jenkins trước khi tạo Secret
+      ansible.builtin.command:
+        argv: "{{ kubectl + ['create', 'namespace', 'jenkins'] }}"
+      when: jenkins_action == 'apply' and namespace_state.stdout == ''
+    - name: Cài keytool để tạo keystore TLS
+      ansible.builtin.apt:
+        name: openjdk-21-jre-headless
+        state: present
+        update_cache: true
+      when: jenkins_action == 'apply'
+    - name: Tạo thư mục lưu khóa trên control plane
+      ansible.builtin.file:
+        path: "{{ bootstrap_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0700'
+      when: jenkins_action == 'apply'
+    - name: Sinh password admin một lần
+      ansible.builtin.shell: "umask 077; printf %s \"$(openssl rand -hex 24)\" > {{ bootstrap_dir }}/admin-password"
+      args:
+        creates: "{{ bootstrap_dir }}/admin-password"
+      no_log: true
+      when: jenkins_action == 'apply'
+    - name: Sinh password keystore một lần
+      ansible.builtin.shell: "umask 077; printf %s \"$(openssl rand -hex 24)\" > {{ bootstrap_dir }}/keystore-password"
+      args:
+        creates: "{{ bootstrap_dir }}/keystore-password"
+      no_log: true
+      when: jenkins_action == 'apply'
+    - name: Tạo keystore self-signed có SAN đúng private IP worker-2
+      ansible.builtin.shell: >-
+        password="$(cat {{ bootstrap_dir }}/keystore-password)";
+        keytool -genkeypair -alias nt548-jenkins -keyalg RSA -keysize 3072
+        -validity 365 -dname CN=10.50.0.15 -ext SAN=ip:10.50.0.15,ip:127.0.0.1,dns:localhost
+        -storetype JKS -keystore {{ bootstrap_dir }}/keystore.jks
+        -storepass "$password" -keypass "$password" -noprompt
+      args:
+        creates: "{{ bootstrap_dir }}/keystore.jks"
+      no_log: true
+      when: jenkins_action == 'apply'
+    - name: Xuất chứng chỉ công khai để agent xác minh TLS
+      ansible.builtin.shell: >-
+        keytool -exportcert -rfc -alias nt548-jenkins
+        -keystore {{ bootstrap_dir }}/keystore.jks
+        -storepass "$(cat {{ bootstrap_dir }}/keystore-password)"
+        -file {{ bootstrap_dir }}/jenkins.crt
+      args:
+        creates: "{{ bootstrap_dir }}/jenkins.crt"
+      no_log: true
+      when: jenkins_action == 'apply'
+    - name: Kiểm Secret admin hiện có
+      ansible.builtin.command:
+        argv: "{{ kubectl + ['-n', 'jenkins', 'get', 'secret', 'nt548-jenkins-admin', '--ignore-not-found=true', '-o', 'name'] }}"
+      register: admin_state
+      changed_when: false
+      when: jenkins_action == 'apply'
+    - name: Tạo Secret admin từ file ngoài Git
+      ansible.builtin.command:
+        argv: "{{ kubectl + ['-n', 'jenkins', 'create', 'secret', 'generic', 'nt548-jenkins-admin', '--from-literal=jenkins-admin-user=admin', '--from-file=jenkins-admin-password=' + bootstrap_dir + '/admin-password'] }}"
+      no_log: true
+      when: jenkins_action == 'apply' and admin_state.stdout == ''
+    - name: Kiểm Secret TLS hiện có
+      ansible.builtin.command:
+        argv: "{{ kubectl + ['-n', 'jenkins', 'get', 'secret', 'nt548-jenkins-tls', '--ignore-not-found=true', '-o', 'name'] }}"
+      register: tls_state
+      changed_when: false
+      when: jenkins_action == 'apply'
+    - name: Tạo Secret TLS từ JKS ngoài Git
+      ansible.builtin.command:
+        argv: "{{ kubectl + ['-n', 'jenkins', 'create', 'secret', 'generic', 'nt548-jenkins-tls', '--from-file=jenkins-jks-file=' + bootstrap_dir + '/keystore.jks', '--from-file=https-jks-password=' + bootstrap_dir + '/keystore-password'] }}"
+      no_log: true
+      when: jenkins_action == 'apply' and tls_state.stdout == ''
+    - name: Gắn nhãn sở hữu cho Secret do bootstrap tạo
+      ansible.builtin.command:
+        argv: "{{ kubectl + ['-n', 'jenkins', 'label', 'secret', item, 'app.kubernetes.io/managed-by=nt548-jenkins-bootstrap', '--overwrite=true'] }}"
+      loop: [nt548-jenkins-admin, nt548-jenkins-tls]
+      when: jenkins_action == 'apply'
+      changed_when: false
+    - name: Tạo thư mục local WSL để nhận chứng chỉ và password
+      ansible.builtin.file:
+        path: "{{ local_dir }}"
+        state: directory
+        mode: '0700'
+      delegate_to: localhost
+      become: false
+      when: jenkins_action == 'apply'
+    - name: Tải chứng chỉ công khai và password admin về WSL ngoài repo
+      ansible.builtin.fetch:
+        src: "{{ bootstrap_dir }}/{{ item.remote }}"
+        dest: "{{ local_dir }}/{{ item.local }}"
+        flat: true
+      loop:
+        - {remote: jenkins.crt, local: cert.pem}
+        - {remote: admin-password, local: admin-password}
+      no_log: true
+      when: jenkins_action == 'apply'
+    - name: Giới hạn quyền file password local
+      ansible.builtin.file:
+        path: "{{ local_dir }}/admin-password"
+        mode: '0600'
+      delegate_to: localhost
+      become: false
+      when: jenkins_action == 'apply'
+    - name: Verify hai Secret đúng owner và đủ file ngoài Git
+      ansible.builtin.assert:
+        that:
+          - namespace_state.stdout == 'namespace/jenkins'
+          - (secrets_state.results | selectattr('stdout', 'search', '\\|nt548-jenkins-bootstrap$') | list | length) == 2
+          - (bootstrap_files.results | selectattr('stat.exists', 'equalto', true) | list | length) == 4
+        quiet: true
+      when: jenkins_action == 'verify'
