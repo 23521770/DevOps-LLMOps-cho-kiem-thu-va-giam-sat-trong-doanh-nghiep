@@ -29,9 +29,22 @@ if ($operation -eq 'plan' -and $argsList -match '^-out=') {
     exit 2
 }
 if ($operation -eq 'show') {
-    if ($env:NT548_CI_BAD_PLAN -eq '1') { $resource = 'aws_instance.nodes' }
-    else { $resource = 'aws_instance.agent' }
-    @{ resource_changes = @(@{ mode='managed'; address=$resource; change=@{ actions=@('create') } }) } | ConvertTo-Json -Depth 8 -Compress
+    if ($env:NT548_CI_ROTATE_PLAN -eq '1') {
+        $common = @{ security_group_id='sg-0123456789abcdef0'; ip_protocol='tcp'; from_port=22; to_port=22; description='SSH from approved admin CIDR' }
+        $old = $common.Clone(); $old.cidr_ipv4 = '198.51.100.10/32'
+        $new = $common.Clone(); $new.cidr_ipv4 = '198.51.100.11/32'
+        $changes = @(
+            @{ mode='managed'; type='aws_vpc_security_group_ingress_rule'; name='admin_ssh'; index='198.51.100.10/32'; address='aws_vpc_security_group_ingress_rule.admin_ssh["198.51.100.10/32"]'; change=@{ actions=@('delete'); before=$old } },
+            @{ mode='managed'; type='aws_vpc_security_group_ingress_rule'; name='admin_ssh'; index='198.51.100.11/32'; address='aws_vpc_security_group_ingress_rule.admin_ssh["198.51.100.11/32"]'; change=@{ actions=@('create'); after=$new } }
+        )
+        if ($env:NT548_CI_BAD_PLAN -eq '1') { $changes += @{ mode='managed'; address='aws_instance.agent'; change=@{ actions=@('delete') } } }
+        @{ resource_changes = $changes } | ConvertTo-Json -Depth 8 -Compress
+    }
+    else {
+        if ($env:NT548_CI_BAD_PLAN -eq '1') { $resource = 'aws_instance.nodes' }
+        else { $resource = 'aws_instance.agent' }
+        @{ resource_changes = @(@{ mode='managed'; address=$resource; change=@{ actions=@('create') } }) } | ConvertTo-Json -Depth 8 -Compress
+    }
 }
 if ($operation -eq 'output') {
     @{ agent = @{ value = @{ instance_id = 'i-fixture'; private_ip = '10.50.0.66'; public_ip = '54.255.87.142'; ssh_user = 'ubuntu' } } } | ConvertTo-Json -Depth 8 -Compress
@@ -57,16 +70,29 @@ try {
     if ((Invoke-Case 'Apply') -ne 1) { throw 'Source đổi sau Plan vẫn Apply được.' }
     if ((Invoke-Case 'Plan') -ne 0 -or (Invoke-Case 'Apply') -ne 0) { throw 'Plan/Apply hợp lệ không đạt.' }
     if ((Invoke-Case 'Apply') -ne 1) { throw 'Saved plan dùng lại sau Apply.' }
+    $env:NT548_CI_ROTATE_PLAN = '1'
+    if ((Invoke-Case 'Plan') -ne 1) { throw 'Rotation không cờ vẫn được Plan.' }
+    $env:NT548_CI_BAD_PLAN = '1'
+    & $shell -NoProfile -File $entry -RootPath $root -Action Plan -RotateAdminCidr 2>&1 | Out-String | Out-Null
+    if ($LASTEXITCODE -ne 1) { throw 'Rotation kèm xóa EC2 không bị chặn.' }
+    $env:NT548_CI_BAD_PLAN = '0'
+    & $shell -NoProfile -File $entry -RootPath $root -Action Plan -RotateAdminCidr 2>&1 | Out-String | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Plan xoay /32 hợp lệ không đạt.' }
+    if ((Invoke-Case 'Apply') -ne 1) { throw 'Apply thiếu cờ RotateAdminCidr vẫn chạy.' }
+    & $shell -NoProfile -File $entry -RootPath $root -Action Apply -RotateAdminCidr 2>&1 | Out-String | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Apply xoay /32 hợp lệ không đạt.' }
+    & $shell -NoProfile -File $entry -RootPath $root -Action Verify -RotateAdminCidr 2>&1 | Out-String | Out-Null
+    if ($LASTEXITCODE -ne 1) { throw 'Verify nhận nhầm cờ RotateAdminCidr.' }
     $outputJson = & $shell -NoProfile -File $entry -RootPath $root -Action Outputs
     if ($LASTEXITCODE -ne 0 -or (($outputJson -join "`n" | ConvertFrom-Json).agent.value.instance_id) -ne 'i-fixture') {
         throw 'Outputs không in JSON của Terraform.'
     }
     $calls = @(Get-Content $env:NT548_CI_FIXTURE_LOG)
-    if ((@($calls | Where-Object { $_ -eq 'apply' })).Count -ne 1) { throw 'Terraform Apply đã được gọi sai số lần.' }
-    Write-Host '[PASS] CI Plan/Apply guard, thay source, chống replay và Outputs với CLI giả.'
+    if ((@($calls | Where-Object { $_ -eq 'apply' })).Count -ne 2) { throw 'Terraform Apply đã được gọi sai số lần.' }
+    Write-Host '[PASS] CI Plan/Apply guard, xoay SSH /32, thay source, chống replay và Outputs với CLI giả.'
     exit 0
 }
 finally {
     $env:PATH = $previousPath
-    Remove-Item Env:NT548_CI_FIXTURE_LOG,Env:NT548_CI_FIXTURE_ROOT,Env:NT548_CI_BAD_PLAN -ErrorAction SilentlyContinue
+    Remove-Item Env:NT548_CI_FIXTURE_LOG,Env:NT548_CI_FIXTURE_ROOT,Env:NT548_CI_BAD_PLAN,Env:NT548_CI_ROTATE_PLAN -ErrorAction SilentlyContinue
 }

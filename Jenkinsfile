@@ -39,7 +39,8 @@ pipeline {
         // Chỉ cài dependency của các test mock. Không tải Torch/BKAI hoặc gọi model thật.
         sh '''
           .venv/bin/python -m pip install --disable-pip-version-check -r ci/requirements-prototype-tests.txt
-          .venv/bin/python -m pytest -q llmops-model-eval-db-design/rag_prototype/tests
+          # Cho cả test con gọi python -m tìm thấy package RAG trong source checkout.
+          PYTHONPATH="$PWD/llmops-model-eval-db-design" .venv/bin/python -m pytest -q llmops-model-eval-db-design/rag_prototype/tests
         '''
       }
     }

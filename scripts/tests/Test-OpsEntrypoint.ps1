@@ -22,7 +22,7 @@ $script:passed = 0
 $script:failed = 0
 
 $fakeChild = @'
-param($Action, $Scope, $OutputFormat, $PlanName, [Alias('Profile')]$AwsProfile, $Region, $KeyPath, $AnalyzerPath, [switch]$RotateAdminCidr, [switch]$WhatIf)
+param($Action, $Scope, $OutputFormat, $PlanName, [Alias('Profile')]$AwsProfile, $Region, $KeyPath, $AnalyzerPath, [switch]$RotateAdminCidr, [switch]$UseWslTerraform, [switch]$WhatIf)
 $name = [IO.Path]::GetFileName($PSCommandPath)
 $record = @{ entry = $name; parameters = $PSBoundParameters }
 [IO.File]::AppendAllText($env:NT548_OPS_TEST_LOG, ($record | ConvertTo-Json -Depth 5 -Compress) + [Environment]::NewLine)
@@ -156,6 +156,14 @@ try {
             Assert-Result ($calls[0].parameters.PlanName -eq 'ci-agent.tfplan') 'Mất tên CI plan.'
             Assert-Result ($calls[0].parameters.AwsProfile -eq 'fixture profile') 'Mất profile CI.'
         }
+        Invoke-Case "ci $action chuyển cờ xoay SSH /32" @('ci', $action, '-PlanName', 'ci-admin-ip.tfplan', '-RotateAdminCidr') -ExpectedEntries @('Invoke-CiInfrastructure.ps1') -Check {
+            param($calls, $output)
+            Assert-Result ($calls[0].parameters.RotateAdminCidr.IsPresent) 'Mất cờ xoay CI.'
+        }
+        Invoke-Case "ci $action chuyển chế độ Terraform WSL" @('ci', $action, '-PlanName', 'ci-admin-ip.tfplan', '-UseWslTerraform') -ExpectedEntries @('Invoke-CiInfrastructure.ps1') -Check {
+            param($calls, $output)
+            Assert-Result ($calls[0].parameters.UseWslTerraform.IsPresent) 'Mất cờ Terraform WSL.'
+        }
     }
     foreach ($action in @('verify', 'outputs')) {
         Invoke-Case "ci $action gọi script Terraform CI" @('ci', $action) -ExpectedEntries @('Invoke-CiInfrastructure.ps1') -Check {
@@ -174,6 +182,9 @@ try {
     Invoke-Case 'ci apply thiếu plan bị chặn trước khi gọi AWS' @('ci', 'apply') -ExpectedExit 1
     Invoke-Case 'ci plan không nhận WhatIf' @('ci', 'plan', '-WhatIf') -ExpectedExit 1
     Invoke-Case 'ci verify không nhận PlanName' @('ci', 'verify', '-PlanName', 'wrong.tfplan') -ExpectedExit 1
+    Invoke-Case 'ci verify không nhận RotateAdminCidr' @('ci', 'verify', '-RotateAdminCidr') -ExpectedExit 1
+    Invoke-Case 'ci status không nhận RotateAdminCidr' @('ci', 'status', '-RotateAdminCidr') -ExpectedExit 1
+    Invoke-Case 'ci status không nhận UseWslTerraform' @('ci', 'status', '-UseWslTerraform') -ExpectedExit 1
     Invoke-Case 'ci stop không nhận PlanName' @('ci', 'stop', '-PlanName', 'wrong.tfplan') -ExpectedExit 1
     Invoke-Case 'ci không nhận action khác' @('ci', 'destroy') -ExpectedExit 1
     Invoke-Case 'ci giữ exit code lỗi của script domain' @('ci', 'verify') -ExpectedExit 42 -Fixture @{ 'Invoke-CiInfrastructure.ps1' = 42 } -ExpectedEntries @('Invoke-CiInfrastructure.ps1')
