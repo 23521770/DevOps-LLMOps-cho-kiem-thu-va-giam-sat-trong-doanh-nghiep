@@ -1,0 +1,41 @@
+---
+# Kubelet trên worker kéo image private của nhóm từ ECR bằng credential provider chính thức.
+# artifacts.k8s.io chưa có bản 1.36.x được promote; v1.37.0 dùng API exec
+# credentialprovider.kubelet.k8s.io/v1 (GA từ Kubernetes 1.26) nên tương thích kubelet 1.36.5.
+# Checksum lấy từ file .sha256 cùng release và đã đối chiếu với binary tải về.
+# Checksum công khai để xác minh binary tải về; không phải secret.
+ecr_credential_provider_version: v1.37.0
+ecr_credential_provider_url: https://artifacts.k8s.io/binaries/cloud-provider-aws/v1.37.0/linux/amd64/ecr-credential-provider-linux-amd64
+ecr_provider_checksum: 842e0fd8159f5ed8df2f38e6521e1e4f0a1ee80cf1e1ac119bbf20bf9c20681c
+
+# Tên binary phải trùng tên provider trong CredentialProviderConfig.
+ecr_credential_provider_name: ecr-credential-provider
+ecr_credential_provider_bin_dir: /usr/local/libexec/kubelet/credential-providers
+ecr_credential_provider_config: /etc/kubernetes/credential-providers/ecr.yaml
+# Chỉ dùng khi provider không trả cacheDuration; ECR token có hạn 12 giờ.
+ecr_credential_provider_cache_duration: 12h
+
+# Repository duy nhất kubelet được gọi provider; quyền thật nằm ở IAM theo ARN repository.
+# ecr_account_id và ecr_region lấy từ inventory hosts.yml đã đối soát với account thật.
+ecr_pull_repository: nt548-g5-rag-api
+ecr_registry: "{{ ecr_account_id | string }}.dkr.ecr.{{ ecr_region }}.amazonaws.com"
+# Terraform enviroment/shared tạo profile này khi enable_worker_ecr_pull = true.
+ecr_pull_instance_profile: nt548-g5-worker-ecr-pull
+
+# Unit kubeadm của gói deb đọc KUBELET_EXTRA_ARGS từ file này; kubeadm không ghi đè nó.
+# Gói kubelet của pkgs.k8s.io cài sẵn file với đúng nội dung mặc định dưới đây (conffile),
+# nên Rollback trả về nội dung đó thay vì xóa file.
+ecr_kubelet_env_file: /etc/default/kubelet
+ecr_kubelet_env_default: "KUBELET_EXTRA_ARGS=\n"
+ecr_kubelet_dropin: /usr/lib/systemd/system/kubelet.service.d/10-kubeadm.conf
+ecr_managed_marker: 'NT548-MANAGED: ecr-image-pull'
+ecr_kubelet_flag_args:
+  - "--image-credential-provider-config={{ ecr_credential_provider_config }}"
+  - "--image-credential-provider-bin-dir={{ ecr_credential_provider_bin_dir }}"
+
+# Unit kubelet dùng Restart=always, RestartSec=10: systemd báo active ngay cả khi kubelet sắp thoát,
+# và Node vẫn Ready thêm khoảng 40-50 giây. Sau restart phải đợi healthz rồi theo dõi lâu hơn RestartSec.
+ecr_kubelet_healthz_url: http://127.0.0.1:10248/healthz
+ecr_kubelet_health_retries: 24
+ecr_kubelet_health_delay: 5
+ecr_kubelet_stable_seconds: 20

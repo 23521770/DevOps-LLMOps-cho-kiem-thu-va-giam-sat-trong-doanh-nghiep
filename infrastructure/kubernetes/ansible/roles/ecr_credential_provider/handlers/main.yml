@@ -1,0 +1,7 @@
+---
+# Restart kubelet không dừng container đang chạy; node có thể NotReady ngắn trong lúc khởi động lại.
+- name: Khởi động lại kubelet để nạp credential provider
+  ansible.builtin.systemd_service:
+    name: kubelet
+    state: restarted
+  when: ecr_pull_action in ['apply', 'rollback']

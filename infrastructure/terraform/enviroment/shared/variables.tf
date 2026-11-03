@@ -31,6 +31,25 @@ variable "admin_ipv4_cidrs" {
   nullable    = false
 }
 
+variable "enable_worker_ecr_pull" {
+  description = "Gắn instance profile chỉ pull ECR cho hai worker; giữ false tới khi review Plan."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+variable "ecr_pull_repository_name" {
+  description = "Repository ECR đã có mà kubelet trên worker được pull image."
+  type        = string
+  default     = "nt548-g5-rag-api"
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^[a-z0-9]+([._-][a-z0-9]+)*(/[a-z0-9]+([._-][a-z0-9]+)*)*$", var.ecr_pull_repository_name))
+    error_message = "Tên repository ECR không hợp lệ hoặc chứa wildcard."
+  }
+}
+
 variable "ssh_public_key_path" {
   description = "Đường dẫn public key mới ngoài repo; có thể đổi trong terraform.tfvars local."
   type        = string

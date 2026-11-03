@@ -25,4 +25,7 @@ module "compute" {
 
   # Chỉ đọc file .pub trên máy người chạy; không đọc hoặc tạo private key.
   ssh_public_key = file(pathexpand(var.ssh_public_key_path))
+
+  # Mặc định không đổi gì; bật enable_worker_ecr_pull trong terraform.tfvars local sau khi review.
+  worker_ecr_pull_repository_arn = var.enable_worker_ecr_pull ? "arn:aws:ecr:${var.aws_region}:${var.aws_account_id}:repository/${var.ecr_pull_repository_name}" : null
 }

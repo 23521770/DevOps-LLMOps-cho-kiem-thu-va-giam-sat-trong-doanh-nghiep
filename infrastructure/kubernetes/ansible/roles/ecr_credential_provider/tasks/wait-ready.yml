@@ -1,0 +1,53 @@
+---
+# Chỉ đọc; dùng sau restart và trong Verify. Kubelet thoát ngay khi không nạp được credential provider,
+# nhưng systemd vẫn báo active (Restart=always) và Node vẫn Ready vài chục giây. Vì vậy kiểm healthz,
+# rồi theo dõi PID/NRestarts lâu hơn RestartSec trước khi sang worker kế tiếp.
+- name: Đợi healthz cục bộ của kubelet trả ok
+  ansible.builtin.uri:
+    url: "{{ ecr_kubelet_healthz_url }}"
+    return_content: true
+    timeout: 5
+  register: ecr_kubelet_health
+  until: (ecr_kubelet_health.content | default('') | trim) == 'ok'
+  retries: "{{ ecr_kubelet_health_retries }}"
+  delay: "{{ ecr_kubelet_health_delay }}"
+
+- name: Chụp trạng thái kubelet ngay sau healthz
+  ansible.builtin.include_tasks: kubelet-state.yml
+
+- name: Giữ PID và số lần restart để so sau khoảng theo dõi
+  ansible.builtin.set_fact:
+    ecr_kubelet_first: {pid: "{{ ecr_kubelet_pid }}", restarts: "{{ ecr_kubelet_restarts }}"}
+
+- name: Theo dõi lâu hơn RestartSec của unit kubelet
+  ansible.builtin.pause:
+    seconds: "{{ ecr_kubelet_stable_seconds }}"
+  when: ecr_kubelet_stable_seconds | int > 0
+
+- name: Chụp lại trạng thái kubelet sau khoảng theo dõi
+  ansible.builtin.include_tasks: kubelet-state.yml
+
+- name: Chặn sang worker kế tiếp nếu kubelet tự restart hoặc chạy sai cờ
+  ansible.builtin.assert:
+    that:
+      - ecr_kubelet_running | bool
+      - ecr_kubelet_pid | int == ecr_kubelet_first.pid | int
+      - ecr_kubelet_restarts | int == ecr_kubelet_first.restarts | int
+      - ecr_kubelet_flags == (([] if ecr_pull_action == 'rollback' else ecr_kubelet_flag_args) | sort)
+    fail_msg: >-
+      {{ inventory_hostname }}: kubelet không ổn định hoặc chạy sai cờ (PID {{ ecr_kubelet_first.pid }} -> {{ ecr_kubelet_pid }},
+      NRestarts {{ ecr_kubelet_first.restarts }} -> {{ ecr_kubelet_restarts }}, cờ {{ ecr_kubelet_flags }}).
+      Dừng trước worker kế tiếp; xem journalctl -u kubelet và chạy ecr_image_pull_action=rollback nếu cần.
+    quiet: true
+
+- name: Đợi Node Ready từ API server
+  ansible.builtin.command:
+    argv: [/usr/bin/kubectl, --kubeconfig=/etc/kubernetes/admin.conf, get, node, "{{ inventory_hostname }}", -o, json]
+  delegate_to: "{{ groups.control_plane | first }}"
+  register: ecr_node_read
+  changed_when: false
+  retries: 24
+  delay: 5
+  until: >-
+    ((ecr_node_read.stdout | default('', true) or '{}') | from_json).status.conditions | default([])
+    | selectattr('type', 'equalto', 'Ready') | selectattr('status', 'equalto', 'True') | list | length == 1

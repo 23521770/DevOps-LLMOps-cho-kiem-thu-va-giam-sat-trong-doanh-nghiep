@@ -15,3 +15,8 @@ output "nodes" {
   description = "Ba EC2 để SSH và bàn giao cho bước bootstrap Kubernetes."
   value       = module.compute.nodes
 }
+
+output "worker_ecr_pull" {
+  description = "Instance profile chỉ pull ECR của hai worker cho playbook 69; null khi chưa bật."
+  value       = module.compute.worker_ecr_pull
+}
