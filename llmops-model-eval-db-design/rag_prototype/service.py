@@ -11,7 +11,8 @@ from pydantic import BaseModel, Field, field_validator
 
 from .config import RAGConfig
 from .observability import Telemetry
-from .pipeline import RAGPipeline
+from .pipeline import RAGPipeline, RETRIEVER_VERSION
+from .generator import PROMPT_VERSION
 
 for stream in (sys.stdout, sys.stderr):
     if hasattr(stream, "reconfigure"):
@@ -47,8 +48,9 @@ async def lifespan(app: FastAPI):
     try:
         telemetry = Telemetry()
         config = RAGConfig()
+        if not config.kb_manifest_path:
+            raise ValueError("API cần KB_MANIFEST_PATH đã ready; chạy CLI --action ingest trước.")
         pipeline = RAGPipeline(config, telemetry=telemetry)
-        pipeline.ingest_sample(progress=False)
         app.state.telemetry = telemetry
         app.state.pipeline = pipeline
         app.state.ready = True
@@ -81,16 +83,31 @@ def live():
 def ready(request: Request):
     if not getattr(request.app.state, "ready", False):
         raise HTTPException(status_code=503, detail="Service chưa hoàn tất khởi tạo.")
-    return {"status": "ready"}
+    pipeline = request.app.state.pipeline
+    try:
+        # Probe chỉ kiểm count/snapshot, không gọi model hoặc quét toàn bộ payload.
+        count = pipeline.vector_store.client.count(pipeline.collection_name,
+            count_filter=pipeline.vector_store._snapshot_filter(), exact=True, timeout=2).count
+        if count != pipeline.ingestion_summary["chunks"]:
+            raise RuntimeError("count mismatch")
+    except Exception:
+        raise HTTPException(status_code=503, detail="KB snapshot chưa sẵn sàng.") from None
+    return {"status": "ready", "snapshot_id": pipeline.snapshot_id}
 
 
 @app.get("/version")
 def version(request: Request):
     telemetry = getattr(request.app.state, "telemetry", None)
+    pipeline = getattr(request.app.state, "pipeline", None)
     return {
         "service": "rag-api",
         "environment": telemetry.environment if telemetry else os.getenv("ENVIRONMENT", "dev"),
         "release_id": telemetry.release_id if telemetry else os.getenv("RELEASE_ID", "local"),
+        "snapshot_id": pipeline.snapshot_id if pipeline else None,
+        "collection": pipeline.collection_name if pipeline else None,
+        "model_version": pipeline._model_version() if pipeline else None,
+        "prompt_version": PROMPT_VERSION,
+        "retriever_version": RETRIEVER_VERSION,
     }
 
 

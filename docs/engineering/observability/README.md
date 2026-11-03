@@ -37,7 +37,7 @@ Trace/log mặc định **không ghi câu hỏi, prompt, context, answer hoặc 
 
 ## 2. Chạy thử local trên Windows
 
-Đọc phần Docker trong [RAG Prototype GUIDE](../../../llmops-model-eval-db-design/rag_prototype/GUIDE.md). Bộ observability chạy API mock trong container để Prometheus scrape qua Docker network; không cần mở API ra LAN. Trước hết vào `llmops-model-eval-db-design\rag_prototype` và copy `.env.example` thành `.env` nếu chưa có.
+Đọc phần Docker trong [RAG Prototype GUIDE](../../../llmops-model-eval-db-design/rag_prototype/GUIDE_LOCAL.md). Bộ observability chạy API mock trong container để Prometheus scrape qua Docker network; không cần mở API ra LAN. Trước hết vào `llmops-model-eval-db-design\rag_prototype` và copy `.env.example` thành `.env` nếu chưa có.
 
 Trong `rag_prototype\.env`, đặt cấu hình demo không gọi model trả phí:
 
@@ -162,4 +162,4 @@ Chỉ đưa stack lên theo tài nguyên/ngân sách đã đo.
 - [Checklist hiện trạng OBS/REL](../../evidence/README.md)
 - [Ràng buộc AWS/credit](../../architecture/aws-account-constraints.md)
 - [Kế hoạch nhóm và mốc bàn giao](../../project/execution-plan.md)
-- [Hướng dẫn chạy prototype](../../../llmops-model-eval-db-design/rag_prototype/GUIDE.md)
+- [Hướng dẫn chạy prototype](../../../llmops-model-eval-db-design/rag_prototype/GUIDE_LOCAL.md)

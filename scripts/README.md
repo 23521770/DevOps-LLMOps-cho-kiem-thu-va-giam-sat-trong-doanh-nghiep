@@ -62,7 +62,7 @@ Các file `*.Common.ps1` là thư viện nội bộ, không chạy riêng. Khôn
 
 Common hiện là loader nhỏ cho `lib/`; mở file theo trách nhiệm trong lib khi cần sửa logic. Test `.ps1` hiện là runner độc lập, không dùng Pester hoặc đổi sang đuôi `.Tests.ps1`. Bảng đổi vị trí/tương thích và lý do giữ các tên `Invoke-*`, `enviroment` nằm trong [báo cáo refactor](../docs/archive/reports/automation-history.md#refactor).
 
-Các CLI Python trong `llmops-model-eval-db-design/` phục vụ RAG/corpus/provider, giữ cạnh code và theo hướng dẫn của Phú: [prototype](../llmops-model-eval-db-design/rag_prototype/README.md), [verify evidence](../llmops-model-eval-db-design/verify/verify_evidence_README.md). `check_bedrock.py` gọi model thật và có thể tính phí; không nằm trong `ops check` hoặc test offline.
+Các CLI Python trong `llmops-model-eval-db-design/` phục vụ RAG/corpus/provider, giữ cạnh code và theo hướng dẫn của Phú: [prototype](../llmops-model-eval-db-design/rag_prototype/README.md), [verify evidence](../llmops-model-eval-db-design/verify/verify_evidence_README.md). Runtime project `rag-runtime` dùng `rag_prototype/compose.runtime.yaml`, dependencies image khóa tại `requirements.cpu.lock`; smoke bằng `python -m rag_prototype.smoke_runtime` theo [guide bàn giao](../llmops-model-eval-db-design/rag_prototype/GUIDE_HANDOFF.md). `check_bedrock.py` gọi model thật và có thể tính phí; không nằm trong `ops check` hoặc test offline.
 
 ## 1. Người mới bắt đầu ở đâu?
 

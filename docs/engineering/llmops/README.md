@@ -10,7 +10,7 @@
 | [RAG pipeline design](pipeline-design.md) | Ingestion, retrieval/generation, dữ liệu, evaluator và các lựa chọn baseline |
 | [Phương án thay thế](alternatives.md) | Lựa chọn dự phòng; đọc các giới hạn trước khi áp dụng |
 
-Tài liệu được gom từ `docs/rag/`; ảnh vẫn ở [assets/](assets/). Code và cách chạy giữ tại [RAG prototype GUIDE](../../../llmops-model-eval-db-design/rag_prototype/GUIDE.md); đối soát dữ liệu xem [verify guide](../../../llmops-model-eval-db-design/verify/verify_evidence_README.md).
+Tài liệu được gom từ `docs/rag/`; ảnh vẫn ở [assets/](assets/). Code và cách chạy giữ tại [RAG prototype GUIDE](../../../llmops-model-eval-db-design/rag_prototype/GUIDE_LOCAL.md); đối soát dữ liệu xem [verify guide](../../../llmops-model-eval-db-design/verify/verify_evidence_README.md).
 
 Ngưỡng/schema/budget cần thống nhất theo [kiến trúc chung](../../architecture/overview.md) và [checklist EVAL/RAG](../../evidence/README.md). Mock, output ví dụ và thiết kế không phải bằng chứng đạt chất lượng RAG thật.
 
