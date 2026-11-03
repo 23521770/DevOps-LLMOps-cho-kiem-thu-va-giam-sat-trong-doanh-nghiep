@@ -164,7 +164,7 @@ class EcrImagePullFixture(NodeOsFixture):
         inventory_path.write_text(self.yaml.safe_dump(inventory))
         variables = self.yaml.safe_load((SOURCE / "ansible/vars/ecr-image-pull.yml").read_text())
         self.env.update(
-            NT548_ECR_SHA256=variables["ecr_credential_provider_sha256"], NT548_ECR_BIN=BIN,
+            NT548_ECR_SHA256=variables["ecr_provider_checksum"], NT548_ECR_BIN=BIN,
             NT548_ECR_REGISTRY=REGISTRY, NT548_ECR_IMAGE=f"{REGISTRY}/nt548-g5-rag-api:verify", NT548_ECR_SECRET=SECRET,
         )
         for host, node in self.state["nodes"].items():

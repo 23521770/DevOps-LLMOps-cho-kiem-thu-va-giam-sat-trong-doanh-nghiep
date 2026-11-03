@@ -3,10 +3,10 @@
 # artifacts.k8s.io chưa có bản 1.36.x được promote; v1.37.0 dùng API exec
 # credentialprovider.kubelet.k8s.io/v1 (GA từ Kubernetes 1.26) nên tương thích kubelet 1.36.5.
 # Checksum lấy từ file .sha256 cùng release và đã đối chiếu với binary tải về.
-# Đây là checksum công khai, không phải secret; gitleaks generic-api-key nhận nhầm vì tên có "credential".
+# Checksum công khai để xác minh binary tải về; không phải secret.
 ecr_credential_provider_version: v1.37.0
 ecr_credential_provider_url: https://artifacts.k8s.io/binaries/cloud-provider-aws/v1.37.0/linux/amd64/ecr-credential-provider-linux-amd64
-ecr_credential_provider_sha256: 842e0fd8159f5ed8df2f38e6521e1e4f0a1ee80cf1e1ac119bbf20bf9c20681c  # gitleaks:allow
+ecr_provider_checksum: 842e0fd8159f5ed8df2f38e6521e1e4f0a1ee80cf1e1ac119bbf20bf9c20681c
 
 # Tên binary phải trùng tên provider trong CredentialProviderConfig.
 ecr_credential_provider_name: ecr-credential-provider

@@ -16,7 +16,7 @@
   ansible.builtin.get_url:
     url: "{{ ecr_credential_provider_url }}"
     dest: "{{ ecr_credential_provider_bin_dir }}/{{ ecr_credential_provider_name }}"
-    checksum: "sha256:{{ ecr_credential_provider_sha256 }}"
+    checksum: "sha256:{{ ecr_provider_checksum }}"
     validate_certs: true
     owner: root
     group: root

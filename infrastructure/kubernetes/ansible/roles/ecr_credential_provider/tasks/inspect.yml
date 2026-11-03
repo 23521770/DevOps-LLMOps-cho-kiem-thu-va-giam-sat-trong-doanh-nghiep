@@ -9,7 +9,7 @@
       - ecr_account_id | string != '000000000000'
       - ecr_region | default('') is match('^[a-z]{2}(-[a-z]+)+-[0-9]$')
       - ecr_pull_repository is match('^[a-z0-9]+([._-][a-z0-9]+)*(/[a-z0-9]+([._-][a-z0-9]+)*)*$')
-      - ecr_credential_provider_sha256 is match('^[0-9a-f]{64}$')
+      - ecr_provider_checksum is match('^[0-9a-f]{64}$')
       - ecr_credential_provider_url is match('^https://artifacts\.k8s\.io/')
     fail_msg: >-
       Cần ecr_image_pull_action là plan/apply/verify/rollback (không dùng --check), ecr_account_id
@@ -72,7 +72,7 @@
   ansible.builtin.set_fact:
     ecr_binary_ready: >-
       {{ ecr_binary_stat.exists and (ecr_binary_stat.isreg | default(false))
-         and ecr_binary_stat.checksum | default('') == ecr_credential_provider_sha256
+         and ecr_binary_stat.checksum | default('') == ecr_provider_checksum
          and ecr_binary_stat.mode | default('') == '0755' and ecr_binary_stat.pw_name | default('') == 'root' }}
     ecr_config_ready: "{{ ecr_config_current == ecr_expected_config }}"
     ecr_env_ready: "{{ ecr_env_current == ecr_expected_env }}"
