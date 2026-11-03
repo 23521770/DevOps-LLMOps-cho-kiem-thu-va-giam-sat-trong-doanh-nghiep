@@ -1,4 +1,10 @@
-# Hướng dẫn test RAG Prototype — GĐ2
+# Phát triển và thử RAG từ source trên máy local
+
+## Chọn đường chạy
+
+Xem [GUIDE_HANDOFF.md](GUIDE_HANDOFF.md) cho export/restore vector, Docker CPU, test lại và bàn giao AWS. Guide này giữ walkthrough demo nhỏ từ GĐ2: Python → mock → BKAI → Bedrock. API hiện cần manifest ready; demo CLI vẫn có thể ingest mẫu riêng. Kế hoạch bàn giao CI và phần còn thiếu ở [TO_DO_STAGE.md](../TO_DO_STAGE.md).
+
+---
 
 **Phạm vi triển khai:** lệnh prototype/local ở đây chưa tạo dev/staging/production. Xem [thiết kế ba môi trường](../../docs/architecture/environments.md) cho namespace/data/credentials/release bindings và promotion; mock/CLI local không thay thế bằng chứng ba môi trường trên cluster.
 
@@ -163,6 +169,7 @@ Bộ Phoenix/Prometheus/Grafana và API mock có hướng dẫn riêng tại [Ob
 
 ```powershell
 cd llmops-model-eval-db-design\rag_prototype
+# API cần manifest mock trước startup; xem mục Tự build KB và kiểm model bên dưới.
 docker compose -f compose.yaml --profile observability up --build -d
 docker compose -f compose.yaml --profile observability ps
 ```
@@ -235,3 +242,58 @@ docker compose -f compose.yaml logs --tail 50 qdrant
 Nếu báo cổng 6333 đã dùng, đổi hai dòng trong `.env` thành `QDRANT_HTTP_PORT=6335` và `QDRANT_URL=http://localhost:6335`, chạy lại `docker compose -f compose.yaml up -d`, rồi kiểm tra dashboard/HTTP ở cổng 6335. Nếu HTTP hoạt động nhưng Python vẫn lỗi, cần xem nguyên nhân chi tiết của exception; không kết luận model từ chối đúng.
 
 Khi xong mới dừng service bằng `docker compose -f compose.yaml down`.
+
+Một số thông báo trong code còn nhắc tên cũ `GUIDE.md`; khi gặp thông báo đó, đọc `GUIDE_LOCAL.md` này. Đợt tổ chức tài liệu giữ nguyên code Python.
+
+## Xuất bundle KB cho một phiên bản bàn giao
+
+
+Chạy tại `rag_prototype` với Python/dependencies đã có và Qdrant nguồn đang chạy:
+
+```powershell
+.\.venv\Scripts\python.exe kb_transfer.py export --manifest ../artifacts/kb-full.json --bundle ../artifacts/kb-release --qdrant-url http://127.0.0.1:6333
+.\.venv\Scripts\python.exe kb_transfer.py inspect --bundle ../artifacts/kb-release
+```
+
+Export kiểm snapshot ready, ID/count/dimension và hash toàn bộ vectors/payload; tạo Qdrant snapshot, tải xuống, ghi SHA-256/kích thước và kiểm collection không đổi trong lúc xuất. Không có credentials trong gói, không gọi model. Giữ collection bất biến và không chạy writer trong lúc export/restore. Server giữ bản snapshot vừa tạo; công cụ không tự xóa nó hay collection cũ.
+
+Output đã có gói đúng sẽ được kiểm và dùng lại. Gói mới/recipe khác dùng thư mục mới, ví dụ `kb-release-v2`; không copy đè gói cũ đang được nhóm dùng. `bundle.json` chỉ có khi export hoàn tất. Người phát hành gửi đủ ba file qua kênh nhóm đã chọn; chưa có thao tác upload S3/Drive/ECR tự động trong đợt này.
+
+Lệnh transfer còn dùng trực tiếp được với Qdrant chung:
+
+```powershell
+.\.venv\Scripts\python.exe kb_transfer.py restore --bundle ../artifacts/kb-release --manifest-out ../artifacts/runtime/kb-full.json --qdrant-url http://127.0.0.1:16333
+```
+
+`QDRANT_API_KEY` chỉ lấy từ `.env`/môi trường khi server bật auth; không truyền key trên command line. Không tắt TLS. Công cụ hiện hỗ trợ **Qdrant single-node, cùng version với bundle (hiện 1.19.2)**; không dùng để restore distributed cluster. CLI có thể đổi URL đích, không mặc định chọn AWS chung.
+
+
+## Tự build KB và kiểm model
+
+
+Nếu không có gói vector, chuẩn bị Python 3.11 theo [hướng dẫn local](GUIDE_LOCAL.md), rồi tại `rag_prototype`:
+
+```powershell
+docker compose -f compose.yaml up -d qdrant
+$env:QDRANT_MODE='docker'
+$env:QDRANT_URL='http://127.0.0.1:6333'
+# Chọn cuda chỉ khi PyTorch nhận GPU; thành viên khác có thể dùng cpu.
+$env:EMBEDDING_DEVICE='cpu'
+.\.venv\Scripts\python.exe run_prototype.py --action preflight --qdrant-mode docker
+.\.venv\Scripts\python.exe run_prototype.py --action ingest --real-embedding --llm mock --qdrant-mode docker --limit-docs 405 --limit-articles 0 --manifest ../artifacts/kb-full.json
+.\.venv\Scripts\python.exe run_prototype.py --action verify --real-embedding --llm mock --qdrant-mode docker --manifest ../artifacts/kb-full.json
+.\.venv\Scripts\python.exe smoke_runtime.py --manifest ../artifacts/kb-full.json --output ../artifacts/stage3-retrieval.json
+```
+
+Lần đầu nên thử 1/5 văn bản với manifest riêng trước 405. Ingest không gọi generator. Số chunk thực được thống kê, không gán trước ~5.000; KB hiện tại là 405 văn bản / 21.904 chunks, snapshot `65c7ce8fa7e2d77edb28`. Corpus chỉ là snapshot nghiên cứu, chưa cam kết pháp luật hiện hành.
+
+Chỉ sau khi đọc contexts, mới chạy tối đa 8 ca Haiku với ledger mặc định `artifacts/stage3-cost-ledger.json`:
+
+```powershell
+.\.venv\Scripts\python.exe smoke_runtime.py --manifest ../artifacts/kb-full.json --paid --budget-usd 1 --output ../artifacts/stage3-generation.json
+.\.venv\Scripts\python.exe -m pytest tests -q
+```
+
+Không đổi/xóa ledger để né ngân sách. Retry provider bị tắt trong paid smoke; timeout/lỗi vẫn giữ reservation. Cận bảo thủ 2/10 USD/MTok dùng để dự phòng; estimate từ usage dùng rates tham khảo 1/5 theo [Haiku pricing](https://www.anthropic.com/news/claude-haiku-4-5), kiểm 25/10/2026, chưa phải hóa đơn AWS. Không chạy Judge/Ragas hoặc bộ 230 mẫu ở GĐ3.
+
+Compose observability cũ vẫn dùng API mock embedding, cần tạo manifest riêng trước: đặt `USE_PYVI=false`, chạy CLI ingest với `--fast-test --qdrant-mode docker --limit-docs 1 --limit-articles 10 --manifest ../artifacts/kb-mock.json` trên Qdrant port 6333, rồi `docker compose -f compose.yaml --profile observability up --build -d`. Không dùng manifest mock này thay KB thật của quickstart GĐ3.

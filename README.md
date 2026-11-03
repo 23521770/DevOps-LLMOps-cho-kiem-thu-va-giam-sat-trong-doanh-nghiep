@@ -12,7 +12,7 @@
 | Cần đọc gì cho phần mình làm? | [Mục lục tài liệu](docs/README.md) |
 | Hệ thống phối hợp như thế nào? | [Sơ đồ LLMOps](docs/architecture/llmops-high-level.md), [ba môi trường](docs/architecture/environments.md) |
 | Ai làm gì và khi nào bàn giao? | [Kế hoạch nhóm](docs/project/execution-plan.md) |
-| Chạy thao tác nào, ở đâu? | [Danh mục script](scripts/README.md), [RAG prototype GUIDE](llmops-model-eval-db-design/rag_prototype/GUIDE.md) |
+| Chạy thao tác nào, ở đâu? | [Danh mục script](scripts/README.md), [RAG prototype GUIDE](llmops-model-eval-db-design/rag_prototype/GUIDE_LOCAL.md) |
 
 Checklist ghi mốc và phạm vi bằng chứng; không phải trạng thái AWS live. Mốc 23/10 có output người vận hành xác nhận ba EC2 healthy và shared Verify no-change; các kết quả SSH/Ansible được ghi riêng tại checklist. Kết quả hiện tại cập nhật tại checklist, không suy từ log cũ. Lịch 4 giờ/ngày chưa có cơ chế tự tắt.
 

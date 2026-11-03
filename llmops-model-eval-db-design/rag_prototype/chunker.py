@@ -1,7 +1,7 @@
 """Tách Điều/Khoản và cửa sổ token, giữ text gốc và offset Unicode."""
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass
@@ -19,6 +19,7 @@ class LegalChunk:
     span_end: int = 0
     snapshot_id: str = ""
     section: str = "main"
+    source_metadata: dict = field(default_factory=dict)
 
 
 class LegalChunker:
@@ -170,5 +171,8 @@ class LegalChunker:
                         article_number=article, article_title=header,
                         raw_text=raw, processed_text=self._prepared(raw, header),
                         clause_number=clause, span_start=start, span_end=end,
-                        snapshot_id=self.snapshot_id, section=section))
+                        snapshot_id=self.snapshot_id, section=section,
+                        source_metadata={key: doc.get(key) for key in (
+                            "ngay_ban_hanh", "ngay_co_hieu_luc", "ngay_het_hieu_luc",
+                            "tinh_trang_hieu_luc", "co_quan_ban_hanh", "loai_van_ban")}))
         return chunks

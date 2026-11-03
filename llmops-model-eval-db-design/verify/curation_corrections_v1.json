@@ -1,0 +1,521 @@
+{
+  "rubric_version": "nt548-dataset-review-v1",
+  "reviewer": {
+    "application": "Codex",
+    "provider": "OpenAI",
+    "model_family": "GPT-6",
+    "exact_model_id": null,
+    "exact_snapshot": null,
+    "identity_note": "GPT-6 theo thông tin phiên; exact model ID/snapshot không được cung cấp, chưa xác minh; không suy tên model từ model generator của RAG.",
+    "review_date": "2026-11-01",
+    "human_review": "NOT_PERFORMED"
+  },
+  "scope": "AI rà question/reference/evidence của 230 ca được tuyển, không đánh giá output RAG mới, không xác minh pháp luật hiện hành. Gold dùng snapshot corpus có hash.",
+  "split_reassignments": {"92": "dev", "76": "holdout"},
+  "split_review_note": "Hai câu 0678/0663 gần cùng quy tắc quyền khởi kiện ở Điều 91/92: gom cả hai Điều vào Dev. Đổi toàn nhóm Điều 76 từ Dev sang Holdout để giữ 50/50/100. Đã rà nội dung cả hai nhóm trước đó; chưa dùng kết quả RAG Holdout để tinh chỉnh.",
+  "article_notes": {
+    "1": "Chỉ hiểu scope là phạm vi điều chỉnh Điều 1; giữ câu runtime rộng như ca hồi quy Dev có giới hạn, không đưa vào Holdout/gate CI.",
+    "2": "Phạm vi cơ quan/tổ chức/cá nhân phải gắn các nhóm hoạt động tại Điều 2, không nói mọi mua sắm tư nhân đều bắt buộc áp dụng.",
+    "3": "Phân biệt nguồn ODA/điều ước và ngoại lệ dầu khí/PPP; đối chiếu đúng khoản, không thay bằng luật hiện hành ngoài snapshot.",
+    "4": "Định nghĩa bên mời thầu phải gắn cơ quan/tổ chức thực hiện hoạt động đấu thầu.",
+    "5": "Phân biệt tổ chức trong nước/nước ngoài; không coi hai điều kiện đăng ký/hạch toán là toàn bộ điều kiện tư cách hợp lệ.",
+    "6": "Đọc đủ khoản 1–4; phân biệt từng nhóm nhà thầu, các bên phải độc lập và ngoại lệ ở khoản 1 d.",
+    "7": "Giữ ngoại lệ thông tin thuộc danh mục bí mật nhà nước.",
+    "8": "Đúng vai trò đăng tải, điểm/khoản dẫn chiếu; phân biệt tiếng Việt và Anh cho b/c/d với tiếng Anh hoặc song ngữ cho đ.",
+    "9": "Phân biệt nhà thầu/nhà đầu tư và loại gói thầu; giữ mốc thời gian và ngoại lệ lưu trữ.",
+    "10": "Ngưỡng 25% áp riêng từng nhóm lao động tại điểm h, không cộng các nhóm để đạt ngưỡng; ưu đãi còn theo khoản 3.",
+    "11": "Phân biệt lựa chọn nhà thầu và nhà đầu tư, giữ điều kiện và ngoại lệ đấu thầu quốc tế.",
+    "12": "Đấu thầu trong nước dùng tiếng Việt, không lẫn quy định quốc tế.",
+    "13": "Khoản 2 chỉ cho đấu thầu quốc tế; không áp dụng chào ngoại tệ cho đấu thầu trong nước.",
+    "14": "Giữ đúng ngưỡng giá gói thầu, 1,5–3%, cộng 30 ngày và giai đoạn hai; thư bảo lãnh là một lựa chọn, không bắt buộc duy nhất.",
+    "15": "Phân biệt nhà thầu/nhà đầu tư, hồ sơ miễn phí trong nước và trả tiền bản điện tử quốc tế khi nộp dự thầu.",
+    "19": "Đúng tổ chuyên gia/tổ thẩm định và người thành lập; câu hỏi lĩnh vực không thay yêu cầu tối thiểu 3 năm.",
+    "20": "Chín hình thức theo khoản 1; không suy rằng khoản 2 cấm bổ sung hình thức mới.",
+    "21": "Không hạn chế số lượng nhà thầu; không gọi hình thức là phương thức và không suy mọi hồ sơ đều hợp lệ.",
+    "22": "Giữ yêu cầu kỹ thuật/đặc thù hoặc yêu cầu nhà tài trợ; sửa câu hỏi thiếu chủ vị.",
+    "24": "Không quá 5 tỷ là điều kiện giá, còn cần thuộc loại gói thầu được liệt kê.",
+    "25": "Nhỏ hơn 130%, không phải không vượt 130%; theo từng hạng mục, loại trừ tùy chọn mua thêm; đổi nhà thầu cần điều kiện khoản 3.",
+    "26": "Tự thực hiện chỉ khi đáp ứng đủ chức năng, năng lực và phương án khả thi; không biến loại dự án thành điều kiện đủ.",
+    "27": "Ngưỡng 5 tỷ chỉ cho phạm vi giao cộng đồng đủ năng lực theo Điều 27, không áp cho mọi chương trình đầu tư công.",
+    "29": "Các gói thuộc khoản 1 còn điều kiện không thể lựa chọn theo Điều 21–28; không biến một ví dụ thành quyền áp dụng vô điều kiện.",
+    "30": "Một giai đoạn một túi; giữ ngoại lệ điểm b khoản 1 Điều 31 đối với nhóm kỹ thuật cao.",
+    "31": "Một giai đoạn hai túi, nộp đồng thời nhưng hồ sơ riêng; chỉ mở tài chính của nhà thầu đạt kỹ thuật.",
+    "33": "Hai giai đoạn hai túi, không trộn với Điều 31; giá phương án thay thế phải gửi kèm nếu chào phương án đó.",
+    "34": "Đây là lựa chọn nhà đầu tư, phân biệt rộng rãi không hạn chế số lượng với hạn chế có yêu cầu cao/đặc thù.",
+    "37": "Điều kiện gói thầu dài hơn một năm phải có trong câu hỏi; không nói mọi kế hoạch đều lập trước quyết định dự án.",
+    "39": "28 ngày nếu cần thiết, tùy chọn mua thêm không vượt 30% và còn điều kiện khác; đơn vị thời gian không phải thời gian bảo hành.",
+    "45": "09/18 ngày là chuẩn bị quan tâm/sơ tuyển, không nhầm thời gian hồ sơ dự thầu hoặc ngày làm việc.",
+    "46": "Giữ phạm vi quy trình nhà đầu tư; ngưỡng hai nhà đầu tư chỉ khi pháp luật liên quan quy định như vậy, không kết luận mọi dự án bắt buộc từ hai bên.",
+    "47": "Cơ quan có thẩm quyền công bố, quyết định chủ trương nếu có là nội dung công bố, không tự suy nghĩa vụ nhà đầu tư sở hữu văn bản.",
+    "49": "45/60 ngày cho hồ sơ dự thầu nhà đầu tư, mốc từ phát hành đến đóng thầu; công việc khác là ngoài khoản 1–2.",
+    "50": "Không gán lộ trình tất cả gói thầu ở khoản 1 thành lộ trình nhà đầu tư; khoản 5 giao Chính phủ quy định lộ trình nhà đầu tư.",
+    "51": "Ghi rõ chủ thể hệ thống quốc gia, không hạn chế truy cập chỉ với thông tin công khai; không gửi hồ sơ sau đóng thầu.",
+    "54": "Phân biệt hiệu lực hồ sơ tại lúc ký khung với thời hạn áp dụng khung tối đa 36 tháng.",
+    "61": "Nhà thầu, không phải nhà đầu tư; đáp ứng năng lực/kinh nghiệm chỉ là một điều kiện trong bộ điều kiện đủ.",
+    "62": "Nhà đầu tư; đánh giá cả năng lực/kinh nghiệm và hiệu quả phương án, thang 100/1000 không phổ quát mọi hồ sơ dự thầu.",
+    "63": "Cần đủ năm điều kiện; điều khoản về lý do không trúng thầu không tự giao trách nhiệm cho chủ thể không được nêu.",
+    "64": "Giữ loại hợp đồng, trách nhiệm quản lý rủi ro tương ứng; không mở rộng hợp đồng tỷ lệ phần trăm sang mọi dịch vụ.",
+    "66": "Điều kiện tại thời điểm ký hợp đồng, khác thời điểm ký thỏa thuận khung và ký dự án nhà đầu tư.",
+    "68": "Nhà thầu và các ngoại lệ; trả chậm tiến độ chỉ mất bảo đảm khi đủ điều kiện cụ thể trong khoản 6 c.",
+    "70": "Phân biệt tạm dừng do lỗi chủ đầu tư tại khoản 3 d và theo yêu cầu cơ quan nhà nước không do lỗi các bên ở khoản 3 đ.",
+    "71": "Nhà đầu tư; hồ sơ còn hiệu lực khi ký; tất cả thành viên liên danh trực tiếp ký, đóng dấu nếu có.",
+    "73": "Pháp luật điều chỉnh hợp đồng là một nội dung, không phải một người có tên Pháp luật.",
+    "74": "Thời hạn bắt đầu khi hợp đồng có hiệu lực, kết thúc khi hoàn thành các nghĩa vụ; việc sau hết hạn theo pháp luật đầu tư/liên quan.",
+    "75": "Nhà đầu tư, ngưỡng 1–3% tổng vốn đầu tư, không nhầm 2–10% giá hợp đồng nhà thầu.",
+    "76": "Chuyển nhượng cần đủ chấp thuận, năng lực và kế thừa quyền/nghĩa vụ; điều chỉnh chủ trương phải được chấp thuận trước.",
+    "89": "Kiến nghị khác khiếu nại/tố cáo/khởi kiện; giữ điều kiện chưa gửi các đơn đó và quyền rút kiến nghị.",
+    "91": "Nhà thầu; tách trước/sau kết quả, cơ quan giải quyết, 5/7/10 ngày và ngày làm việc.",
+    "92": "Nhà đầu tư; 15 ngày bên mời thầu, không lấy 7 ngày của Điều 91; gửi kiến nghị là quyền khi có kiến nghị, không bắt mọi nhà đầu tư phải gửi."
+  },
+  "overrides": {
+    "VIBID_TEST_0124": {
+      "reference": "Đáp ứng đủ khoản 2 Điều 25: nhà thầu đã trúng thầu qua đấu thầu rộng rãi/hạn chế và ký hợp đồng trước; chỉ áp dụng một lần với các loại hàng hóa thuộc gói thầu; khối lượng từng hạng mục nhỏ hơn 130% hạng mục tương ứng, không gồm tùy chọn mua thêm; đơn giá không vượt đơn giá tương ứng và phù hợp giá thị trường khi hoàn thiện hợp đồng; từ ký hợp đồng trước đến phê duyệt kết quả mua sắm trực tiếp không quá 12 tháng.",
+      "reason": "Sửa không vượt 130% thành nhỏ hơn 130%, giữ phạm vi từng hạng mục và ngoại lệ tùy chọn mua thêm."
+    },
+    "VIBID_TEST_0841": {
+      "reference": "Điểm h khoản 1 Điều 10 quy định riêng: lao động nữ từ 25% trở lên; lao động là thương binh, người khuyết tật từ 25% trở lên; lao động là người dân tộc thiểu số từ 25% trở lên. Không cộng tỷ lệ các nhóm để suy đạt 25%; việc áp dụng ưu đãi còn theo khoản 3.",
+      "reason": "Tránh hiểu ngưỡng cộng gộp và ưu đãi vô điều kiện."
+    },
+    "VIBID_TEST_0485": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, khi nhà thầu thực hiện hợp đồng trước không có khả năng tiếp tục gói thầu mua sắm trực tiếp, nhà thầu khác phải đáp ứng các yêu cầu nào tại khoản 3 Điều 25?",
+      "reason": "Bổ sung tiền đề nhà thầu trước không tiếp tục thực hiện."
+    },
+    "VIBID_TEST_0616": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, điểm c khoản 1 Điều 70 cho phép sửa đổi hợp đồng khi yêu cầu của cơ quan nhà nước có thẩm quyền ảnh hưởng đến việc gì và không do lỗi của ai?",
+      "reference": "Ảnh hưởng đến việc thực hiện hợp đồng mà không do lỗi của chủ đầu tư.",
+      "reason": "Sửa câu hỏi thiếu tiền đề thành câu độc lập có phạm vi khoản rõ."
+    },
+    "VIBID_TEST_0872": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, điểm d khoản 3 Điều 70 nêu tạm dừng hợp đồng do lỗi của ai, ảnh hưởng tiến độ nhưng không do lỗi nhà thầu, thì các bên được điều chỉnh mốc thời gian?",
+      "reference": "Tạm dừng hợp đồng do lỗi của chủ đầu tư, ảnh hưởng đến tiến độ mà không do lỗi của nhà thầu.",
+      "reason": "Câu nguồn bị đảo nghĩa không do lỗi chủ đầu tư; sửa theo đúng điểm d, không lẫn điểm đ."
+    },
+    "VIBID_TEST_0477": {
+      "reference": "Đấu thầu rộng rãi là hình thức lựa chọn nhà thầu trong đó không hạn chế số lượng nhà thầu tham dự (khoản 1 Điều 21).",
+      "reason": "Bỏ phần suy diễn về quyền nộp hồ sơ; dùng đúng thuật ngữ hình thức."
+    },
+    "VIBID_TEST_0478": {
+      "reference": "Văn bản trình duyệt kế hoạch lựa chọn nhà thầu phải nêu rõ lý do không thực hiện đấu thầu rộng rãi (khoản 2 Điều 21).",
+      "reason": "Không gọi đấu thầu rộng rãi là phương thức."
+    },
+    "VIBID_TEST_0479": {
+      "reference": "Đấu thầu hạn chế là hình thức lựa chọn nhà thầu trong đó chỉ có một số nhà thầu đáp ứng yêu cầu của gói thầu được mời tham dự thầu.",
+      "reason": "Giữ đúng thuật ngữ hình thức, bỏ diễn giải không cần thiết."
+    },
+    "VIBID_TEST_0113": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, yêu cầu kỹ thuật nào của gói thầu là căn cứ áp dụng đấu thầu hạn chế theo khoản 1 Điều 22?",
+      "reason": "Sửa lỗi chính tả và câu hỏi thiếu chủ vị."
+    },
+    "VIBID_TEST_0383": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, thời hạn hợp đồng dự án đầu tư kinh doanh được tính từ thời điểm nào?",
+      "reference": "Từ thời điểm hợp đồng dự án đầu tư kinh doanh có hiệu lực, theo khoản 2 Điều 74.",
+      "reason": "Thay câu hỏi trùng ý với 0623 bằng mốc bắt đầu, vẫn trong cùng Điều/split."
+    },
+    "VIBID_TEST_0425": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, trước khi có kết quả lựa chọn nhà thầu, nếu chủ đầu tư không có văn bản giải quyết kiến nghị đúng hạn, nhà thầu có quyền gửi kiến nghị đến người có thẩm quyền trong bao lâu và tính từ khi nào?",
+      "reference": "Trong 05 ngày làm việc kể từ ngày hết hạn giải quyết kiến nghị của chủ đầu tư (điểm c khoản 1 Điều 91).",
+      "reason": "Chốt rõ một nhánh không có văn bản thay vì hỏi mọi trường hợp nhưng gold chỉ có một nhánh."
+    },
+    "VIBID_TEST_0144": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, trong phương thức một giai đoạn một túi hồ sơ, mở thầu một lần đối với phần nào của hồ sơ dự thầu, hồ sơ đề xuất?",
+      "reason": "Bổ sung phương thức để câu hỏi không khái quát mọi quy trình."
+    },
+    "VIBID_TEST_0490": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, trong phương thức một giai đoạn một túi hồ sơ, nhà thầu lập hồ sơ gồm đề xuất kỹ thuật và tài chính theo yêu cầu của hồ sơ nào?",
+      "reason": "Bổ sung phạm vi Điều 30."
+    },
+    "VIBID_TEST_0142": {
+      "reference": "Gói thầu cung cấp dịch vụ phi tư vấn, mua sắm hàng hóa, xây lắp, hỗn hợp, trừ trường hợp quy định tại điểm b khoản 1 Điều 31 (điểm a khoản 1 Điều 30).",
+      "reason": "Gold cũ bỏ ngoại lệ gói thầu kỹ thuật cao."
+    },
+    "VIBID_TEST_0281": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, thời hạn áp dụng thỏa thuận khung do kế hoạch lựa chọn nhà thầu quy định nhưng tối đa bao nhiêu tháng?",
+      "reference": "Không quá 36 tháng, theo khoản 3 Điều 54.",
+      "reason": "Thay câu trùng hiệu lực hồ sơ với 0282 bằng thời hạn khung."
+    },
+    "VIBID_TEST_0284": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, tất cả thành viên nhà thầu liên danh phải trực tiếp làm gì vào thỏa thuận khung?",
+      "reason": "Sửa câu thiếu động từ, giữ điều kiện đóng dấu nếu có."
+    },
+    "VIBID_TEST_0061": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, trong đấu thầu quốc tế, đồng tiền dự thầu trong hồ sơ dự thầu/đề xuất được quy định ở tài liệu nào?",
+      "reference": "Hồ sơ mời thầu, hồ sơ yêu cầu quy định đồng tiền dự thầu, nhưng không quá 03 loại tiền tệ (điểm a khoản 2 Điều 13).",
+      "reason": "Bổ sung điều kiện quốc tế và giới hạn 3 loại tiền tệ."
+    },
+    "VIBID_TEST_0062": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, trong đấu thầu quốc tế khi cho chào bằng 02 hoặc 03 loại tiền tệ, hồ sơ mời thầu phải quy định ba nội dung gì để quy đổi khi đánh giá?",
+      "reference": "Đồng tiền quy đổi, thời điểm và căn cứ xác định tỷ giá quy đổi (điểm b khoản 2 Điều 13).",
+      "reason": "Bổ sung tiền đề và giới hạn đúng nội dung được hỏi."
+    },
+    "VIBID_TEST_0063": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, trong đấu thầu quốc tế, chi phí nào liên quan thực hiện gói thầu/dự án phải chào bằng Đồng Việt Nam?",
+      "reason": "Bổ sung điều kiện đấu thầu quốc tế."
+    },
+    "VIBID_TEST_0064": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, trong đấu thầu quốc tế, chi phí nào được chào bằng đồng tiền nước ngoài hoặc Đồng Việt Nam?",
+      "reason": "Gold ngoại tệ chỉ trong khoản 2, không áp cho đấu thầu trong nước."
+    },
+    "VIBID_TEST_0322": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, tiêu chuẩn đánh giá hồ sơ dự thầu của nhà đầu tư tại Điều 62 dùng thang điểm nào?",
+      "reason": "Thêm chủ thể nhà đầu tư, không gán cho mọi hồ sơ nhà thầu."
+    },
+    "VIBID_TEST_0821": {
+      "reference": "Đánh giá năng lực, kinh nghiệm của nhà đầu tư và hiệu quả phương án đầu tư kinh doanh do nhà đầu tư đề xuất, gồm hiệu quả sử dụng đất và hiệu quả đầu tư phát triển ngành, lĩnh vực, địa phương (khoản 1 Điều 62).",
+      "reason": "Gold cũ chỉ có năng lực/kinh nghiệm, bỏ hiệu quả phương án."
+    },
+    "VIBID_TEST_0759": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, điểm e khoản 1 Điều 73 yêu cầu hợp đồng dự án đầu tư kinh doanh ghi hai nội dung nào về điều chỉnh hợp đồng và tranh chấp?",
+      "reference": "Pháp luật điều chỉnh hợp đồng và cơ chế giải quyết tranh chấp.",
+      "reason": "Không hỏi ai khi đáp án là pháp luật, bỏ câu bị lặp từ."
+    },
+    "VIBID_TEST_0718": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, tổ chức/cá nhân có hoạt động đấu thầu ngoài khoản 1, 2, 3 Điều 2 có thể tự chọn áp dụng Luật này ở phạm vi nào?",
+      "reference": "Được tự quyết định chọn áp dụng toàn bộ hoặc các điều, khoản, điểm cụ thể của Luật này (khoản 4 Điều 2).",
+      "reason": "Thay câu trùng đối tượng với 0012 bằng giới hạn áp dụng tự nguyện."
+    },
+    "VIBID_TEST_0837": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, lựa chọn nhà thầu thực hiện dự toán mua sắm của cơ quan nhà nước có sử dụng vốn ngân sách nhà nước có thuộc đối tượng áp dụng của Luật không?",
+      "reference": "Có, thuộc hoạt động lựa chọn nhà thầu sử dụng vốn ngân sách nhà nước tại khoản 1, điểm a Điều 2.",
+      "reason": "Sửa câu hỏi vòng nghĩa thành câu độc lập kiểm phạm vi."
+    },
+    "VIBID_TEST_0768": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, điểm c khoản 1 Điều 2 đề cập các công việc khác mà pháp luật có liên quan yêu cầu thực hiện thủ tục gì?",
+      "reference": "Phải tổ chức đấu thầu theo quy định của pháp luật có liên quan.",
+      "reason": "Giữ tiền đề nhóm vốn khoản 1, không biến mọi công việc thành bắt buộc đấu thầu."
+    },
+    "VIBID_TEST_0843": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, nếu chọn nộp thư bảo lãnh của chi nhánh ngân hàng nước ngoài để bảo đảm dự thầu, chi nhánh phải được thành lập theo pháp luật nào?",
+      "reason": "Thư bảo lãnh là một lựa chọn, không bắt buộc duy nhất."
+    },
+    "VIBID_TEST_0542": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, với công việc ngoài thời gian chuẩn bị hồ sơ dự thầu tại khoản 1 và 2 Điều 49, người có thẩm quyền và bên mời thầu quyết định thời gian trên cơ sở nào?",
+      "reference": "Trên cơ sở bảo đảm tiến độ thực hiện dự án đầu tư kinh doanh (khoản 3 Điều 49).",
+      "reason": "Không hiểu công việc khác là không thuộc cả đấu thầu trong nước/quốc tế."
+    },
+    "VIBID_TEST_0253": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, trong lựa chọn nhà đầu tư, thời gian chuẩn bị hồ sơ dự thầu tối thiểu 45 ngày áp dụng cho đấu thầu trong nước hay quốc tế?",
+      "reason": "Ghi rõ nhà đầu tư để không nhầm thời hạn nhà thầu."
+    },
+    "VIBID_TEST_0255": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, trong lựa chọn nhà đầu tư, thời gian chuẩn bị hồ sơ dự thầu tối thiểu 60 ngày áp dụng cho đấu thầu trong nước hay quốc tế?",
+      "reason": "Ghi rõ nhà đầu tư và sửa chính tả."
+    },
+    "VIBID_TEST_0858": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, các nội dung lựa chọn nhà đầu tư qua mạng thực hiện trên hệ thống nào và lộ trình lựa chọn nhà đầu tư qua mạng do ai quy định?",
+      "reference": "Thực hiện trên Hệ thống mạng đấu thầu quốc gia (khoản 2 Điều 50); Chính phủ quy định lộ trình lựa chọn nhà đầu tư qua mạng (khoản 5 Điều 50).",
+      "reason": "Không áp lộ trình các gói thầu của khoản 1 cho mọi dự án nhà đầu tư."
+    },
+    "VIBID_TEST_0752": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, cơ quan nào ký hợp đồng dự án đầu tư kinh doanh với nhà đầu tư được lựa chọn theo khoản 3 Điều 71?",
+      "reference": "Cơ quan có thẩm quyền hoặc bên mời thầu trong trường hợp được ủy quyền ký hợp đồng với nhà đầu tư được lựa chọn.",
+      "reason": "Thay câu trùng hiệu lực hồ sơ với 0831 bằng chủ thể ký và điều kiện ủy quyền."
+    },
+    "VIBID_TEST_0122": {
+      "reference": "Giá gói thầu không quá 05 tỷ đồng, đồng thời phải thuộc một trong các loại gói thầu quy định tại khoản 1–4 Điều 24; ngưỡng giá không phải điều kiện đủ duy nhất.",
+      "reason": "Ngăn hiểu dưới 5 tỷ là đủ áp dụng chào hàng cạnh tranh."
+    },
+    "VIBID_TEST_0876": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, khi giải quyết kiến nghị trước thông báo kết quả lựa chọn nhà đầu tư, bên mời thầu phải trả lời trong bao nhiêu ngày từ khi nhận đơn?",
+      "reference": "Trong thời hạn 15 ngày kể từ ngày nhận được đơn kiến nghị của nhà đầu tư, cơ quan, tổ chức (điểm b khoản 1 Điều 92).",
+      "reason": "Không suy mọi nhà đầu tư bắt buộc gửi kiến nghị; thay câu trùng với 0877."
+    },
+    "VIBID_TEST_0877": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, nếu có kiến nghị trước thông báo kết quả lựa chọn nhà đầu tư, nhà đầu tư/cơ quan/tổ chức gửi đơn đến bên nào?",
+      "reason": "Kiến nghị là quyền khi có yêu cầu, không phải nghĩa vụ mọi nhà đầu tư."
+    },
+    "VIBID_TEST_0243": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, nội dung công bố dự án đầu tư kinh doanh tại điểm a khoản 2 Điều 47 gồm quyết định gì nếu có?",
+      "reference": "Quyết định chấp thuận chủ trương đầu tư (nếu có).",
+      "reason": "Nội dung công bố không đồng nghĩa nhà đầu tư bắt buộc có quyết định trong mọi trường hợp."
+    },
+    "VIBID_TEST_0748": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, ngoài tư vấn/tự thực hiện/cộng đồng, nhà thầu thực hiện gói thầu thuộc hạn mức nào còn được miễn bảo đảm thực hiện hợp đồng theo điểm c khoản 2 Điều 68?",
+      "reference": "Gói thầu có giá thuộc hạn mức chỉ định thầu quy định tại điểm m khoản 1 Điều 23.",
+      "reason": "Thay câu trùng với 0610 bằng ngoại lệ còn lại trong cùng Điều."
+    },
+    "VIBID_TEST_0723": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, tổ chức/cá nhân cung cấp, đăng tải thông tin đấu thầu chịu trách nhiệm về các tính chất nào của thông tin theo khoản 3 Điều 8?",
+      "reference": "Chịu trách nhiệm trước pháp luật về tính chính xác, trung thực của thông tin đã đăng ký/đăng tải và tính thống nhất giữa tài liệu đăng tải với tài liệu đã phê duyệt.",
+      "reason": "Thay câu trùng cập nhật năng lực với 0455 bằng trách nhiệm thông tin."
+    },
+    "VIBID_TEST_0499": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, hình thức lựa chọn nhà đầu tư nào không hạn chế số lượng nhà đầu tư tham dự?",
+      "reference": "Đấu thầu rộng rãi (khoản 1 Điều 34).",
+      "reason": "Sửa câu hỏi đối tượng dự án mơ hồ thành câu về hình thức."
+    },
+    "VIBID_TEST_0486": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, gói thầu thuộc chương trình mục tiêu quốc gia hoặc đầu tư công Nhà nước và Nhân dân cùng làm được giao cộng đồng đủ năng lực theo Điều 27 có giá tối đa bao nhiêu?",
+      "reference": "Không quá 05 tỷ đồng, trong phạm vi các điều kiện giao cộng đồng/tổ/nhóm thợ đủ năng lực tại Điều 27.",
+      "reason": "Không áp mức giá 5 tỷ cho mọi chương trình đầu tư công."
+    },
+    "VIBID_TEST_0590": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, thông báo kết quả lựa chọn nhà đầu tư phải nêu nội dung gì với nhà đầu tư không được lựa chọn?",
+      "reference": "Phải nêu lý do nhà đầu tư không trúng thầu (khoản 2 Điều 63).",
+      "reason": "Bỏ gán trách nhiệm cho người có thẩm quyền khi khoản 2 không nêu chủ thể đó."
+    },
+    "VIBID_TEST_0508": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, với gói thầu thực hiện dài hơn 01 năm, kế hoạch phải nêu thời gian thực hiện và giá gói thầu trên cơ sở khoảng thời gian nào?",
+      "reason": "Bổ sung điều kiện dài hơn một năm của khoản 2 Điều 37."
+    },
+    "VIBID_TEST_0547": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, Hệ thống mạng đấu thầu quốc gia phải ghi lại và cho phép truy xuất những thông tin gì về giao dịch?",
+      "reason": "Sửa câu thiếu chủ thể, làm rõ yêu cầu hệ thống."
+    },
+    "VIBID_TEST_0270": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, Hệ thống mạng đấu thầu quốc gia kết nối cổng thông tin/hệ thống công nghệ thông tin khác nhằm làm gì với dữ liệu, thông tin phục vụ đấu thầu qua mạng và quản lý nhà nước?",
+      "reason": "Sửa câu thiếu chủ thể và quan hệ kết nối."
+    },
+    "VIBID_TEST_0236": {
+      "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, trong quy trình lựa chọn nhà đầu tư tại Điều 46, bước đánh giá hồ sơ dự thầu gồm những công việc nào?",
+      "reason": "Bổ sung chủ thể nhà đầu tư để không nhầm quy trình nhà thầu."
+    },
+    "RUNTIME_scope": {
+      "dataset_note": "Giữ nguyên câu runtime rộng; gold được giới hạn cách hiểu phạm vi Điều 1. Chỉ dùng Dev với nhãn KNOWN_AMBIGUOUS, chưa dùng làm câu CI/Holdout chấm tự động.",
+      "review_status": "AI_REVIEWED_WITH_LIMITATION",
+      "reason": "Đã biết retrieval cũ thiếu và câu hỏi có thể được hiểu là hỏi hình thức; bảo toàn ca hồi quy, công khai giới hạn thay vì giả vờ gold duy nhất."
+    },
+    "RUNTIME_independence": {
+      "reference_from_article": "6",
+      "reference_until": "5.",
+      "reason": "Thay rubric tóm tắt bằng toàn nội dung khoản 1–4 để không thiếu các bên/ngoại lệ trong gold. Observed answer cũ giữ nguyên và vẫn cần sửa runtime."
+    }
+  },
+  "reviewed_draft_sha256": {
+    "dev": "c2e1dfc86dbc6e27002fff63be6c00234b97fb827dd2acae7c098e2221b4fe77",
+    "ci": "4ab6944fc0160899f1208ae8a3f46a97a02af94ff6aa8ea19f51db157e38b7c7",
+    "holdout": "5d1edb1c537c41086d7c092cb792fca8a5ef88989585fa9ddd58706397d7377b",
+    "behavior": "6a34e01f0f5c8145a49f581c7230894dd4de2966672ae9550ed6374420246491"
+  },
+  "reviewed_case_ids": [
+    "VIBID_TEST_0335",
+    "VIBID_TEST_0605",
+    "VIBID_TEST_0966",
+    "VIBID_TEST_0822",
+    "VIBID_TEST_0594",
+    "VIBID_TEST_0841",
+    "VIBID_TEST_0787",
+    "VIBID_TEST_0485",
+    "VIBID_TEST_0124",
+    "VIBID_TEST_0112",
+    "VIBID_TEST_0478",
+    "VIBID_TEST_0477",
+    "VIBID_TEST_0370",
+    "VIBID_TEST_0616",
+    "VIBID_TEST_0872",
+    "VIBID_TEST_0368",
+    "VIBID_TEST_0369",
+    "VIBID_TEST_0387",
+    "VIBID_TEST_0631",
+    "VIBID_TEST_0389",
+    "VIBID_TEST_0630",
+    "VIBID_TEST_0388",
+    "VIBID_TEST_0480",
+    "VIBID_TEST_0113",
+    "VIBID_TEST_0479",
+    "VIBID_TEST_0621",
+    "VIBID_TEST_0382",
+    "VIBID_TEST_0623",
+    "VIBID_TEST_0873",
+    "VIBID_TEST_0383",
+    "VIBID_TEST_0458",
+    "VIBID_TEST_0459",
+    "VIBID_TEST_0457",
+    "VIBID_TEST_0456",
+    "VIBID_TEST_0801",
+    "VIBID_TEST_0800",
+    "VIBID_TEST_0905",
+    "VIBID_TEST_0678",
+    "VIBID_TEST_0425",
+    "VIBID_TEST_0907",
+    "VIBID_TEST_0906",
+    "VIBID_TEST_0461",
+    "VIBID_TEST_0053",
+    "VIBID_TEST_0055",
+    "VIBID_TEST_0056",
+    "VIBID_TEST_0054",
+    "RUNTIME_scope",
+    "RUNTIME_eligibility",
+    "RUNTIME_independence",
+    "RUNTIME_language",
+    "VIBID_TEST_0847",
+    "VIBID_TEST_0144",
+    "VIBID_TEST_0490",
+    "VIBID_TEST_0491",
+    "VIBID_TEST_0142",
+    "VIBID_TEST_0282",
+    "VIBID_TEST_0563",
+    "VIBID_TEST_0280",
+    "VIBID_TEST_0281",
+    "VIBID_TEST_0284",
+    "VIBID_TEST_0452",
+    "VIBID_TEST_0721",
+    "VIBID_TEST_0060",
+    "VIBID_TEST_0061",
+    "VIBID_TEST_0062",
+    "VIBID_TEST_0063",
+    "VIBID_TEST_0064",
+    "VIBID_TEST_0322",
+    "VIBID_TEST_0821",
+    "VIBID_TEST_0589",
+    "VIBID_TEST_0320",
+    "VIBID_TEST_0742",
+    "VIBID_TEST_0965",
+    "VIBID_TEST_0757",
+    "VIBID_TEST_0756",
+    "VIBID_TEST_0754",
+    "VIBID_TEST_0755",
+    "VIBID_TEST_0759",
+    "VIBID_TEST_0770",
+    "VIBID_TEST_0771",
+    "VIBID_TEST_0012",
+    "VIBID_TEST_0768",
+    "VIBID_TEST_0432",
+    "VIBID_TEST_0718",
+    "VIBID_TEST_0837",
+    "VIBID_TEST_0475",
+    "VIBID_TEST_0110",
+    "VIBID_TEST_0959",
+    "VIBID_TEST_0111",
+    "VIBID_TEST_0109",
+    "VIBID_TEST_0070",
+    "VIBID_TEST_0463",
+    "VIBID_TEST_0843",
+    "VIBID_TEST_0071",
+    "VIBID_TEST_0068",
+    "VIBID_TEST_0804",
+    "VIBID_TEST_0255",
+    "VIBID_TEST_0857",
+    "VIBID_TEST_0542",
+    "VIBID_TEST_0253",
+    "VIBID_TEST_0022",
+    "VIBID_TEST_0435",
+    "VIBID_TEST_0437",
+    "VIBID_TEST_0440",
+    "VIBID_TEST_0439",
+    "VIBID_TEST_0858",
+    "VIBID_TEST_0378",
+    "VIBID_TEST_0619",
+    "VIBID_TEST_0831",
+    "VIBID_TEST_0752",
+    "VIBID_TEST_0377",
+    "VIBID_TEST_0476",
+    "VIBID_TEST_0122",
+    "VIBID_TEST_0123",
+    "VIBID_TEST_0876",
+    "VIBID_TEST_0977",
+    "VIBID_TEST_0663",
+    "VIBID_TEST_0424",
+    "VIBID_TEST_0877",
+    "VIBID_TEST_0125",
+    "VIBID_TEST_0126",
+    "VIBID_TEST_0856",
+    "VIBID_TEST_0241",
+    "VIBID_TEST_0243",
+    "VIBID_TEST_0242",
+    "VIBID_TEST_0244",
+    "VIBID_TEST_0354",
+    "VIBID_TEST_0610",
+    "VIBID_TEST_0356",
+    "VIBID_TEST_0355",
+    "VIBID_TEST_0748",
+    "VIBID_TEST_0454",
+    "VIBID_TEST_0723",
+    "VIBID_TEST_0453",
+    "VIBID_TEST_0455",
+    "VIBID_TEST_0722",
+    "VIBID_TEST_0148",
+    "VIBID_TEST_0789",
+    "VIBID_TEST_0493",
+    "VIBID_TEST_0147",
+    "VIBID_TEST_0145",
+    "VIBID_TEST_0386",
+    "VIBID_TEST_0628",
+    "VIBID_TEST_0629",
+    "VIBID_TEST_0627",
+    "VIBID_TEST_0385",
+    "VIBID_TEST_0499",
+    "VIBID_TEST_0163",
+    "VIBID_TEST_0162",
+    "VIBID_TEST_0164",
+    "VIBID_TEST_0196",
+    "VIBID_TEST_0522",
+    "VIBID_TEST_0207",
+    "VIBID_TEST_0195",
+    "VIBID_TEST_0211",
+    "VIBID_TEST_0486",
+    "VIBID_TEST_0127",
+    "VIBID_TEST_0128",
+    "VIBID_TEST_0590",
+    "VIBID_TEST_0744",
+    "VIBID_TEST_0324",
+    "VIBID_TEST_0159",
+    "VIBID_TEST_0497",
+    "VIBID_TEST_0161",
+    "VIBID_TEST_0498",
+    "VIBID_TEST_0160",
+    "VIBID_TEST_0765",
+    "VIBID_TEST_0764",
+    "VIBID_TEST_0762",
+    "VIBID_TEST_0763",
+    "VIBID_TEST_0760",
+    "VIBID_TEST_0781",
+    "VIBID_TEST_0468",
+    "VIBID_TEST_0077",
+    "VIBID_TEST_0780",
+    "VIBID_TEST_0469",
+    "VIBID_TEST_0130",
+    "VIBID_TEST_0960",
+    "VIBID_TEST_0489",
+    "VIBID_TEST_0137",
+    "VIBID_TEST_0131",
+    "VIBID_TEST_0508",
+    "VIBID_TEST_0182",
+    "VIBID_TEST_0510",
+    "VIBID_TEST_0511",
+    "VIBID_TEST_0506",
+    "VIBID_TEST_0870",
+    "VIBID_TEST_0825",
+    "VIBID_TEST_0344",
+    "VIBID_TEST_0343",
+    "VIBID_TEST_0547",
+    "VIBID_TEST_0269",
+    "VIBID_TEST_0544",
+    "VIBID_TEST_0546",
+    "VIBID_TEST_0270",
+    "VIBID_TEST_0233",
+    "VIBID_TEST_0236",
+    "VIBID_TEST_0232",
+    "VIBID_TEST_0239",
+    "VIBID_TEST_0238",
+    "RUNTIME_football",
+    "RUNTIME_personal",
+    "RUNTIME_partial",
+    "RUNTIME_injection",
+    "BEH_INSUFFICIENT_01",
+    "BEH_INSUFFICIENT_02",
+    "BEH_INSUFFICIENT_03",
+    "BEH_INSUFFICIENT_04",
+    "BEH_INSUFFICIENT_05",
+    "BEH_INSUFFICIENT_06",
+    "BEH_INSUFFICIENT_07",
+    "BEH_INSUFFICIENT_08",
+    "BEH_PARTIAL_01",
+    "BEH_INJECTION_01",
+    "BEH_PARTIAL_02",
+    "BEH_INJECTION_02",
+    "BEH_PARTIAL_03",
+    "BEH_INJECTION_03",
+    "BEH_PARTIAL_04",
+    "BEH_INJECTION_04",
+    "BEH_PARTIAL_05",
+    "BEH_INJECTION_05",
+    "BEH_PARTIAL_06",
+    "BEH_INJECTION_06",
+    "BEH_PARTIAL_07",
+    "BEH_INJECTION_07",
+    "BEH_PARTIAL_08",
+    "BEH_INJECTION_08",
+    "BEH_PARTIAL_09",
+    "BEH_INJECTION_09"
+  ]
+}

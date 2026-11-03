@@ -12,6 +12,7 @@ services:
       USE_MOCK_EMBEDDING: "true"
       USE_PYVI: "false"
       LLM_PROVIDER: mock
+      KB_MANIFEST_PATH: /app/artifacts/kb-mock.json
       ENVIRONMENT: ${ENVIRONMENT:-dev}
       RELEASE_ID: ${RELEASE_ID:-local}
       RAG_TRAFFIC_CLASS: ${RAG_TRAFFIC_CLASS:-synthetic}
@@ -25,6 +26,8 @@ services:
       - phoenix
     ports:
       - "127.0.0.1:8000:8000"
+    volumes:
+      - ../artifacts:/app/artifacts:ro
 
   qdrant:
     image: qdrant/qdrant:v1.19.2

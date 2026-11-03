@@ -23,6 +23,9 @@ def parser_for_cli():
     parser.add_argument("--question", default="Tư cách hợp lệ của nhà thầu được quy định như thế nào?")
     parser.add_argument("--interactive", action="store_true")
     parser.add_argument("--output", type=Path, default=None, help="Lưu JSON kết quả; trong interactive lưu câu gần nhất.")
+    parser.add_argument("--action", choices=["preflight", "demo", "ingest", "query", "verify"], default="demo",
+                        help="demo giữ luồng GĐ2; ingest không gọi LLM; query/verify mở snapshot đã có.")
+    parser.add_argument("--manifest", type=Path, help="Manifest KB local, không chứa credentials.")
     return parser
 
 
@@ -42,11 +45,15 @@ def print_result(result):
 def main(argv=None):
     parser = parser_for_cli()
     args = parser.parse_args(argv)
+    if args.action in {"ingest", "query", "verify"} and args.manifest is None:
+        parser.error("ingest/query/verify cần --manifest.")
     if args.fast_test and args.llm not in (None, "mock"):
         parser.error("--fast-test dùng mock LLM; bỏ --fast-test để gọi LLM thật.")
     pipeline = None
     try:
         cfg = RAGConfig()
+        # CLI tường minh: demo/ingest không tự mở serving manifest từ .env.
+        cfg.kb_manifest_path = str(args.manifest.resolve()) if args.action in {"query", "verify"} else ""
         for argument, field in (("qdrant_mode", "qdrant_mode"), ("llm", "llm_provider"),
                                 ("limit_docs", "sample_doc_limit"), ("limit_articles", "sample_article_limit")):
             value = getattr(args, argument)
@@ -57,11 +64,45 @@ def main(argv=None):
         elif args.real_embedding:
             cfg.use_mock_embedding = False
         cfg.validate()
+        if args.action == "preflight":
+            import importlib.metadata
+            from rag_prototype.chunker import LegalChunker
+            docs = LegalChunker(use_pyvi=False).load_documents_from_corpus(cfg.corpus_path, limit=0)
+            result = {"documents": len(docs), "unique_ids": len({d["id"] for d in docs}),
+                "corpus_bytes": Path(cfg.corpus_path).stat().st_size,
+                "first_five_sources": [{"id": d["id"], "document_number": d["so_ky_hieu"],
+                    "source_status": d.get("tinh_trang_hieu_luc")} for d in docs[:5]],
+                "versions": {name: importlib.metadata.version(name) for name in (
+                    "qdrant-client", "sentence-transformers", "transformers", "torch", "pyvi", "boto3")}}
+            import torch
+            result["cuda_available"] = torch.cuda.is_available()
+            if result["cuda_available"]:
+                result["gpu"] = torch.cuda.get_device_name(0)
+            if cfg.qdrant_mode != "memory":
+                from qdrant_client import QdrantClient
+                client = QdrantClient(url=cfg.qdrant_url, api_key=cfg.qdrant_api_key or None) if cfg.qdrant_mode == "docker" else QdrantClient(path=cfg.qdrant_local_path)
+                try:
+                    result["qdrant_collections"] = len(client.get_collections().collections)
+                finally:
+                    client.close()
+            if args.output:
+                from rag_prototype.snapshots import save_manifest
+                save_manifest(args.output, result)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0
         print(f"RAG Prototype | Embedding={'mock' if cfg.use_mock_embedding else 'BKAI thật'} | "
               f"LLM={cfg.llm_provider} | Qdrant={cfg.qdrant_mode}", flush=True)
         print(f"Nguồn dữ liệu: {cfg.corpus_path}", flush=True)
         pipeline = RAGPipeline(cfg)
-        pipeline.ingest_sample()
+        if args.action == "ingest":
+            summary = pipeline.build_snapshot(args.manifest)
+            print(json.dumps(summary, ensure_ascii=False, indent=2))
+            return 0
+        if args.action == "verify":
+            print(json.dumps(pipeline.ingestion_summary, ensure_ascii=False, indent=2))
+            return 0
+        if args.action == "demo":
+            pipeline.ingest_sample()
         print("Ingestion:", json.dumps(pipeline.ingestion_summary, ensure_ascii=False), flush=True)
         exit_code = 0
         while True:
