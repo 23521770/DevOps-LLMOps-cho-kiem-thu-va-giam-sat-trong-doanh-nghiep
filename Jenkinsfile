@@ -17,6 +17,13 @@ pipeline {
       }
     }
 
+    stage('Secret scan') {
+      steps {
+        // Chỉ đọc source HEAD; thiếu scanner hoặc scan lỗi phải chặn job.
+        sh 'python3 scripts/quality/scan-secrets.py'
+      }
+    }
+
     stage('Root Python tests') {
       steps {
         sh '''

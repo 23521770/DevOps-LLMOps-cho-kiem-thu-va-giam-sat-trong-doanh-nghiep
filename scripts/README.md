@@ -102,6 +102,8 @@ JSON có `schema_version`, `scope`, `passed` và `checks`; từng check gồm to
 | `Test-Toolchain.ps1` | Vân; Lân/Phú review yêu cầu tool | `-Scope`, `-OutputFormat` | Đọc version local | Phần 1 ở trên |
 | `quality/Test-PowerShell.ps1` | Vân | PSScriptAnalyzer 1.25.0, policy, source local | Parse và phân tích tĩnh, không thực thi script được kiểm | [Quality](quality/README.md) |
 | `quality/check-bash.sh` | Vân; Phúc review | Bash, ShellCheck 0.11.0, shfmt v3.12.0 | Kiểm syntax/lint/format, không chạy source | [Quality](quality/README.md) |
+| `quality/scan-secrets.py` | Vân; Phúc review | Python 3.11+, Git checkout, Gitleaks 8.24.2; `--repo/--gitleaks/--report` | Quét tracked HEAD trong temp; report ngoài Git, exit 0/1/2; không cloud | [Secret scan](quality/README.md#secret-scan-cho-jenkins-prsource) |
+| `quality/install-gitleaks.py` | Vân; Phúc cài agent sau review | Linux/Windows x64; `--destination` mới ngoài Git | Tải release 8.24.2, kiểm SHA-256 trước khi lấy binary; exit 0/2; không cài trong job | [Bộ cài và fixture](quality/README.md#cài-scanner-một-lần-ngoài-repository) |
 | `Invoke-StateBootstrap.ps1 -Action Prepare` | Lân | Templates trong bootstrap | Tạo inputs mẫu nếu chưa có | [Bootstrap scripts](../infrastructure/terraform/bootstrap/scripts/README.md) |
 | `... -Action Create` | Lân | Inputs đã review, phiên AWS đúng account | Plan/apply bucket mới, backup và migrate state; có prompt | [Tạo bootstrap](../infrastructure/terraform/bootstrap/scripts/README.md#4-tạo-bootstrap-mới) |
 | `... -Action Migrate` | Lân | State local tương ứng, bucket đã tạo | Backup và chuyển local state sang S3; có prompt | [Tiếp tục từ buổi chạy tay](../infrastructure/terraform/bootstrap/scripts/README.md#5-tiếp-tục-từ-bước-đã-chạy-tay) |
