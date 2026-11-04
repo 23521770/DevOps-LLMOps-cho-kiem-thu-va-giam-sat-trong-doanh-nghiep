@@ -941,7 +941,7 @@ Nếu đã gõ YAML trên EC2, giữ nó để đối chiếu với bản trong 
 
 ## 21. Kubelet trên worker kéo image private từ ECR
 
-**Owner:** Lân viết source (issue #16); Phúc review rồi tự chạy thật theo #9. **Trạng thái:** source và kiểm offline; **chưa Plan/Apply/Verify trên AWS/EC2, chưa chứng minh kéo image thật**. Kết quả ghi tại [INF-07](../../docs/evidence/README.md).
+**Owner:** Lân viết source (issue #16); Phúc review rồi tự chạy thật theo #9. **Trạng thái:** đã có Plan AWS cho quyền pull; **chưa Apply/Verify trên AWS/EC2, chưa chứng minh kéo image thật**. Kết quả ghi tại [INF-07](../../docs/evidence/README.md).
 
 ### 21.1. Vì sao cần và cách hoạt động
 
@@ -974,7 +974,7 @@ Cùng account nên không cần sửa repository policy của ECR; nếu reposit
 
 ### 21.4. File, đầu vào và tác động
 
-- **Terraform:** [worker-ecr-pull.tf](../terraform/module/compute/worker-ecr-pull.tf) chỉ tạo role, policy và instance profile khi được bật. Root `enviroment/shared` có biến `enable_worker_ecr_pull` (mặc định `false`) và `ecr_pull_repository_name`, cùng output `worker_ecr_pull`. Mặc định Plan không đổi gì. Repository `nt548-g5-rag-api` do Phúc tạo ngoài source trên `main` (#9): module chỉ tham chiếu ARN, không tạo hoặc import repository.
+- **Terraform:** [worker-ecr-pull.tf](../terraform/module/compute/worker-ecr-pull.tf) chỉ tạo role, policy và instance profile khi được bật. Root `enviroment/shared` có biến `enable_worker_ecr_pull` (mặc định `false`) và `ecr_pull_repository_name`, cùng output `worker_ecr_pull`. [ecr.tf](../terraform/enviroment/shared/ecr.tf) khai báo repository `nt548-g5-rag-api` đã có trong shared state; không tạo kho thứ hai hoặc import. Plan với cờ mặc định không đổi tài nguyên AWS, nhưng có thể cập nhật output IP công khai sau khi EC2 được bật lại.
 - **Ansible:** [playbook 69](ansible/playbooks/69-configure-ecr-image-pull.yml), role [ecr_credential_provider](ansible/roles/ecr_credential_provider/) và [vars/ecr-image-pull.yml](ansible/vars/ecr-image-pull.yml) (version, URL, SHA-256, đường dẫn). Chỉ chạy trên hai worker.
 - **Inventory:** thêm `ecr_account_id` (12 chữ số, đặt trong nháy đơn) và `ecr_region` vào `kubernetes.vars` của `hosts.yml` local, giống [mẫu](ansible/inventories/shared/hosts.yml.example).
 - **Trên worker:** binary `/usr/local/libexec/kubelet/credential-providers/ecr-credential-provider` (0755), `/etc/kubernetes/credential-providers/ecr.yaml` và `/etc/default/kubelet` chứa `KUBELET_EXTRA_ARGS`. Dùng `/etc/default/kubelet` vì unit kubeadm nạp file này và kubeadm không ghi đè nó; không sửa template init/join vì hash của chúng đã gắn vào receipt D1.
