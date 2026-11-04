@@ -20,3 +20,8 @@ output "worker_ecr_pull" {
   description = "Instance profile chỉ pull ECR của hai worker cho playbook 69; null khi chưa bật."
   value       = module.compute.worker_ecr_pull
 }
+
+output "rag_ecr_repository_url" {
+  description = "URL ECR dùng chung cho image RAG; GitOps chọn image theo digest."
+  value       = aws_ecr_repository.rag_api.repository_url
+}
