@@ -5,6 +5,8 @@ __pycache__/
 build/
 dist/
 .env
+# Bản patch handoff nằm ngoài repo; bỏ qua nếu được chép vào workspace.
+/modified-files.patch
 # Giữ cấu hình có secret ngoài Git; mẫu điền thông tin vẫn được theo dõi.
 .env.*
 !.env.example
