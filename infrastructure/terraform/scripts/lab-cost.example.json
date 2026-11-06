@@ -1,0 +1,17 @@
+{
+  "currency": "USD",
+  "price_kind": "hypothetical",
+  "price_date": "2026-11-03",
+  "price_source": "GIA GIA DINH cho vi du va test; khong phai bang gia AWS",
+  "k8s_usd_per_instance_hour": 0.2,
+  "ci_usd_per_instance_hour": 0.1,
+  "k8s_hours_per_day": 4,
+  "ci_hours_per_day": 4,
+  "days": 30,
+  "ebs_gib_full_month": 120,
+  "ebs_usd_per_gib_month": 0.08,
+  "public_ipv4_total_ip_hours": 480,
+  "public_ipv4_usd_per_ip_hour": 0.01,
+  "other_usd": 2,
+  "warning_threshold_usd": 90
+}
