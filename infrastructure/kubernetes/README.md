@@ -941,7 +941,7 @@ Nếu đã gõ YAML trên EC2, giữ nó để đối chiếu với bản trong 
 
 ## 21. Kubelet trên worker kéo image private từ ECR
 
-**Owner:** Lân viết source (issue #16); Phúc review rồi tự chạy thật theo #9. **Trạng thái:** đã có Plan AWS cho quyền pull; **chưa Apply/Verify trên AWS/EC2, chưa chứng minh kéo image thật**. Kết quả ghi tại [INF-07](../../docs/evidence/README.md).
+**Owner:** Lân viết source (issue #16); Phúc review rồi tự chạy thật theo #9. **Trạng thái:** Terraform và playbook 69 đã Apply/Verify; smoke Pod theo pilot digest được người vận hành xác nhận đạt ngày 08/11. Giới hạn và bằng chứng nằm tại [INF-07](../../docs/evidence/README.md).
 
 ### 21.1. Vì sao cần và cách hoạt động
 
@@ -1045,10 +1045,22 @@ Fixture chạy Ansible thật với file, IMDS, kubelet và provider giả; khô
    ```
 
    Chạy lại Apply phải `changed=0`. Verify chỉ đọc, kiểm tiến trình kubelet đang có hai cờ, và gọi provider lấy token thật (`ecr:GetAuthorizationToken`) nhưng không in token. Mỗi worker phải in một dòng `ĐẠT:`. Không dùng `--check`/`--limit` vì preflight chặn. Không bật `ANSIBLE_DEBUG=1` khi chạy Verify: chế độ đó của Ansible bỏ qua `no_log` và có thể in token.
-4. **Kiểm pull thật** (chưa tự động hóa; ghi kết quả vào INF-07):
-   - tạo Pod thử trong namespace lab theo digest, `imagePullPolicy: Always`, không `imagePullSecrets`, lần lượt `nodeName: worker-1` rồi `worker-2` → Pod Running, rồi xóa Pod;
-   - lặp lại sau restart kubelet, sau Stop/Start máy và sau hơn 12 giờ (token cũ đã hết hạn);
-   - phép thử deny: image ở repository khác của cùng account phải lỗi `ImagePullBackOff`.
+4. **Kiểm pull thật:** [playbook smoke ECR](ansible/playbooks/69-smoke-ecr-image-pull.yml) mặc định Plan chỉ đọc; truyền digest cụ thể và `ecr_image_pull_smoke_action=run` để thử. Chạy từ Ubuntu WSL với `ANSIBLE_CONFIG` và SSH agent như bước 2:
+
+   ```bash
+   ansible-playbook infrastructure/kubernetes/ansible/playbooks/69-smoke-ecr-image-pull.yml \
+     -e ecr_smoke_image_digest=sha256:41580bd356e82b05311ec6629a835db9e5ea53205fc3852fb459f05365340296
+   # Chỉ chạy dòng dưới sau khi Plan trên đạt và đã đọc digest:
+   ansible-playbook infrastructure/kubernetes/ansible/playbooks/69-smoke-ecr-image-pull.yml \
+     -e ecr_smoke_image_digest=sha256:41580bd356e82b05311ec6629a835db9e5ea53205fc3852fb459f05365340296 \
+     -e ecr_image_pull_smoke_action=run
+   ```
+
+   Digest trên là image **pilot**, chỉ dùng để kiểm đường pull, không phải bản phát hành RAG. Playbook tạo namespace tên ngẫu nhiên, NetworkPolicy chặn traffic Pod, rồi đặt một Pod ngủ ngắn trên mỗi worker với `imagePullPolicy: Always`, không `imagePullSecrets` hay token Kubernetes. Nó kiểm Pod Ready, vị trí và digest, sau đó xóa namespace kể cả khi phép thử lỗi. Nếu bị ngắt cứng trước cleanup, tìm namespace `nt548-ecr-pull-*` có nhãn `app.kubernetes.io/name=nt548-ecr-pull-smoke`, đối chiếu owner rồi mới xóa thủ công. Pod có hạn hoạt động 10 phút; namespace không tự hết hạn.
+
+   Kiểm offline trước khi chạy cluster: `python3 -m unittest discover -s infrastructure/kubernetes/tests -p test_ecr_image_pull_smoke.py -v`. Fixture chạy Ansible thật với `kubectl` giả để kiểm Plan không ghi, Run tạo đúng hai Pod đã harden, lỗi pull vẫn thu diagnostics và cleanup, input sai dừng trước mọi lệnh. Kết quả này không thay bằng chứng pull ECR thật.
+
+   Plan smoke chưa chứng minh pull thật. Sau lần `run` đạt, lặp lại sau Stop/Start và sau hơn 12 giờ để kiểm token tự làm mới. Phép thử từ chối repository khác cần thiết kế riêng, không dùng image không kiểm soát trong namespace ứng dụng. Ghi kết quả vào INF-07.
 5. **Rollback:** `-e ecr_image_pull_action=rollback` trả `/etc/default/kubelet` về `KUBELET_EXTRA_ARGS=`, gỡ config và binary, rồi restart kubelet từng worker với cùng phép kiểm healthz/ổn định. Pod đang chạy giữ nguyên; image ECR mới sẽ `ImagePullBackOff`.
 
    Gỡ quyền AWS sau rollback Ansible: đặt lại `enable_worker_ecr_pull = false` rồi chạy Plan. Kỳ vọng gỡ profile tại chỗ ở hai worker và xóa 3 tài nguyên IAM. Terraform xóa instance profile và policy trước, gỡ profile khỏi worker, rồi mới xóa role. Thứ tự này không ảnh hưởng nếu đã rollback Ansible trước, vì kubelet không còn gọi provider. Review rồi Apply.
