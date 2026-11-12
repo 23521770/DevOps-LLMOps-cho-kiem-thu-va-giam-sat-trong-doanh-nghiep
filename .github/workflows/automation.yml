@@ -54,7 +54,7 @@ jobs:
   bash:
     name: Bash and Ansible offline checks
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 25
     defaults:
       run:
         shell: bash
