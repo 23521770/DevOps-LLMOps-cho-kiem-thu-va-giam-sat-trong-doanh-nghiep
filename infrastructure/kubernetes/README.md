@@ -1064,3 +1064,21 @@ Fixture chạy Ansible thật với file, IMDS, kubelet và provider giả; khô
 5. **Rollback:** `-e ecr_image_pull_action=rollback` trả `/etc/default/kubelet` về `KUBELET_EXTRA_ARGS=`, gỡ config và binary, rồi restart kubelet từng worker với cùng phép kiểm healthz/ổn định. Pod đang chạy giữ nguyên; image ECR mới sẽ `ImagePullBackOff`.
 
    Gỡ quyền AWS sau rollback Ansible: đặt lại `enable_worker_ecr_pull = false` rồi chạy Plan. Kỳ vọng gỡ profile tại chỗ ở hai worker và xóa 3 tài nguyên IAM. Terraform xóa instance profile và policy trước, gỡ profile khỏi worker, rồi mới xóa role. Thứ tự này không ảnh hưởng nếu đã rollback Ansible trước, vì kubelet không còn gọi provider. Review rồi Apply.
+
+## 22. Bootstrap Secret provider cho RAG
+
+**Owner:** Phúc quản lý bootstrap; Phú xác nhận provider và loại credential. Playbook [72-bootstrap-rag-provider-secret.yml](ansible/playbooks/72-bootstrap-rag-provider-secret.yml) tạo hoặc cập nhật Secret `rag-provider-credentials` trong namespace RAG đã tồn tại. Argo CD quản lý workload và chỉ tham chiếu Secret; không khai báo giá trị hoặc cùng Secret này trong GitOps. Chạy mock không cần Secret.
+
+Đầu vào là file JSON **ngoài repo, trên filesystem Linux của WSL**, mode `0600`, chỉ chứa một key `AWS_BEARER_TOKEN_BEDROCK` hoặc `OPENAI_API_KEY`. Không đưa nguyên `.env`, giá trị key hay file JSON vào Git/log. Với Bedrock, xác nhận loại key, phạm vi, hạn sử dụng và quy trình xoay vòng với chủ key; Secret tĩnh không tự gia hạn.
+
+Sau khi cập nhật inventory, xác minh host key và chạy preflight ba EC2 trong WSL, Plan bằng đường dẫn file local. Chỉ truyền đường dẫn, không truyền key qua `-e`:
+
+```bash
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/72-bootstrap-rag-provider-secret.yml \
+  -e "rag_secret_file_path=$HOME/.local/share/nt548/secrets/rag-dev-bedrock.json" \
+  -e rag_secret_namespace=rag-dev -e rag_secret_action=plan
+```
+
+Plan kiểm tra input và trạng thái hiện có; kết quả là `WOULD_CREATE`, `WOULD_UPDATE` hoặc `NO_CHANGE`. Nó đọc key vào bộ nhớ Ansible nhưng không gọi Bedrock hay ghi Secret. Đây không phải saved plan: nếu file, Secret hoặc cấu hình thay đổi trước Apply, chạy Plan lại. Sau khi review, người vận hành chủ động thay `plan` thành `apply`, rồi chạy riêng với `verify`. Apply gửi manifest qua stdin và không tự rollout Pod; Verify đối chiếu dữ liệu mà không in ra. Nếu Secret cùng tên có owner khác, playbook dừng. Tránh chạy hai phiên quản trị Secret cùng lúc: kiểm owner và Apply chưa là thao tác compare-and-swap nguyên tử.
+
+Không bật `ANSIBLE_DEBUG=1`: chế độ debug có thể làm lộ dữ liệu dù task dùng `no_log`. Không xuất `kubectl get secret -o yaml/json` vào chat hay artifact. Kubernetes Base64 không phải mã hóa; RBAC, quyền tạo/exec Pod, mã hóa etcd và backup phải được kiểm riêng. Chạy fixture offline bằng `python3 -m unittest infrastructure.kubernetes.tests.test_rag_secret_bootstrap -v` trong WSL với Ansible venv; fixture dùng token và `kubectl` giả, không kiểm quyền Bedrock, API thật hoặc chi phí. Trước khi gọi model thật, báo Phú và đối chiếu tổng ngân sách 50 USD cùng số đã dùng; playbook Secret không áp hạn mức chi phí.

@@ -22,3 +22,7 @@
 | OS/cluster, etcd/PKI và tài nguyên lab | [Baseline](../infrastucture/kubernetes-on-ec2.md), [Ansible](../infrastucture/ansible-bootstrap.md), [AWS constraints](../../architecture/aws-account-constraints.md) |
 
 Bản SRE architecture tổng hợp trước đây được gộp vào trang này và các nguồn trên để tránh lặp cùng sơ đồ, health contract, SLO và timeline. Lịch/người bàn giao dùng [execution plan](../../project/execution-plan.md); tiêu chí thiết kế không tự chứng minh đã triển khai.
+
+## Cấu hình và bí mật RAG
+
+`.env` thật dành cho máy developer và không commit. Trên cluster, cấu hình không nhạy cảm dự kiến nằm trong ConfigMap; credential provider được bootstrap bằng Ansible thành Secret riêng theo namespace. Workload GitOps chỉ tham chiếu Secret, không lưu giá trị trong Git. Hướng dẫn Plan/Apply/Verify và giới hạn bảo mật nằm tại [bootstrap Secret RAG](../../../infrastructure/kubernetes/README.md#22-bootstrap-secret-provider-cho-rag). Có Secret không đồng nghĩa đã có RAG Deployment hay model được nghiệm thu.
