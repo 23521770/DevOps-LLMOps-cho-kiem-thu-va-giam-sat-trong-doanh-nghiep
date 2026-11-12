@@ -1,4 +1,4 @@
-import { AskResponse, RuntimeVersion } from '../types/chat';
+import type { AskResponse, RuntimeVersion } from '../types/chat';
 
 export async function askQuestion(question: string): Promise<AskResponse> {
   const response = await fetch('/api/ask', {
@@ -13,7 +13,7 @@ export async function askQuestion(question: string): Promise<AskResponse> {
     let errorDetail = `Lỗi hệ thống (${response.status})`;
     try {
       const errJson = await response.json();
-      if (errJson && errJson.detail) {
+      if (errJson?.detail) {
         errorDetail = errJson.detail;
       }
     } catch {

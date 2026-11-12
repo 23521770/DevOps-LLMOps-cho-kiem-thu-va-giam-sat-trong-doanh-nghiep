@@ -58,7 +58,7 @@ export interface AskResponse {
   request_id: string;
   question: string;
   answer: string | null;
-  status: 'ANSWERED' | 'INSUFFICIENT_EVIDENCE' | 'ERROR';
+  status: 'ANSWERED' | 'INSUFFICIENT_EVIDENCE' | 'DEMO_MOCK' | 'ERROR';
   error?: {
     code: string;
     message: string;

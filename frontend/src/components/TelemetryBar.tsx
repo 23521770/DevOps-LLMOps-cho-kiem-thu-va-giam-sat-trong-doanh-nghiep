@@ -1,6 +1,6 @@
-import React from 'react';
+import type React from 'react';
 import { Activity, Cpu, Database, Zap, ShieldAlert } from 'lucide-react';
-import { AskResponse, RuntimeVersion } from '../types/chat';
+import type { AskResponse, RuntimeVersion } from '../types/chat';
 
 interface TelemetryBarProps {
   lastMeta?: AskResponse;

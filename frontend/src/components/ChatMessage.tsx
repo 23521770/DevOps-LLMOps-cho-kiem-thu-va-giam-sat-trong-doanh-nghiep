@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { ChatMessage as ChatMessageType } from '../types/chat';
+import type React from 'react';
+import { useState } from 'react';
+import type { ChatMessage as ChatMessageType } from '../types/chat';
 import { CitationBox } from './CitationBox';
 import { ThumbsUp, ThumbsDown, Copy, Check, AlertCircle, CheckCircle2, AlertTriangle, User, Bot } from 'lucide-react';
 
@@ -20,35 +21,52 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, userRole, onF
     setTimeout(() => setCopied(false), 2000);
   };
 
-  // Hàm render Markdown cơ bản (đoạn văn, in đậm, danh sách)
+  const renderInline = (text: string) => {
+    const tokens = Array.from(text.matchAll(/\*\*(.*?)\*\*|\[([\w\d\-:]+)\]/g));
+    const content: React.ReactNode[] = [];
+    let cursor = 0;
+
+    for (const token of tokens) {
+      const offset = token.index ?? 0;
+      if (offset > cursor) content.push(text.slice(cursor, offset));
+      if (token[1]) {
+        content.push(<strong key={`bold-${offset}`}>{token[1]}</strong>);
+      } else {
+        content.push(
+          <span key={`chunk-${offset}`} className="px-1.5 py-0.5 mx-0.5 bg-blue-100 text-blue-800 text-xs font-mono rounded font-medium">
+            [{token[2]}]
+          </span>,
+        );
+      }
+      cursor = offset + token[0].length;
+    }
+    if (cursor < text.length) content.push(text.slice(cursor));
+    return content;
+  };
+
+  // Render một tập Markdown nhỏ bằng React node, không chèn HTML từ RAG.
   const renderFormattedText = (text: string) => {
-    const lines = text.split('\n');
-    return lines.map((line, idx) => {
-      // In đậm dạng **text**
-      const formattedLine = line.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
-      // Highlight chunk id như [chunk_id:...] hoặc [1234:...]
-      const highlightedLine = formattedLine.replace(/\[([\w\d\-:]+)\]/g, '<span class="px-1.5 py-0.5 mx-0.5 bg-blue-100 text-blue-800 text-xs font-mono rounded font-medium">[$1]</span>');
+    const lines = Array.from(text.matchAll(/[^\n]*(?:\n|$)/g)).filter((match) => match[0]);
+    return lines.map((match) => {
+      const line = match[0].replace(/\n$/, '');
+      const key = `line-${match.index}`;
 
       if (line.trim().startsWith('- ') || line.trim().startsWith('* ')) {
         return (
-          <li
-            key={idx}
-            className="ml-4 list-disc"
-            dangerouslySetInnerHTML={{ __html: highlightedLine.replace(/^[-*]\s+/, '') }}
-          />
+          <li key={key} className="ml-4 list-disc">
+            {renderInline(line.replace(/^\s*[-*]\s+/, ''))}
+          </li>
         );
       }
 
       if (!line.trim()) {
-        return <div key={idx} className="h-2" />;
+        return <div key={key} className="h-2" />;
       }
 
       return (
-        <p
-          key={idx}
-          className="mb-1 leading-relaxed"
-          dangerouslySetInnerHTML={{ __html: highlightedLine }}
-        />
+        <p key={key} className="mb-1 leading-relaxed">
+          {renderInline(line)}
+        </p>
       );
     });
   };
@@ -130,6 +148,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, userRole, onF
           <div className="mt-3 flex items-center justify-between text-xs text-slate-500 pt-1 select-none">
             <div className="flex items-center gap-2">
               <button
+                type="button"
                 onClick={handleCopy}
                 className="inline-flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-200/70 text-slate-600 transition-colors"
                 title="Sao chép câu trả lời"
@@ -142,6 +161,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, userRole, onF
                 <div className="flex items-center gap-1 border-l border-slate-300 pl-2">
                   <span className="text-2xs text-slate-400 mr-1">Đánh giá câu trả lời:</span>
                   <button
+                    type="button"
                     onClick={() => onFeedback(message.id, 'like')}
                     className={`p-1 rounded hover:bg-slate-200/70 transition-colors ${
                       message.feedback === 'like' ? 'text-emerald-600 bg-emerald-50' : 'text-slate-400 hover:text-slate-600'
@@ -151,6 +171,7 @@ export const ChatMessage: React.FC<ChatMessageProps> = ({ message, userRole, onF
                     <ThumbsUp className="w-3.5 h-3.5" />
                   </button>
                   <button
+                    type="button"
                     onClick={() => onFeedback(message.id, 'dislike')}
                     className={`p-1 rounded hover:bg-slate-200/70 transition-colors ${
                       message.feedback === 'dislike' ? 'text-rose-600 bg-rose-50' : 'text-slate-400 hover:text-slate-600'

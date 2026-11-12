@@ -1,4 +1,5 @@
-import React, { useState, useRef, useEffect } from 'react';
+import type React from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { LogOut, ChevronDown, ShieldCheck, Users, Check, Sparkles } from 'lucide-react';
 
@@ -51,6 +52,7 @@ export const UserMenu: React.FC = () => {
     <div className="relative" ref={menuRef}>
       {/* Nút bấm Header: Thiết kế dạng Capsule hiện đại */}
       <button
+        type="button"
         onClick={() => setIsOpen(!isOpen)}
         className="flex items-center gap-2.5 pl-3 pr-2 py-1.5 rounded-full bg-white hover:bg-slate-50 border border-slate-200 shadow-2xs hover:shadow-xs transition-all cursor-pointer group select-none"
       >
@@ -77,7 +79,7 @@ export const UserMenu: React.FC = () => {
       {/* Menu thả xuống (Dropdown Card) */}
       {isOpen && (
         <div className="absolute right-0 mt-2.5 w-84 bg-white rounded-2xl shadow-2xl border border-slate-200/90 py-2.5 z-50 animate-in fade-in zoom-in-95 duration-150 select-none overflow-hidden">
-          
+
           {/* 1. Header Card: Hồ sơ nhân viên đang đăng nhập */}
           <div className="px-4 pb-3.5 pt-1.5 border-b border-slate-100">
             <div className="flex items-start gap-3">
@@ -131,6 +133,7 @@ export const UserMenu: React.FC = () => {
 
                 return (
                   <button
+                    type="button"
                     key={user.id}
                     onClick={() => {
                       switchUser(user.id);
@@ -179,6 +182,7 @@ export const UserMenu: React.FC = () => {
           {/* 3. Nút Đăng xuất tài khoản */}
           <div className="px-3 pt-1 border-t border-slate-100">
             <button
+              type="button"
               onClick={() => {
                 setIsOpen(false);
                 logout();

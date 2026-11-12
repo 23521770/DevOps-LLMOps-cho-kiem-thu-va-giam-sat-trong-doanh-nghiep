@@ -1,4 +1,4 @@
-import React from 'react';
+import type React from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LoginPage } from './pages/LoginPage';
 import { ChatPage } from './pages/ChatPage';
