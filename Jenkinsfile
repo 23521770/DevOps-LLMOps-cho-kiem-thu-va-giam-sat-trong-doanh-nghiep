@@ -44,5 +44,24 @@ pipeline {
         '''
       }
     }
+
+    stage('Frontend checks') {
+      steps {
+        // Cài đúng package-lock rồi kiểm cả source và dependency phát triển.
+        // Chưa build/push image ở stage này; Jenkins không deploy Kubernetes.
+        dir('frontend') {
+          sh '''
+            node --version
+            npm --version
+            npm ci --no-audit --no-fund
+            npm run lint
+            npm test -- --run
+            npm run typecheck
+            npm run build
+            npm audit --audit-level=high
+          '''
+        }
+      }
+    }
   }
 }
