@@ -1,4 +1,4 @@
-import { MockUser } from '../types/user';
+import type { MockUser } from '../types/user';
 
 export const MOCK_USERS: MockUser[] = [
   {

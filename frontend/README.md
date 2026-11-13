@@ -18,7 +18,7 @@ flowchart LR
 
 ### BƯỚC 0: Tải Knowledge Base Bundle từ GitHub Releases (Bắt buộc)
 
-> 💡 **Vì sao cần bước này?**  
+> 💡 **Vì sao cần bước này?**
 > Do file dữ liệu vector snapshot (`collection.snapshot`) có dung lượng khoảng **148 MiB** (vượt giới hạn 100 MiB của GitHub cho Git thông thường), toàn bộ dữ liệu tri thức đã được đóng gói và phát hành trên **GitHub Releases** của repository.
 
 1. Truy cập vào mục **Releases** trên GitHub của dự án và tải 3 file assets đính kèm:
@@ -71,8 +71,8 @@ Mở một cửa sổ terminal mới từ thư mục gốc của repository:
 # 1. Di chuyển vào thư mục frontend
 cd frontend
 
-# 2. Cài đặt thư viện cần thiết (chỉ cần chạy ở lần đầu tiên)
-npm install
+# 2. Cài đúng phiên bản trong package-lock.json
+npm ci
 
 # 3. Khởi chạy giao diện phát triển (Khuyên dùng khi chạy trên máy)
 npm run dev
@@ -94,16 +94,45 @@ cd frontend
 docker build -t enterprise-chat-portal:v1.0 .
 
 # 2. Chạy container giao diện trên cổng 3000
-docker run -d --name chat-portal -p 3000:80 enterprise-chat-portal:v1.0
+# RAG API đang chạy trên máy Windows ở cổng 18000.
+docker run -d --name chat-portal `
+  -e RAG_API_UPSTREAM=host.docker.internal:18000 `
+  -p 3000:80 `
+  enterprise-chat-portal:v1.0
 ```
 
 * Truy cập sản phẩm đóng gói tại: `http://localhost:3000`.
+* Trên Kubernetes không cần truyền biến trên nếu Service backend tên `rag-api`
+  và mở cổng `8000`; đây là giá trị mặc định của image.
+
+### Kiểm tra trước khi tạo image
+
+```powershell
+npm ci
+npm run lint
+npm test
+npm run typecheck
+npm run build
+```
+
+`npm ci` không tự ý sửa lock file, phù hợp cho CI. `.dockerignore` loại
+`node_modules`, `dist` và file local khỏi build context nên package Windows
+không thể ghi đè package Linux trong image.
+
+## Giới hạn bảo mật của bản demo
+
+Danh sách người dùng, phiên hiện tại và các cờ vai trò đều nằm trong trình
+duyệt. Chúng chỉ thay đổi cách **hiển thị** để demo; người dùng có thể sửa
+LocalStorage hoặc JavaScript, vì vậy đây **không phải authentication hay
+RBAC**. Không công khai frontend/RAG API cho người dùng thật cho đến khi có
+IdP/backend session và kiểm quyền phía server.
 
 ---
 
-## 👥 Thiết kế Phân quyền & Ma trận Vai trò (Role-Based Features)
+## 👥 Persona demo & Ma trận hiển thị theo vai trò
 
-Hệ thống định nghĩa 5 tài khoản giả lập đại diện cho các phòng ban, với quyền hạn và dữ liệu cá nhân hóa rõ rệt:
+Hệ thống định nghĩa 5 persona giả lập đại diện cho các phòng ban. Các mục bên
+dưới là cá nhân hóa UI, không phải quyền truy cập được server bảo vệ:
 
 | Vai trò / Tài khoản | Phòng ban & Chức danh | Nhóm câu hỏi ưu tiên | Đặc quyền & Tính năng giao diện |
 | :--- | :--- | :--- | :--- |

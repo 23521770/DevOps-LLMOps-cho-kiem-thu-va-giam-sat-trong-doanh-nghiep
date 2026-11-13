@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { MockUser } from '../types/user';
+import type React from 'react';
+import { createContext, useContext, useState, useEffect } from 'react';
+import type { MockUser } from '../types/user';
 import { MOCK_USERS } from '../data/mockUsers';
 
 interface AuthContextType {
@@ -21,8 +22,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const found = MOCK_USERS.find(u => u.id === savedId);
       if (found) return found;
     }
-    // Mặc định login user đầu tiên nếu có để tiện demo
-    return MOCK_USERS[0];
+    // Không tự đăng nhập. Người xem phải chủ động chọn một persona demo.
+    return null;
   });
 
   useEffect(() => {

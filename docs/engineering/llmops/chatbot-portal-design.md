@@ -1,7 +1,7 @@
 # Thiết kế Giao diện Chatbot Doanh nghiệp cho Nền tảng LLMOps
 
-> **Trạng thái:** Bản thiết kế kiến trúc và giao diện người dùng  
-> **Phạm vi:** Ứng dụng Web Chatbot nội bộ (`frontend/`) kết nối trực tiếp với RAG Runtime hiện hữu  
+> **Trạng thái:** Bản thiết kế kiến trúc và giao diện người dùng
+> **Phạm vi:** Ứng dụng Web Chatbot nội bộ (`frontend/`) kết nối trực tiếp với RAG Runtime hiện hữu
 > **Mục tiêu:** Cung cấp giao diện tra cứu chính sách, thủ tục mua sắm/dự án cho nhân viên doanh nghiệp, đồng thời tạo kênh thu thập phản hồi (feedback) và quan sát (observability) phục vụ vòng đời LLMOps.
 
 ---
@@ -11,13 +11,13 @@
 ### 1.1. Bối cảnh Nghiệp vụ
 * Hệ thống RAG doanh nghiệp phục vụ tra cứu văn bản quy định, thủ tục mua sắm và quy chế dự án (hiện sử dụng tập dữ liệu quy phạm pháp luật/đấu thầu làm corpus nghiệp vụ mẫu).
 * Hệ thống hiện đã có container backend RAG (`rag-runtime-rag-api-1`) chạy tại `127.0.0.1:18000` với đầy đủ pipeline retrieval (Qdrant), generation (Claude/Bedrock/Mock) và telemetry.
-* Cần một giao diện web trực quan, thân thiện cho nhân viên các phòng ban sử dụng, có phân quyền mock user và gắn kết với các mục tiêu kiểm thử - giám sát của đồ án.
+* Cần một giao diện web trực quan, thân thiện cho nhân viên các phòng ban sử dụng, có persona giả lập để trình diễn góc nhìn UI và gắn kết với các mục tiêu kiểm thử - giám sát của đồ án.
 
 ### 1.2. Nguyên tắc Kỹ thuật (DevOps/LLMOps Constraints)
 1. **Tái sử dụng tối đa:** Sử dụng trực tiếp container `rag-api` đang chạy ở port `18000`, **không chỉnh sửa bất kỳ dòng code backend nào** (`service.py`, `pipeline.py`).
-2. **Cách ly tuyệt đối:** Toàn bộ mã nguồn giao diện đặt trong thư mục độc lập `frontend/` ở thư mục gốc repo. Không gây ảnh hưởng đến CI/CD linter, pytest hay GitOps hiện tại.
+2. **Ranh giới thành phần:** Toàn bộ mã nguồn giao diện đặt trong `frontend/` ở thư mục gốc monorepo. Frontend có dependency, test và image riêng nhưng vẫn phải đi qua security gate dùng chung của CI.
 3. **Không lỗi CORS:** Sử dụng cơ chế Proxy (Vite dev proxy khi chạy local, Nginx reverse proxy khi chạy container) để chuyển tiếp `/api/ask` sang `http://127.0.0.1:18000/ask`.
-4. **Mock Auth độc lập tại Client:** Quản lý danh sách nhân viên giả lập và phiên đăng nhập hoàn toàn tại Frontend (React State / LocalStorage), không can thiệp vào cơ sở dữ liệu backend.
+4. **Persona demo tại client:** Danh sách persona và phiên hiện tại nằm trong React State/LocalStorage. Cơ chế này không xác minh danh tính và không bảo vệ API; authentication/RBAC thật phải được backend/IdP thực thi trước khi mở cho người dùng thật.
 
 ---
 
@@ -54,7 +54,7 @@ flowchart TD
 
 ### Phân rã dữ liệu từ API `/ask` lên Giao diện:
 * `answer`: Nội dung câu trả lời từ LLM (được render Markdown).
-* `status`: Trạng thái xử lý (`ANSWERED`, `INSUFFICIENT_EVIDENCE`, `ERROR`).
+* `status`: Trạng thái xử lý (`ANSWERED`, `INSUFFICIENT_EVIDENCE`, `DEMO_MOCK`, `ERROR`).
 * `citations`: Danh sách trích dẫn trực tiếp được LLM viện dẫn (Tên văn bản, Điều, Khoản, `chunk_id`).
 * `sources`: Các đoạn văn bản liên quan được trích xuất từ Qdrant (kèm điểm số tương đồng `score`).
 * `latency_ms`: Độ trễ truy vấn (hiển thị badge thời gian phản hồi cho kỹ sư LLMOps).
@@ -63,7 +63,7 @@ flowchart TD
 
 ---
 
-## 3. Thiết kế Người dùng Giả lập (Mock Users) & Ma trận Quyền
+## 3. Thiết kế Persona Giả lập & Ma trận Hiển thị
 
 Hệ thống định nghĩa 4 nhóm người dùng đại diện cho các phòng ban thực tế trong doanh nghiệp:
 
@@ -75,7 +75,10 @@ Hệ thống định nghĩa 4 nhóm người dùng đại diện cho các phòng
 | `quanly_dept` | Phạm Minh Đức | Trưởng phòng Kế hoạch | Nắm bắt nhu cầu tra cứu của phòng ban, rà soát các câu hỏi thiếu căn cứ. |
 | `admin_llmops` | Đỗ Gia Huy | Kỹ sư LLMOps / DevOps | Giám sát runtime, latency, model version, snapshot ID và test hệ thống. |
 
-### Ma trận Chức năng theo Vai trò (Role-Based Access Control)
+### Ma trận Chức năng theo Persona (không phải RBAC)
+
+Ma trận chỉ mô tả phần UI ẩn/hiện. Không dùng nó làm bằng chứng phân quyền:
+client có thể bị sửa và RAG API hiện chưa kiểm vai trò ở phía server.
 
 | Tính năng / Màn hình | Nhân viên Nghiệp vụ<br>(`nv_muahang`, `nv_duan`) | Chuyên viên Pháp chế<br>(`nv_phapche`) | Trưởng bộ phận<br>(`quanly_dept`) | Kỹ sư LLMOps<br>(`admin_llmops`) |
 | :--- | :---: | :---: | :---: | :---: |
@@ -123,7 +126,7 @@ Hệ thống định nghĩa 4 nhóm người dùng đại diện cho các phòng
 Giao diện được xây dựng bằng **React + TailwindCSS + Lucide Icons**, phong cách hiện đại, tối giản và chuyên nghiệp:
 
 ### 5.1. Màn hình Đăng nhập (`LoginPage.tsx`)
-* Form đăng nhập tiêu chuẩn (Username / Password).
+* Ô chọn persona theo username, không có mật khẩu giả và không tự đăng nhập.
 * Danh thiếp chọn nhanh nhân viên (1-Click Login Cards):
   * Thẻ 1: Nguyễn Văn An — Nhân viên Mua sắm
   * Thẻ 2: Lê Hoàng Cường — Chuyên viên Pháp chế

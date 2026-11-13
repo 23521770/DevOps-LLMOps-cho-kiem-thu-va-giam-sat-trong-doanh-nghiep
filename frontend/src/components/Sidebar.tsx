@@ -1,5 +1,5 @@
-import React from 'react';
-import { ChatSession } from '../types/chat';
+import type React from 'react';
+import type { ChatSession } from '../types/chat';
 import { Plus, MessageSquare, Trash2, Sparkles, Building2 } from 'lucide-react';
 
 interface SidebarProps {
@@ -44,6 +44,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* 2. Nút Cuộc trò chuyện mới ngay bên dưới */}
       <div className="p-3.5">
         <button
+          type="button"
           onClick={onNewChat}
           className="w-full flex items-center gap-3 px-4 py-3 rounded-full bg-[#282a2c] hover:bg-[#333538] text-sm font-medium text-slate-100 shadow-sm border border-[#37393b] hover:border-[#484a4d] transition-all cursor-pointer group"
         >
@@ -70,20 +71,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
             return (
               <div
                 key={sess.id}
-                onClick={() => onSelectSession(sess.id)}
                 className={`group flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium cursor-pointer transition-all ${
                   isActive
                     ? 'bg-[#2b2d30] text-white shadow-2xs'
                     : 'text-slate-300 hover:bg-[#282a2c] hover:text-white'
                 }`}
               >
-                <div className="flex items-center gap-2.5 truncate flex-1 mr-2">
+                <button
+                  type="button"
+                  onClick={() => onSelectSession(sess.id)}
+                  className="flex items-center gap-2.5 truncate flex-1 mr-2 text-left"
+                >
                   <MessageSquare className={`w-4 h-4 shrink-0 ${isActive ? 'text-blue-400' : 'text-slate-500'}`} />
                   <span className="truncate">{sess.title}</span>
-                </div>
+                </button>
 
                 {/* Nút xóa session (hỏi xác nhận trước khi xóa) */}
                 <button
+                  type="button"
                   onClick={(e) => handleDelete(e, sess.id)}
                   className="opacity-0 group-hover:opacity-100 p-1 hover:text-rose-400 hover:bg-slate-700/60 rounded transition-all shrink-0"
                   title="Xóa cuộc trò chuyện này"

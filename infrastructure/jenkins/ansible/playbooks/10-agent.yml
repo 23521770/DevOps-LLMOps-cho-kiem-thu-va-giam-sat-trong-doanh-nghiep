@@ -10,6 +10,11 @@
     jenkins_action: "{{ jenkins_agent_action | default('plan') }}"
     repo_root: "{{ (playbook_dir + '/../../../..') | realpath }}"
     controller_url: https://10.50.0.15:32080/
+    node_version: '22.23.4'
+    node_archive: "node-v{{ node_version }}-linux-x64.tar.xz"
+    node_archive_sha256: 1805bcd35e6815559bd2eb97db438d3fdb0eb3a5e6a977b7c1badca76337e9ce
+    node_install_dir: "/opt/jenkins/tools/node-v{{ node_version }}-linux-x64"
+    node_current_dir: /opt/jenkins/tools/node-current
     local_cert: "{{ jenkins_cert_path | default(lookup('env', 'HOME') + '/.local/share/nt548/jenkins/cert.pem') }}"
     local_secret: "{{ jenkins_agent_secret_path | default(lookup('env', 'HOME') + '/.local/share/nt548/jenkins/agent-secret') }}"
   tasks:
@@ -61,11 +66,11 @@
       changed_when: false
     - name: Plan phạm vi cấu hình agent
       ansible.builtin.debug:
-        msg: "Sẽ cài Java 21/Git/Python, user jenkins, truststore, agent.jar và systemd; kết nối TLS WebSocket {{ controller_url }}. Không có IAM role/ECR publish."
+        msg: "Sẽ cài Java 21/Git/Python, Node.js {{ node_version }} và Gitleaks 8.24.2 đều pin checksum/version, user jenkins, truststore, agent.jar và systemd; kết nối TLS WebSocket {{ controller_url }}. Chưa cài Docker/Trivy hoặc cấp IAM publish ECR."
       when: jenkins_action == 'plan'
     - name: Cài runtime tối thiểu cho agent
       ansible.builtin.apt:
-        name: [openjdk-21-jre-headless, git, curl, python3, python3-venv, python3-pip]
+        name: [openjdk-21-jre-headless, git, curl, xz-utils, python3, python3-venv, python3-pip]
         state: present
         update_cache: true
       when: jenkins_action == 'apply'
@@ -86,9 +91,139 @@
         mode: "{{ item.mode }}"
       loop:
         - {path: /opt/jenkins, owner: root, group: root, mode: '0755'}
+        - {path: /opt/jenkins/tools, owner: root, group: root, mode: '0755'}
+        - {path: /var/cache/nt548, owner: root, group: root, mode: '0755'}
         - {path: /etc/jenkins-agent, owner: root, group: jenkins, mode: '0750'}
         - {path: /var/lib/jenkins-agent, owner: jenkins, group: jenkins, mode: '0700'}
       when: jenkins_action == 'apply'
+    # Node được cài từ archive chính thức đã pin SHA-256. Job Jenkins chỉ chạy
+    # binary trong /opt; user jenkins không có quyền thay toolchain dùng để gate.
+    - name: Tải Node.js đã pin và kiểm checksum trước khi giải nén
+      ansible.builtin.get_url:
+        url: "https://nodejs.org/dist/v{{ node_version }}/{{ node_archive }}"
+        dest: "/var/cache/nt548/{{ node_archive }}"
+        checksum: "sha256:{{ node_archive_sha256 }}"
+        owner: root
+        group: root
+        mode: '0644'
+      when: jenkins_action == 'apply'
+    - name: Cài Node.js vào thư mục toolchain do root sở hữu
+      ansible.builtin.unarchive:
+        src: "/var/cache/nt548/{{ node_archive }}"
+        dest: /opt/jenkins/tools
+        remote_src: true
+        owner: root
+        group: root
+        creates: "{{ node_install_dir }}/bin/node"
+      when: jenkins_action == 'apply'
+    - name: Trỏ tên ổn định node-current vào đúng phiên bản đã pin
+      ansible.builtin.file:
+        src: "{{ node_install_dir }}"
+        dest: "{{ node_current_dir }}"
+        state: link
+        owner: root
+        group: root
+        force: true
+      when: jenkins_action == 'apply'
+    - name: Đọc quyền binary Node.js
+      ansible.builtin.stat:
+        path: "{{ node_install_dir }}/bin/node"
+      register: node_binary
+      when: jenkins_action in ['apply', 'verify']
+    - name: Chặn Node.js thiếu hoặc có thể bị job Jenkins ghi đè
+      ansible.builtin.assert:
+        that:
+          - node_binary.stat.isreg | default(false)
+          - node_binary.stat.pw_name == 'root'
+          - node_binary.stat.gr_name == 'root'
+          - node_binary.stat.mode == '0755'
+        quiet: true
+      when: jenkins_action in ['apply', 'verify']
+    - name: Kiểm Node.js và npm bằng đúng user chạy job
+      ansible.builtin.command:
+        argv: ["{{ item }}", --version]
+      environment:
+        PATH: "{{ node_current_dir }}/bin:{{ ansible_env.PATH }}"
+      become_user: jenkins
+      loop:
+        - "{{ node_current_dir }}/bin/node"
+        - "{{ node_current_dir }}/bin/npm"
+      register: node_tool_versions
+      changed_when: false
+      when: jenkins_action in ['apply', 'verify']
+    - name: Chặn sai phiên bản Node.js hoặc npm
+      ansible.builtin.assert:
+        that:
+          - node_tool_versions.results[0].stdout | trim == 'v' ~ node_version
+          - node_tool_versions.results[1].stdout | trim == '10.9.9'
+        quiet: true
+      when: jenkins_action in ['apply', 'verify']
+    # Scanner do root quản lý; job Jenkins chỉ được đọc/chạy, không được thay binary quét.
+    - name: Sao bộ cài Gitleaks đã review sang agent
+      ansible.builtin.copy:
+        src: "{{ repo_root }}/scripts/quality/install-gitleaks.py"
+        dest: /opt/jenkins/install-gitleaks.py
+        owner: root
+        group: root
+        mode: '0644'
+      when: jenkins_action == 'apply'
+    - name: Kiểm scanner đã có trước khi cài
+      ansible.builtin.stat:
+        path: /opt/jenkins/tools/gitleaks-8.24.2/gitleaks
+      register: gitleaks_binary
+      when: jenkins_action == 'apply'
+    - name: Cài Gitleaks vào thư mục root quản lý
+      ansible.builtin.command:
+        argv:
+          - python3
+          - /opt/jenkins/install-gitleaks.py
+          - --destination
+          - /opt/jenkins/tools/gitleaks-8.24.2
+      when: jenkins_action == 'apply' and not gitleaks_binary.stat.exists
+    - name: Giữ thư mục và binary scanner chỉ root được ghi
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: "{{ item.state }}"
+        owner: root
+        group: root
+        mode: '0755'
+      loop:
+        - {path: /opt/jenkins/tools/gitleaks-8.24.2, state: directory}
+        - {path: /opt/jenkins/tools/gitleaks-8.24.2/gitleaks, state: file}
+      when: jenkins_action == 'apply'
+    - name: Đọc quyền scanner và thư mục của nó
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - /opt/jenkins/tools
+        - /opt/jenkins/tools/gitleaks-8.24.2
+        - /opt/jenkins/tools/gitleaks-8.24.2/gitleaks
+      register: gitleaks_paths
+      when: jenkins_action in ['apply', 'verify']
+    - name: Chặn scanner có thể bị job Jenkins sửa
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+          - item.stat.pw_name == 'root'
+          - item.stat.gr_name == 'root'
+          - item.stat.mode == '0755'
+        quiet: true
+      loop: "{{ gitleaks_paths.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      when: jenkins_action in ['apply', 'verify']
+    - name: Kiểm đúng phiên bản scanner cho cả Apply và Verify
+      ansible.builtin.command:
+        argv: [/opt/jenkins/tools/gitleaks-8.24.2/gitleaks, version]
+      register: gitleaks_version
+      changed_when: false
+      when: jenkins_action in ['apply', 'verify']
+    - name: Chặn scanner thiếu hoặc sai phiên bản
+      ansible.builtin.assert:
+        that:
+          - gitleaks_version.stdout | trim | regex_replace('^v', '') == '8.24.2'
+        quiet: true
+      when: jenkins_action in ['apply', 'verify']
     - name: Sao chứng chỉ công khai đã đối chiếu sang agent
       ansible.builtin.copy:
         src: "{{ local_cert }}"
@@ -173,6 +308,18 @@
         argv: [systemctl, is-active, nt548-jenkins-agent]
       register: service_state
       changed_when: false
+      when: jenkins_action == 'verify'
+    - name: Đọc môi trường PATH thật của Jenkins agent service
+      ansible.builtin.command:
+        argv: [systemctl, show, nt548-jenkins-agent, --property=Environment, --value]
+      register: agent_service_environment
+      changed_when: false
+      when: jenkins_action == 'verify'
+    - name: Chặn agent service chưa nhận Node.js đã pin
+      ansible.builtin.assert:
+        that:
+          - "(node_current_dir ~ '/bin') in agent_service_environment.stdout"
+        quiet: true
       when: jenkins_action == 'verify'
     - name: Kiểm endpoint HTTPS từ agent với cert đã pin
       ansible.builtin.command:

@@ -1,0 +1,184 @@
+---
+# Chỉ thử kubelet kéo image ECR trên hai worker; không triển khai ứng dụng RAG.
+# Plan mặc định chỉ đọc. Run tạo namespace tạm, hai Pod rồi dọn cả namespace.
+- name: Kiểm đúng ba EC2 trước bài thử ECR
+  ansible.builtin.import_playbook: 00-preflight.yml
+
+- name: Plan hoặc chạy bài thử kéo image ECR
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  become_method: sudo
+  become_flags: '-H -n'
+  any_errors_fatal: true
+  vars_files:
+    - ../vars/ecr-image-pull.yml
+  vars:
+    kubectl_argv: [/usr/bin/kubectl, --kubeconfig, /etc/kubernetes/admin.conf]
+    ecr_smoke_action: "{{ ecr_image_pull_smoke_action | default('plan') }}"
+    ecr_smoke_image: "{{ ecr_registry }}/{{ ecr_pull_repository }}@{{ ecr_smoke_image_digest }}"
+    ecr_probe_namespace: "{{ (namespace_result.stdout | from_json).metadata.name }}"
+    ecr_probe_pods: "{{ (probe_pods_result.stdout | from_json)['items'] }}"
+
+  tasks:
+    - name: Chặn sai action, digest hoặc topology
+      ansible.builtin.assert:
+        that:
+          - ecr_smoke_action in ['plan', 'run']
+          - not ansible_check_mode
+          - ecr_smoke_image_digest | default('') is match('^sha256:[0-9a-f]{64}$')
+          - ecr_account_id | default('') | string is match('^[0-9]{12}$')
+          - ecr_region | default('') == 'ap-southeast-1'
+          - ecr_pull_repository == 'nt548-g5-rag-api'
+          - groups.workers | sort == ['worker-1', 'worker-2']
+        fail_msg: >-
+          Cần action plan/run, digest sha256 đầy đủ và đúng account, region, repository,
+          hai worker của đồ án. Không dùng --check.
+        quiet: true
+
+    - name: Chờ hai worker Ready trước khi thử pull
+      ansible.builtin.command:
+        argv: "{{ kubectl_argv + ['wait', '--for=condition=Ready', 'node/' + item, '--timeout=120s', '--request-timeout=130s'] }}"
+      loop: "{{ groups.workers }}"
+      changed_when: false
+
+    - name: In kế hoạch chỉ đọc
+      ansible.builtin.debug:
+        msg: >-
+          Sẽ thử {{ ecr_smoke_image }} trên worker-1 và worker-2 bằng imagePullPolicy Always,
+          không dùng imagePullSecrets; namespace sinh riêng sẽ được dọn. Chưa tạo Pod.
+      when: ecr_smoke_action == 'plan'
+
+    - name: Tạo namespace tạm, thử pull và dọn sau bài thử
+      when: ecr_smoke_action == 'run'
+      block:
+        - name: Tạo namespace riêng với tên do Kubernetes API sinh
+          ansible.builtin.command:
+            argv: "{{ kubectl_argv + ['create', '-f', '-', '-o', 'json', '--request-timeout=30s'] }}"
+            stdin: |
+              apiVersion: v1
+              kind: Namespace
+              metadata:
+                generateName: nt548-ecr-pull-
+                labels:
+                  app.kubernetes.io/name: nt548-ecr-pull-smoke
+                  app.kubernetes.io/managed-by: nt548-ansible
+          register: namespace_result
+          changed_when: true
+
+        - name: Chặn mạng vào và ra của Pod thử
+          ansible.builtin.command:
+            argv: "{{ kubectl_argv + ['create', '-f', '-', '--request-timeout=30s'] }}"
+            stdin: |
+              apiVersion: networking.k8s.io/v1
+              kind: NetworkPolicy
+              metadata:
+                name: deny-all
+                namespace: {{ ecr_probe_namespace }}
+              spec:
+                podSelector: {}
+                policyTypes: [Ingress, Egress]
+          changed_when: true
+
+        - name: Tạo một Pod ngắn trên mỗi worker, không cấp Kubernetes API token
+          ansible.builtin.command:
+            argv: "{{ kubectl_argv + ['create', '-f', '-', '--request-timeout=30s'] }}"
+            stdin: |
+              apiVersion: v1
+              kind: Pod
+              metadata:
+                name: pull-{{ item }}
+                namespace: {{ ecr_probe_namespace }}
+              spec:
+                nodeName: {{ item }}
+                automountServiceAccountToken: false
+                restartPolicy: Never
+                activeDeadlineSeconds: 600
+                securityContext:
+                  seccompProfile:
+                    type: RuntimeDefault
+                containers:
+                  - name: probe
+                    image: {{ ecr_smoke_image | to_json }}
+                    imagePullPolicy: Always
+                    command: [/bin/sh, -c, 'sleep 600']
+                    resources:
+                      requests: {cpu: 10m, memory: 32Mi}
+                      limits: {cpu: 100m, memory: 128Mi}
+                    securityContext:
+                      runAsNonRoot: true
+                      runAsUser: 65532
+                      allowPrivilegeEscalation: false
+                      readOnlyRootFilesystem: true
+                      capabilities:
+                        drop: [ALL]
+          loop: "{{ groups.workers }}"
+          changed_when: true
+
+        - name: Chờ cả hai Pod thật sự Ready
+          ansible.builtin.command:
+            argv: "{{ kubectl_argv + ['-n', ecr_probe_namespace, 'wait', '--for=condition=Ready', 'pod/pull-worker-1', 'pod/pull-worker-2', '--timeout=300s', '--request-timeout=310s'] }}"
+          changed_when: false
+
+        - name: Đọc Pod để kiểm node và image digest thật
+          ansible.builtin.command:
+            argv: "{{ kubectl_argv + ['-n', ecr_probe_namespace, 'get', 'pods', '-o', 'json', '--request-timeout=15s'] }}"
+          register: probe_pods_result
+          changed_when: false
+
+        - name: Xác nhận mỗi worker chạy đúng image theo digest
+          ansible.builtin.assert:
+            that:
+              - ecr_probe_pods | length == 2
+              - actual_pod.spec.nodeName == item
+              - actual_pod.spec.containers[0].image == ecr_smoke_image
+              - actual_pod.spec.containers[0].imagePullPolicy == 'Always'
+              - actual_pod.spec.automountServiceAccountToken == false
+              - actual_pod.spec.imagePullSecrets | default([]) | length == 0
+              - actual_pod.status.phase == 'Running'
+              - ecr_smoke_image_digest in actual_pod.status.containerStatuses[0].imageID
+            fail_msg: "Pod trên {{ item }} chưa chứng minh pull đúng digest từ ECR."
+            quiet: true
+          vars:
+            actual_pod: "{{ ecr_probe_pods | selectattr('metadata.name', 'equalto', 'pull-' + item) | first }}"
+          loop: "{{ groups.workers }}"
+
+      rescue:
+        - name: Đọc Pod và events để chẩn đoán nếu bài thử lỗi
+          ansible.builtin.command:
+            argv: "{{ kubectl_argv + ['-n', ecr_probe_namespace, 'get', item, '--request-timeout=15s'] }}"
+          loop: [pods, events]
+          when: namespace_result is defined and namespace_result.rc | default(1) == 0
+          register: probe_diagnostics
+          changed_when: false
+          failed_when: false
+
+        - name: In chẩn đoán đã thu
+          ansible.builtin.debug:
+            msg: "{{ item.stdout_lines | default([]) }}"
+          loop: "{{ probe_diagnostics.results | default([]) }}"
+
+        - name: Báo bài thử pull chưa đạt
+          ansible.builtin.fail:
+            msg: Bài thử ECR chưa đạt; xem trạng thái Pod và events phía trên.
+
+      always:
+        - name: Xác minh namespace do bài thử vừa tạo trước khi xóa
+          ansible.builtin.assert:
+            that:
+              - ecr_probe_namespace is match('^nt548-ecr-pull-[a-z0-9]+$')
+            quiet: true
+          when: namespace_result is defined and namespace_result.rc | default(1) == 0
+
+        - name: Xóa namespace thử và chờ Kubernetes dọn Pod
+          ansible.builtin.command:
+            argv: "{{ kubectl_argv + ['delete', 'namespace', ecr_probe_namespace, '--wait=true', '--timeout=120s', '--request-timeout=130s'] }}"
+          when: namespace_result is defined and namespace_result.rc | default(1) == 0
+          changed_when: true
+
+    - name: Tóm tắt phạm vi đạt sau khi namespace đã được dọn
+      ansible.builtin.debug:
+        msg: >-
+          ĐẠT: worker-1 và worker-2 đã chạy Pod từ đúng ECR digest; namespace tạm đã xóa.
+          Chưa nghiệm thu bản phát hành RAG hoặc pull lại sau token hết hạn.
+      when: ecr_smoke_action == 'run'

@@ -46,7 +46,7 @@ Node unittest dùng CLI giả và PATH giới hạn; không thay output thật c
 
 ### Cài scanner một lần, ngoài repository
 
-Script không tự cài trong job. Phúc cài trên agent sau review; thành viên có thể cài local để chạy fixture. [install-gitleaks.py](install-gitleaks.py) tải đúng release qua HTTPS, kiểm SHA-256 đã pin trước khi lấy binary; không dùng `latest`, không cần sudo. Chỉ hỗ trợ Linux/Windows x64, không tự fallback kiến trúc. Destination phải mới và ngoài mọi Git repo; có sẵn thì exit 2, giữ nguyên bộ cài. Nếu tải/checksum lỗi, dừng, kiểm mạng/TLS hoặc release; không bỏ kiểm checksum. Nếu ghi file lỗi giữa chừng, kiểm và dọn đúng destination riêng trước khi thử lại.
+Script không tự cài trong job. [Playbook agent](../../infrastructure/jenkins/ansible/playbooks/10-agent.yml) cài một lần trên `ci-linux-1` sau review; thành viên có thể cài local để chạy fixture. [install-gitleaks.py](install-gitleaks.py) tải đúng release qua HTTPS, kiểm SHA-256 đã pin trước khi lấy binary; không dùng `latest`, không cần sudo. Chỉ hỗ trợ Linux/Windows x64, không tự fallback kiến trúc. Destination phải mới và ngoài mọi Git repo; có sẵn thì exit 2, giữ nguyên bộ cài. Nếu tải/checksum lỗi, dừng, kiểm mạng/TLS hoặc release; không bỏ kiểm checksum. Nếu ghi file lỗi giữa chừng, kiểm và dọn đúng destination riêng trước khi thử lại.
 
 ```bash
 # Linux/WSL, từ gốc repo; dùng thư mục chưa tồn tại

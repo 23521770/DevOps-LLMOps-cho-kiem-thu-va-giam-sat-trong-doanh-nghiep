@@ -941,7 +941,7 @@ Nếu đã gõ YAML trên EC2, giữ nó để đối chiếu với bản trong 
 
 ## 21. Kubelet trên worker kéo image private từ ECR
 
-**Owner:** Lân viết source (issue #16); Phúc review rồi tự chạy thật theo #9. **Trạng thái:** source và kiểm offline; **chưa Plan/Apply/Verify trên AWS/EC2, chưa chứng minh kéo image thật**. Kết quả ghi tại [INF-07](../../docs/evidence/README.md).
+**Owner:** Lân viết source (issue #16); Phúc review rồi tự chạy thật theo #9. **Trạng thái:** Terraform và playbook 69 đã Apply/Verify; smoke Pod theo pilot digest được người vận hành xác nhận đạt ngày 08/11. Giới hạn và bằng chứng nằm tại [INF-07](../../docs/evidence/README.md).
 
 ### 21.1. Vì sao cần và cách hoạt động
 
@@ -974,7 +974,7 @@ Cùng account nên không cần sửa repository policy của ECR; nếu reposit
 
 ### 21.4. File, đầu vào và tác động
 
-- **Terraform:** [worker-ecr-pull.tf](../terraform/module/compute/worker-ecr-pull.tf) chỉ tạo role, policy và instance profile khi được bật. Root `enviroment/shared` có biến `enable_worker_ecr_pull` (mặc định `false`) và `ecr_pull_repository_name`, cùng output `worker_ecr_pull`. Mặc định Plan không đổi gì. Repository `nt548-g5-rag-api` do Phúc tạo ngoài source trên `main` (#9): module chỉ tham chiếu ARN, không tạo hoặc import repository.
+- **Terraform:** [worker-ecr-pull.tf](../terraform/module/compute/worker-ecr-pull.tf) chỉ tạo role, policy và instance profile khi được bật. Root `enviroment/shared` có biến `enable_worker_ecr_pull` (mặc định `false`) và `ecr_pull_repository_name`, cùng output `worker_ecr_pull`. [ecr.tf](../terraform/enviroment/shared/ecr.tf) khai báo repository `nt548-g5-rag-api` đã có trong shared state; không tạo kho thứ hai hoặc import. Plan với cờ mặc định không đổi tài nguyên AWS, nhưng có thể cập nhật output IP công khai sau khi EC2 được bật lại.
 - **Ansible:** [playbook 69](ansible/playbooks/69-configure-ecr-image-pull.yml), role [ecr_credential_provider](ansible/roles/ecr_credential_provider/) và [vars/ecr-image-pull.yml](ansible/vars/ecr-image-pull.yml) (version, URL, SHA-256, đường dẫn). Chỉ chạy trên hai worker.
 - **Inventory:** thêm `ecr_account_id` (12 chữ số, đặt trong nháy đơn) và `ecr_region` vào `kubernetes.vars` của `hosts.yml` local, giống [mẫu](ansible/inventories/shared/hosts.yml.example).
 - **Trên worker:** binary `/usr/local/libexec/kubelet/credential-providers/ecr-credential-provider` (0755), `/etc/kubernetes/credential-providers/ecr.yaml` và `/etc/default/kubelet` chứa `KUBELET_EXTRA_ARGS`. Dùng `/etc/default/kubelet` vì unit kubeadm nạp file này và kubeadm không ghi đè nó; không sửa template init/join vì hash của chúng đã gắn vào receipt D1.
@@ -1045,10 +1045,40 @@ Fixture chạy Ansible thật với file, IMDS, kubelet và provider giả; khô
    ```
 
    Chạy lại Apply phải `changed=0`. Verify chỉ đọc, kiểm tiến trình kubelet đang có hai cờ, và gọi provider lấy token thật (`ecr:GetAuthorizationToken`) nhưng không in token. Mỗi worker phải in một dòng `ĐẠT:`. Không dùng `--check`/`--limit` vì preflight chặn. Không bật `ANSIBLE_DEBUG=1` khi chạy Verify: chế độ đó của Ansible bỏ qua `no_log` và có thể in token.
-4. **Kiểm pull thật** (chưa tự động hóa; ghi kết quả vào INF-07):
-   - tạo Pod thử trong namespace lab theo digest, `imagePullPolicy: Always`, không `imagePullSecrets`, lần lượt `nodeName: worker-1` rồi `worker-2` → Pod Running, rồi xóa Pod;
-   - lặp lại sau restart kubelet, sau Stop/Start máy và sau hơn 12 giờ (token cũ đã hết hạn);
-   - phép thử deny: image ở repository khác của cùng account phải lỗi `ImagePullBackOff`.
+4. **Kiểm pull thật:** [playbook smoke ECR](ansible/playbooks/69-smoke-ecr-image-pull.yml) mặc định Plan chỉ đọc; truyền digest cụ thể và `ecr_image_pull_smoke_action=run` để thử. Chạy từ Ubuntu WSL với `ANSIBLE_CONFIG` và SSH agent như bước 2:
+
+   ```bash
+   ansible-playbook infrastructure/kubernetes/ansible/playbooks/69-smoke-ecr-image-pull.yml \
+     -e ecr_smoke_image_digest=sha256:41580bd356e82b05311ec6629a835db9e5ea53205fc3852fb459f05365340296
+   # Chỉ chạy dòng dưới sau khi Plan trên đạt và đã đọc digest:
+   ansible-playbook infrastructure/kubernetes/ansible/playbooks/69-smoke-ecr-image-pull.yml \
+     -e ecr_smoke_image_digest=sha256:41580bd356e82b05311ec6629a835db9e5ea53205fc3852fb459f05365340296 \
+     -e ecr_image_pull_smoke_action=run
+   ```
+
+   Digest trên là image **pilot**, chỉ dùng để kiểm đường pull, không phải bản phát hành RAG. Playbook tạo namespace tên ngẫu nhiên, NetworkPolicy chặn traffic Pod, rồi đặt một Pod ngủ ngắn trên mỗi worker với `imagePullPolicy: Always`, không `imagePullSecrets` hay token Kubernetes. Nó kiểm Pod Ready, vị trí và digest, sau đó xóa namespace kể cả khi phép thử lỗi. Nếu bị ngắt cứng trước cleanup, tìm namespace `nt548-ecr-pull-*` có nhãn `app.kubernetes.io/name=nt548-ecr-pull-smoke`, đối chiếu owner rồi mới xóa thủ công. Pod có hạn hoạt động 10 phút; namespace không tự hết hạn.
+
+   Kiểm offline trước khi chạy cluster: `python3 -m unittest discover -s infrastructure/kubernetes/tests -p test_ecr_image_pull_smoke.py -v`. Fixture chạy Ansible thật với `kubectl` giả để kiểm Plan không ghi, Run tạo đúng hai Pod đã harden, lỗi pull vẫn thu diagnostics và cleanup, input sai dừng trước mọi lệnh. Kết quả này không thay bằng chứng pull ECR thật.
+
+   Plan smoke chưa chứng minh pull thật. Sau lần `run` đạt, lặp lại sau Stop/Start và sau hơn 12 giờ để kiểm token tự làm mới. Phép thử từ chối repository khác cần thiết kế riêng, không dùng image không kiểm soát trong namespace ứng dụng. Ghi kết quả vào INF-07.
 5. **Rollback:** `-e ecr_image_pull_action=rollback` trả `/etc/default/kubelet` về `KUBELET_EXTRA_ARGS=`, gỡ config và binary, rồi restart kubelet từng worker với cùng phép kiểm healthz/ổn định. Pod đang chạy giữ nguyên; image ECR mới sẽ `ImagePullBackOff`.
 
    Gỡ quyền AWS sau rollback Ansible: đặt lại `enable_worker_ecr_pull = false` rồi chạy Plan. Kỳ vọng gỡ profile tại chỗ ở hai worker và xóa 3 tài nguyên IAM. Terraform xóa instance profile và policy trước, gỡ profile khỏi worker, rồi mới xóa role. Thứ tự này không ảnh hưởng nếu đã rollback Ansible trước, vì kubelet không còn gọi provider. Review rồi Apply.
+
+## 22. Bootstrap Secret provider cho RAG
+
+**Owner:** Phúc quản lý bootstrap; Phú xác nhận provider và loại credential. Playbook [72-bootstrap-rag-provider-secret.yml](ansible/playbooks/72-bootstrap-rag-provider-secret.yml) tạo hoặc cập nhật Secret `rag-provider-credentials` trong namespace RAG đã tồn tại. Argo CD quản lý workload và chỉ tham chiếu Secret; không khai báo giá trị hoặc cùng Secret này trong GitOps. Chạy mock không cần Secret.
+
+Đầu vào là file JSON **ngoài repo, trên filesystem Linux của WSL**, mode `0600`, chỉ chứa một key `AWS_BEARER_TOKEN_BEDROCK` hoặc `OPENAI_API_KEY`. Không đưa nguyên `.env`, giá trị key hay file JSON vào Git/log. Với Bedrock, xác nhận loại key, phạm vi, hạn sử dụng và quy trình xoay vòng với chủ key; Secret tĩnh không tự gia hạn.
+
+Sau khi cập nhật inventory, xác minh host key và chạy preflight ba EC2 trong WSL, Plan bằng đường dẫn file local. Chỉ truyền đường dẫn, không truyền key qua `-e`:
+
+```bash
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/72-bootstrap-rag-provider-secret.yml \
+  -e "rag_secret_file_path=$HOME/.local/share/nt548/secrets/rag-dev-bedrock.json" \
+  -e rag_secret_namespace=rag-dev -e rag_secret_action=plan
+```
+
+Plan kiểm tra input và trạng thái hiện có; kết quả là `WOULD_CREATE`, `WOULD_UPDATE` hoặc `NO_CHANGE`. Nó đọc key vào bộ nhớ Ansible nhưng không gọi Bedrock hay ghi Secret. Đây không phải saved plan: nếu file, Secret hoặc cấu hình thay đổi trước Apply, chạy Plan lại. Sau khi review, người vận hành chủ động thay `plan` thành `apply`, rồi chạy riêng với `verify`. Apply gửi manifest qua stdin và không tự rollout Pod; Verify đối chiếu dữ liệu mà không in ra. Nếu Secret cùng tên có owner khác, playbook dừng. Tránh chạy hai phiên quản trị Secret cùng lúc: kiểm owner và Apply chưa là thao tác compare-and-swap nguyên tử.
+
+Không bật `ANSIBLE_DEBUG=1`: chế độ debug có thể làm lộ dữ liệu dù task dùng `no_log`. Không xuất `kubectl get secret -o yaml/json` vào chat hay artifact. Kubernetes Base64 không phải mã hóa; RBAC, quyền tạo/exec Pod, mã hóa etcd và backup phải được kiểm riêng. Chạy fixture offline bằng `python3 -m unittest infrastructure.kubernetes.tests.test_rag_secret_bootstrap -v` trong WSL với Ansible venv; fixture dùng token và `kubectl` giả, không kiểm quyền Bedrock, API thật hoặc chi phí. Trước khi gọi model thật, báo Phú và đối chiếu tổng ngân sách 50 USD cùng số đã dùng; playbook Secret không áp hạn mức chi phí.

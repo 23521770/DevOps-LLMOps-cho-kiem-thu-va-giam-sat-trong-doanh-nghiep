@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { PROMPT_CATEGORIES, PromptCategory } from '../data/promptTemplates';
+import type React from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { PROMPT_CATEGORIES, type PromptCategory } from '../data/promptTemplates';
 import { ChevronLeft, ChevronRight, ArrowUpRight, Sparkles, CheckCircle2 } from 'lucide-react';
 
 interface PromptCarouselProps {
@@ -44,6 +45,7 @@ export const PromptCarousel: React.FC<PromptCarouselProps> = ({
 
             return (
               <button
+                type="button"
                 key={cat.id}
                 onClick={() => setSelectedCatId(cat.id)}
                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer relative ${
@@ -79,6 +81,7 @@ export const PromptCarousel: React.FC<PromptCarouselProps> = ({
         {/* Nút điều hướng Qua trái / Qua phải */}
         <div className="flex items-center gap-1 shrink-0">
           <button
+            type="button"
             onClick={() => handleScroll('left')}
             className="p-1.5 rounded-full bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 shadow-2xs transition-colors cursor-pointer"
             title="Xem các câu hỏi trước"
@@ -86,6 +89,7 @@ export const PromptCarousel: React.FC<PromptCarouselProps> = ({
             <ChevronLeft className="w-4 h-4" />
           </button>
           <button
+            type="button"
             onClick={() => handleScroll('right')}
             className="p-1.5 rounded-full bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 shadow-2xs transition-colors cursor-pointer"
             title="Xem các câu hỏi tiếp theo"
@@ -110,11 +114,12 @@ export const PromptCarousel: React.FC<PromptCarouselProps> = ({
         className="flex gap-3.5 overflow-x-auto pb-2 scroll-smooth snap-x snap-mandatory"
         style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
       >
-        {activeCategory.prompts.map((prompt, idx) => (
-          <div
-            key={idx}
+        {activeCategory.prompts.map((prompt) => (
+          <button
+            type="button"
+            key={prompt}
             onClick={() => onSelectPrompt(prompt)}
-            className="min-w-[280px] sm:min-w-[310px] max-w-[320px] p-4 bg-white hover:bg-blue-50/50 border border-slate-200 hover:border-blue-300 rounded-2xl shadow-2xs hover:shadow-sm transition-all cursor-pointer group flex flex-col justify-between shrink-0 snap-start"
+            className="min-w-[280px] sm:min-w-[310px] max-w-[320px] p-4 bg-white hover:bg-blue-50/50 border border-slate-200 hover:border-blue-300 rounded-2xl shadow-2xs hover:shadow-sm transition-all cursor-pointer group flex flex-col justify-between shrink-0 snap-start text-left"
           >
             <div>
               <div className="flex items-center gap-1 text-3xs font-semibold uppercase tracking-wider text-blue-600 mb-2">
@@ -130,7 +135,7 @@ export const PromptCarousel: React.FC<PromptCarouselProps> = ({
               <span>Hỏi câu này</span>
               <ArrowUpRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
             </div>
-          </div>
+          </button>
         ))}
       </div>
     </div>

@@ -33,6 +33,7 @@ Terraform đọc chung các file `.tf` trong một thư mục. Tách file để 
 | [variables.tf](variables.tf) | Khai báo region, Account ID, owner và CIDR quản trị; `terraform.tfvars` local điền giá trị. |
 | [providers.tf](providers.tf) | Chọn account/region được phép thao tác và tags chung. |
 | [main.tf](main.tf) | Gọi network và compute; nối subnet/SG vào ba EC2, chọn loại máy/AMI/disk. |
+| [ecr.tf](ecr.tf) | Khai báo kho ECR `nt548-g5-rag-api` đã có trong shared state; giữ tag bất biến, scan khi push và chặn Terraform xóa kho. |
 | [outputs.tf](outputs.tf) | Xuất network và danh sách nodes gồm instance ID/private IP/public IP/user SSH. |
 | [module/network/variables.tf](../../module/network/variables.tf) | Khai báo các đầu vào mà module nhận từ `shared`. |
 | [module/network/main.tf](../../module/network/main.tf) | Khai báo VPC và DNS. |
@@ -43,6 +44,8 @@ Terraform đọc chung các file `.tf` trong một thư mục. Tách file để 
 | [module/network/outputs.tf](../../module/network/outputs.tf) | Bàn giao ID; giúp phần tạo EC2 đợi routing/rules liên quan hoàn tất. |
 
 State shared dùng key `nt548/shared/infrastructure.tfstate`, tách với state bootstrap. Các thư mục `dev`, `staging`, `production` không được cùng khai báo lại VPC/subnet này.
+
+ECR `nt548-g5-rag-api` đã có trong AWS và shared state trước khi file `ecr.tf` được đưa lên Git. Vì thế đây là **khôi phục source quản lý tài nguyên đã tồn tại**, không tạo repository thứ hai hay chạy `terraform import`. Trước Apply quyền pull ECR cho worker, chạy Plan từ source đã có `ecr.tf` và xác nhận **không có delete/replace đối với repository**. `prevent_destroy` là lớp chặn bổ sung; vẫn phải đọc toàn bộ Plan. Image runtime hiện có ở `llmops-model-eval-db-design/rag_prototype/Dockerfile` trên `main`; file `Dockerfile.runtime` pilot local chưa được coi là bản phát hành.
 
 ## 3. Bốn tài nguyên được bổ sung
 

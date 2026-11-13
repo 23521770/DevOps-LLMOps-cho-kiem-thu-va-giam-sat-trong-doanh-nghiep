@@ -1,11 +1,12 @@
-import React, { useState, useEffect, useRef } from 'react';
+import type React from 'react';
+import { useCallback, useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Sidebar } from '../components/Sidebar';
 import { ChatMessage } from '../components/ChatMessage';
 import { TelemetryBar } from '../components/TelemetryBar';
 import { UserMenu } from '../components/UserMenu';
 import { PromptCarousel } from '../components/PromptCarousel';
-import { ChatSession, ChatMessage as ChatMessageType, AskResponse, RuntimeVersion } from '../types/chat';
+import type { ChatSession, ChatMessage as ChatMessageType, AskResponse, RuntimeVersion } from '../types/chat';
 import { askQuestion, getRuntimeVersion, checkReadyHealth } from '../services/ragApi';
 import { Send, Loader2, Sparkles, AlertCircle, RefreshCw, Menu, X } from 'lucide-react';
 
@@ -63,27 +64,29 @@ export const ChatPage: React.FC = () => {
   // Lấy danh sách tin nhắn của phiên đang mở (nếu activeSessionId = null thì danh sách rỗng)
   const activeSession = sessions.find((s) => s.id === activeSessionId);
   const messages = activeSession?.messages || [];
+  const scrollSignal = `${activeSessionId ?? 'new'}:${messages.length}:${isLoading}`;
 
   // Tự động cuộn xuống cuối khi có tin nhắn mới
   useEffect(() => {
+    if (!scrollSignal) return;
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isLoading]);
+  }, [scrollSignal]);
 
   // Kiểm tra sức khỏe của container backend RAG
-  const checkHealth = async () => {
+  const checkHealth = useCallback(async () => {
     const ready = await checkReadyHealth();
     setIsReady(ready);
     if (ready) {
       const ver = await getRuntimeVersion();
       setRuntimeVersion(ver);
     }
-  };
+  }, []);
 
   useEffect(() => {
     checkHealth();
     const interval = setInterval(checkHealth, 15000);
     return () => clearInterval(interval);
-  }, []);
+  }, [checkHealth]);
 
   // Bấm "+ Cuộc trò chuyện mới": Chỉ reset màn hình về trạng thái mới, KHÔNG tự ý lưu vào lịch sử!
   const handleNewChat = () => {
@@ -134,7 +137,7 @@ export const ChatPage: React.FC = () => {
     // Nếu đang ở trạng thái mới (chưa có session ID), tạo phiên mới ngay tại đây
     if (!targetSessionId) {
       targetSessionId = `session-${Date.now()}`;
-      const title = q.length > 32 ? q.substring(0, 32) + '...' : q;
+      const title = q.length > 32 ? `${q.substring(0, 32)}...` : q;
       const newSession: ChatSession = {
         id: targetSessionId,
         title: title,
@@ -250,7 +253,9 @@ export const ChatPage: React.FC = () => {
     <div className="flex h-screen bg-white overflow-hidden font-sans">
       {/* Mobile Drawer Overlay */}
       {sidebarOpen && (
-        <div
+        <button
+          type="button"
+          aria-label="Đóng menu"
           className="fixed inset-0 bg-slate-900/60 z-40 lg:hidden"
           onClick={() => setSidebarOpen(false)}
         />
@@ -283,6 +288,7 @@ export const ChatPage: React.FC = () => {
         <header className="h-16 bg-white border-b border-slate-200/80 px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3">
             <button
+              type="button"
               onClick={() => setSidebarOpen(!sidebarOpen)}
               className="lg:hidden p-2 rounded-xl text-slate-600 hover:bg-slate-100 transition-colors"
               title="Menu"
@@ -399,6 +405,7 @@ export const ChatPage: React.FC = () => {
                 <span>{queryError}</span>
               </div>
               <button
+                type="button"
                 onClick={() => checkHealth()}
                 className="inline-flex items-center gap-1 text-2xs font-semibold px-2.5 py-1 bg-white border border-rose-300 rounded-lg hover:bg-rose-100/50 cursor-pointer"
               >
@@ -422,6 +429,7 @@ export const ChatPage: React.FC = () => {
               />
 
               <button
+                type="button"
                 onClick={() => handleSend()}
                 disabled={isLoading || !inputQuestion.trim()}
                 className="p-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-medium shadow-xs disabled:opacity-30 disabled:hover:bg-blue-600 transition-colors shrink-0 cursor-pointer"

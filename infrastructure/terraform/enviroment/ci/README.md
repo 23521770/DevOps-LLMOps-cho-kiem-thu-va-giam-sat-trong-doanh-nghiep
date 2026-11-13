@@ -40,3 +40,19 @@ pwsh -NoProfile -File .\ops.ps1 ci start
 Power script đọc đúng instance ID từ CI state, kiểm account và hai tag trước khi đổi trạng thái. `Status`/`-WhatIf` chỉ đọc, Start/Stop không terminate; chạy lại khi đã ở trạng thái đích là no-op. Khi máy đã `stopped`, `ci status` in `public=<none>` vì EC2 đã nhả public IP tự cấp. Stop máy agent làm Jenkins job chờ agent nhưng controller trong ba-node cluster vẫn tồn tại. Sau Start, chạy `ci status` để lấy public IP **live** (Terraform `ci outputs` có thể còn snapshot cũ), sửa `infrastructure/jenkins/ansible/inventories/ci/hosts.yml`, SSH kiểm fingerprint rồi Verify Ansible. Ổ EBS tiếp tục tính phí khi EC2 dừng; không có timer tự tắt sau 4 giờ.
 
 **Kiểm offline:** `terraform -chdir=./infrastructure/terraform/enviroment/ci init -backend=false` và `validate`; `pwsh -NoProfile -File ./ops.ps1 test ci`, `test ci-power`, `test entrypoint`. Các fixture dùng CLI giả; không thay bằng chứng Plan/Apply/AWS thật.
+
+## Đổi IP SSH quản trị sau khi mạng laptop thay đổi
+
+Máy CI giữ private IP khi Stop/Start cùng EC2, nhưng rule SSH trong SG có thể còn public IP cũ của người quản trị. Trước khi sửa, tắt/bật VPN theo đường mạng sẽ dùng trong buổi lab; kiểm public IP bằng `(Invoke-RestMethod 'https://checkip.amazonaws.com').Trim()` và đối chiếu với rule SSH TCP/22 của SG `nt548-g5-ci-agent`. Sửa **chỉ** `admin_ipv4_cidrs` trong `terraform.tfvars` local thành IP mới `/32`, không commit file này.
+
+```powershell
+pwsh -NoProfile -File ./ops.ps1 ci plan -PlanName ci-admin-ip.tfplan -RotateAdminCidr
+# Đọc plan: đúng một rule SSH /32 cũ bị xóa, một rule /32 mới được tạo;
+# EC2, SG và rule Jenkins 32080 đều không đổi. Apply là bước riêng sau review.
+pwsh -NoProfile -File ./ops.ps1 ci apply -PlanName ci-admin-ip.tfplan -RotateAdminCidr
+pwsh -NoProfile -File ./ops.ps1 ci verify
+```
+
+Cờ `-RotateAdminCidr` chỉ chấp nhận đúng một cặp xóa/tạo rule SSH TCP/22 trên **cùng SG CI**, không nhận đổi EC2, rule 32080 hoặc CIDR rộng. Receipt ràng buộc cờ này ở cả Plan và Apply cùng hash source/inputs; đổi IP sau Plan thì phải Plan lại. Exit `0` của Verify chỉ chứng minh Terraform no-change; sau đó lấy IP public CI live từ `ci status`, kiểm ED25519 host key rồi SSH/Ansible Verify riêng. Nếu Plan có thêm tài nguyên, dừng và đối chiếu state trước; không dùng AWS CLI sửa rule Terraform quản lý.
+
+Nếu Terraform Windows lỗi TLS nội bộ với AWS provider, có thể thêm `-UseWslTerraform` vào **cả** `ci plan` và `ci apply` (và `ci verify` nếu cần). Chế độ này dùng Terraform Linux 1.16.6 tại `~/.local/share/nt548/terraform/1.16.6/terraform` trong Ubuntu WSL và CA bundle công khai tại `%LOCALAPPDATA%/nt548-aws-ca-bundle.pem`. Trên máy tác giả có Avast HTTPS inspection, tạo hoặc kiểm lại bundle bằng `pwsh -NoProfile -File .\infrastructure\terraform\enviroment\shared\scripts\Export-AwsCliCaBundle.ps1` trước Plan; script chỉ ghép CA công khai Ubuntu với Avast root đã được Windows tin cậy, không gọi AWS. Nếu máy không dùng Avast hoặc chưa có Terraform Linux ở đường dẫn trên, không bật cờ này cho đến khi chuẩn bị đúng môi trường. Saved plan/receipt vẫn ở thư mục CI local, vẫn kiểm đúng hai rule trước Apply; không đổi chế độ thực thi giữa Plan và Apply.

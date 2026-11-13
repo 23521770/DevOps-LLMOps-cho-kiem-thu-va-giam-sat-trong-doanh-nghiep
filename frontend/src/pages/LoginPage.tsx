@@ -1,11 +1,11 @@
-import React, { useState } from 'react';
+import type React from 'react';
+import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Building2, ArrowRight, ShieldCheck, UserCheck } from 'lucide-react';
 
 export const LoginPage: React.FC = () => {
   const { login, allUsers } = useAuth();
   const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('demo@123');
   const [error, setError] = useState('');
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -27,8 +27,8 @@ export const LoginPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-linear-to-br from-slate-900 via-slate-850 to-blue-950 flex items-center justify-center p-4">
       <div className="max-w-4xl w-full grid md:grid-cols-5 gap-6 bg-white rounded-2xl shadow-2xl overflow-hidden border border-slate-200">
-        
-        {/* Cột trái: Form đăng nhập chuẩn */}
+
+        {/* Cột trái: chọn persona demo; đây không phải xác thực thật. */}
         <div className="md:col-span-2 p-6 sm:p-8 flex flex-col justify-between border-b md:border-b-0 md:border-r border-slate-100 bg-white">
           <div>
             <div className="flex items-center gap-2.5 text-blue-600 mb-6">
@@ -41,9 +41,9 @@ export const LoginPage: React.FC = () => {
               </div>
             </div>
 
-            <h2 className="text-xl font-bold text-slate-900 tracking-tight">Đăng nhập Nhân viên</h2>
+            <h2 className="text-xl font-bold text-slate-900 tracking-tight">Chọn persona demo</h2>
             <p className="text-xs text-slate-500 mt-1 mb-6">
-              Tra cứu chính sách, văn bản pháp lý và thủ tục quy chế mua sắm nội bộ.
+              Chỉ dùng để trình diễn giao diện. Không có mật khẩu, xác thực hay RBAC phía máy chủ.
             </p>
 
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -54,8 +54,9 @@ export const LoginPage: React.FC = () => {
               )}
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Tài khoản nhân viên</label>
+                <label htmlFor="persona-username" className="block text-xs font-semibold text-slate-700 mb-1">Tên persona</label>
                 <input
+                  id="persona-username"
                   type="text"
                   value={username}
                   onChange={(e) => {
@@ -67,22 +68,11 @@ export const LoginPage: React.FC = () => {
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Mật khẩu</label>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
-                />
-                <span className="text-3xs text-slate-400 mt-1 block">Mật khẩu demo: demo@123</span>
-              </div>
-
               <button
                 type="submit"
                 className="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold shadow-md shadow-blue-500/20 transition-all flex items-center justify-center gap-2"
               >
-                <span>Vào phiên làm việc</span>
+                <span>Mở phiên demo</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </form>
@@ -90,7 +80,7 @@ export const LoginPage: React.FC = () => {
 
           <div className="mt-6 pt-4 border-t border-slate-100 flex items-center gap-2 text-2xs text-slate-400">
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <span>Xác thực giả lập phục vụ kiểm thử LLMOps</span>
+            <span>Persona phía client, không phải cơ chế bảo mật</span>
           </div>
         </div>
 
@@ -107,10 +97,11 @@ export const LoginPage: React.FC = () => {
 
             <div className="space-y-2.5">
               {allUsers.map((user) => (
-                <div
+                <button
+                  type="button"
                   key={user.id}
                   onClick={() => handleQuickLogin(user.username)}
-                  className="p-3 bg-white hover:bg-blue-50/60 border border-slate-200 hover:border-blue-300 rounded-xl shadow-2xs hover:shadow-xs transition-all cursor-pointer flex items-center justify-between group"
+                  className="w-full p-3 bg-white hover:bg-blue-50/60 border border-slate-200 hover:border-blue-300 rounded-xl shadow-2xs hover:shadow-xs transition-all cursor-pointer flex items-center justify-between group text-left"
                 >
                   <div className="flex items-center gap-3">
                     <span className="text-2xl p-1 bg-slate-100 rounded-lg group-hover:bg-blue-100 transition-colors">
@@ -133,7 +124,7 @@ export const LoginPage: React.FC = () => {
                   <span className="text-xs font-semibold text-blue-600 opacity-0 group-hover:opacity-100 transition-opacity ml-2 shrink-0">
                     Chọn →
                   </span>
-                </div>
+                </button>
               ))}
             </div>
           </div>

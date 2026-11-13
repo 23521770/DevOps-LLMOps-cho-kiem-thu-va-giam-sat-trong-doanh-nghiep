@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { Citation, SourceItem, RetrievedContext } from '../types/chat';
+import type React from 'react';
+import { useState } from 'react';
+import type { Citation, SourceItem, RetrievedContext } from '../types/chat';
 import { BookOpen, ChevronDown, ChevronUp, Copy, Check, FileText, Eye, X } from 'lucide-react';
 
 interface CitationBoxProps {
@@ -62,17 +63,20 @@ export const CitationBox: React.FC<CitationBoxProps> = ({
   return (
     <>
       <div className="mt-3 border border-blue-200 bg-blue-50/50 rounded-xl overflow-hidden text-sm transition-all">
-        <div
-          onClick={() => setIsOpen(!isOpen)}
-          className="px-4 py-2.5 flex items-center justify-between cursor-pointer hover:bg-blue-100/60 select-none"
-        >
-          <div className="flex items-center gap-2 text-blue-900 font-medium">
+        <div className="px-4 py-2.5 flex items-center justify-between hover:bg-blue-100/60 select-none">
+          <button
+            type="button"
+            onClick={() => setIsOpen(!isOpen)}
+            aria-expanded={isOpen}
+            className="flex flex-1 items-center gap-2 text-left text-blue-900 font-medium"
+          >
             <BookOpen className="w-4 h-4 text-blue-600" />
             <span>Căn cứ trích dẫn văn bản ({citations.length} nguồn trực tiếp)</span>
-          </div>
+          </button>
           <div className="flex items-center gap-2">
             {isLegalOrAdmin && citations.length > 0 && (
               <button
+                type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   handleCopyCitation();
@@ -97,10 +101,10 @@ export const CitationBox: React.FC<CitationBoxProps> = ({
                   Trích dẫn trực tiếp trong câu trả lời:
                 </div>
                 <div className="space-y-2">
-                  {citations.map((c, idx) => {
+                  {citations.map((c) => {
                     const rawText = getRawTextForChunk(c.chunk_id);
                     return (
-                      <div key={idx} className="p-3 bg-white border border-slate-200 rounded-xl shadow-2xs hover:border-blue-300 transition-colors">
+                      <div key={c.chunk_id} className="p-3 bg-white border border-slate-200 rounded-xl shadow-2xs hover:border-blue-300 transition-colors">
                         <div className="flex items-start justify-between gap-2">
                           <div className="font-medium text-slate-900 flex items-center gap-1.5">
                             <FileText className="w-4 h-4 text-blue-600 shrink-0" />
@@ -128,6 +132,7 @@ export const CitationBox: React.FC<CitationBoxProps> = ({
 
                           {/* Nút xem nguyên văn văn bản gốc */}
                           <button
+                            type="button"
                             onClick={() =>
                               setSelectedRawText({
                                 title: c.title,
@@ -164,16 +169,17 @@ export const CitationBox: React.FC<CitationBoxProps> = ({
                   <span className="text-3xs text-blue-600 font-normal">Đặc quyền chuyên viên Pháp chế</span>
                 </div>
                 <div className="space-y-1.5">
-                  {sources.slice(0, 5).map((s, idx) => {
+                  {sources.slice(0, 5).map((s) => {
                     const rawText = getRawTextForChunk(s.chunk_id);
                     return (
-                      <div key={idx} className="flex items-center justify-between gap-2 text-xs p-2 bg-slate-50 hover:bg-slate-100 rounded-lg border border-slate-200/60 transition-colors">
+                      <div key={s.chunk_id} className="flex items-center justify-between gap-2 text-xs p-2 bg-slate-50 hover:bg-slate-100 rounded-lg border border-slate-200/60 transition-colors">
                         <div className="truncate flex-1">
                           <span className="font-medium text-slate-700">{s.title}</span>
                           {s.article_number && <span className="text-emerald-700 font-medium ml-1">({s.article_number})</span>}
                           {s.score && <span className="text-slate-400 ml-1">score: {s.score.toFixed(3)}</span>}
                         </div>
                         <button
+                          type="button"
                           onClick={() =>
                             setSelectedRawText({
                               title: s.title,
@@ -201,13 +207,12 @@ export const CitationBox: React.FC<CitationBoxProps> = ({
       {/* MODAL XEM NGUYÊN VĂN BẢN GỐC (RAW TEXT) */}
       {selectedRawText && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Nguyên văn nguồn trích dẫn"
           className="fixed inset-0 bg-slate-900/60 backdrop-blur-2xs z-50 flex items-center justify-center p-4 animate-in fade-in duration-150"
-          onClick={() => setSelectedRawText(null)}
         >
-          <div
-            className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[80vh] flex flex-col border border-slate-200 overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[80vh] flex flex-col border border-slate-200 overflow-hidden">
             {/* Header Modal */}
             <div className="p-4 border-b border-slate-200 flex items-start justify-between gap-3 bg-slate-50">
               <div className="flex items-start gap-2.5">
@@ -234,7 +239,9 @@ export const CitationBox: React.FC<CitationBoxProps> = ({
               </div>
 
               <button
+                type="button"
                 onClick={() => setSelectedRawText(null)}
+                aria-label="Đóng cửa sổ nguyên văn"
                 className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-200 rounded-lg transition-colors shrink-0"
               >
                 <X className="w-5 h-5" />
@@ -253,6 +260,7 @@ export const CitationBox: React.FC<CitationBoxProps> = ({
               <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-2xs text-slate-400">
                 <span className="font-mono truncate max-w-sm">Chunk ID: {selectedRawText.chunkId}</span>
                 <button
+                  type="button"
                   onClick={() => {
                     navigator.clipboard.writeText(selectedRawText.text);
                     setCopied(true);
@@ -269,6 +277,7 @@ export const CitationBox: React.FC<CitationBoxProps> = ({
             {/* Footer Modal */}
             <div className="p-3 border-t border-slate-200 bg-slate-50 flex justify-end">
               <button
+                type="button"
                 onClick={() => setSelectedRawText(null)}
                 className="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold rounded-lg transition-colors"
               >
