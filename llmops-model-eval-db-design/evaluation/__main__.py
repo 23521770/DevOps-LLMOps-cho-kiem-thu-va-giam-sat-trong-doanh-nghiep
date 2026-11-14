@@ -38,7 +38,7 @@ def main(argv=None):
         if config["model_id"] != "us.anthropic.claude-haiku-4-5-20251001-v1:0" or not 1 <= config["max_output_tokens"] <= 1024:
             raise ValueError("Model/output khác contract được duyệt")
         if "judge_model_id" in config or "judge_max_output_tokens" in config:
-            if (config.get("judge_model_id") != "global.anthropic.claude-sonnet-4-5-20250929-v1:0"
+            if (config.get("judge_model_id") not in ("global.anthropic.claude-sonnet-4-5-20250929-v1:0", "us.anthropic.claude-haiku-4-5-20251001-v1:0")
                     or not 1 <= config.get("judge_max_output_tokens", 0) <= SONNET_MAX_OUTPUT_TOKENS):
                 raise ValueError("Judge/output khác contract được duyệt")
         available = remaining(args.ledger, args.budget_start_total, args.budget_usd)
@@ -71,10 +71,10 @@ def main(argv=None):
         save(output, report)
         if args.command == "collect":
             import rag_prototype
-            from rag_prototype.generator import PROMPT_VERSION
+            from rag_prototype.generator import PROMPT_VERSION, get_prompt_version
             from .provenance import source_identity
             report["source_sha256"] = source_identity(rag_prototype.__file__)
-            report["prompt_version"] = PROMPT_VERSION
+            report["prompt_version"] = get_prompt_version()
             from .runtime import Runtime
             from .runner import collect
             runtime = Runtime(args.kb_manifest.resolve(), config, budget)

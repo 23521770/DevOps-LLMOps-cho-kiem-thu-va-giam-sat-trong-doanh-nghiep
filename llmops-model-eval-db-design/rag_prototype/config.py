@@ -49,8 +49,8 @@ class RAGConfig:
     use_mock_embedding: bool = env_bool("USE_MOCK_EMBEDDING", False)
     chunk_max_tokens: int = 224
     chunk_overlap_tokens: int = 32
-    candidate_k: int = 8
-    top_k: int = 4
+    candidate_k: int = env_int("CANDIDATE_K", 8)
+    top_k: int = env_int("TOP_K", 4)
     llm_provider: str = env("LLM_PROVIDER", "mock")
     aws_region: str = env("AWS_REGION", "us-east-1")
     bedrock_model_id: str = env("BEDROCK_MODEL_ID", BEDROCK_MODEL)

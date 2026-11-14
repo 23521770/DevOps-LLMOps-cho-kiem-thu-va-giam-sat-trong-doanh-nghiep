@@ -37,7 +37,7 @@ Các inputs phải có trước khi `collect`:
 - Quyền Bedrock model dưới đây, credentials bằng profile/role ngoài Git. Có credentials không tự cấp quyền chạy có phí: CLI cần `--allow-paid`.
 - Ledger canonical **`artifacts/stage3-cost-ledger.json`** hiện có, không xóa/tạo lại để làm mới budget. Chỉ một worker dùng ledger; nếu copy sang container thì tạm ngừng các tác vụ paid khác, đồng bộ về sau run.
 
-Mặc định dùng `config/evaluator.sonnet.v1.json`. Generator pin Haiku 4.5 (`us.anthropic.claude-haiku-4-5-20251001-v1:0`, cap 1024) và Judge pin Sonnet 4.5 (`global.anthropic.claude-sonnet-4-5-20250929-v1:0`, cap 2048), gọi từ `us-east-1`. Embedding giữ BKAI revision đã pin trong config. Hai config Haiku cũ giữ để tái lập pilot trước đây. Ghi version và hash khi đổi model/metric/prompt; lưu baseline riêng cho mỗi cấu hình.
+Mặc định và chính thức dùng `config/evaluator.ci.haiku.v1.json`. Cả Generator và Judge đều pin Claude Haiku 4.5 (`us.anthropic.claude-haiku-4-5-20251001-v1:0`, Generator cap 1024, Judge cap 8192), gọi từ `us-east-1`. Quyết định này giúp giảm 67% chi phí so với kế hoạch ban đầu (Sonnet 4.5), đảm bảo bộ suite hoàn thành trong trần ngân sách. Embedding giữ BKAI revision đã pin trong config. Config Sonnet cũ (`evaluator.sonnet.v1.json`) được lưu để tham chiếu. Ghi version và hash khi đổi model/metric/prompt; lưu baseline riêng cho mỗi cấu hình.
 
 ## Plan → collect → score
 
@@ -114,9 +114,9 @@ Exit 0 nếu giữ được nguyên prefix canonical; exit 2 nếu schema/budget
 
 ### Chạy thử so sánh report GĐ5
 
-Baseline và candidate CI dùng chung `evaluation/config/evaluator.ci.sonnet.v1.json`. Cấu hình này pin Haiku 4.5 cap 1024 và Sonnet 4.5 cap 8192 để bao phủ ca dài đã gặp ở Dev. Truyền `--split ci --config evaluation/config/evaluator.ci.sonnet.v1.json` ở cả hai lệnh `collect` và `score`. Giữ nguyên file và hash khi chấm candidate. Lưu report và ledger trước khi chạy tiếp từ checkpoint. Mỗi report phải có đủ 50 ID theo manifest.
+Baseline và candidate CI dùng chung `evaluation/config/evaluator.ci.haiku.v1.json`. Cấu hình này pin Haiku 4.5 Generator cap 1024 và Haiku 4.5 Judge cap 8192 (`us.anthropic.claude-haiku-4-5-20251001-v1:0`) để bao phủ ca dài đã gặp ở Dev mà vẫn tiết kiệm chi phí. Truyền `--split ci --config evaluation/config/evaluator.ci.haiku.v1.json` ở cả hai lệnh `collect` và `score`. Giữ nguyên file và hash khi chấm candidate. Lưu report và ledger trước khi chạy tiếp từ checkpoint. Mỗi report phải có đủ 50 ID theo manifest.
 
-Report local của baseline nằm trong `artifacts/g45-sonnet/ci50/`. Đọc `summary.json` để xem hash baseline, điểm trung bình trên các ca chấm đủ và điểm gate trên cả 50 ca. Gate tính ca từ chối sai kỳ vọng bằng 0. Thư mục `gate-replay/` chứa hai report giả lập để kiểm nhánh suy giảm và thiếu ca. Khi bàn giao, gửi kèm report gốc và hash; chạy candidate từ image cần nghiệm thu để thu bằng chứng Jenkins riêng.
+Report local của baseline nằm trong `results/baseline_ci50/score_report.json` (hoặc snapshot `artifacts/g45-haiku/ci50/`). Đọc `summary.json` để xem hash baseline, điểm trung bình trên các ca chấm đủ và điểm gate trên cả 50 ca. Gate tính ca từ chối sai kỳ vọng bằng 0. Khi bàn giao, gửi kèm report gốc và hash; chạy candidate từ image cần nghiệm thu để thu bằng chứng Jenkins riêng.
 
 ```bash
 "$eval_python" -m evaluation.quality_gate --baseline "$baseline" --candidate "$candidate" --max-drop 0.05

@@ -1,0 +1,987 @@
+{
+  "schema_version": "nt548-evaluation-v1",
+  "created_at": "2026-11-13T15:40:26.488834+00:00",
+  "dataset_version": "nt548-qa-230-v1.1",
+  "dataset_manifest_sha256": "40bb3fe040790248dbfc6ac789cae6d2d12316056e2ae4620a5eb6570c11764c",
+  "split": "ci",
+  "selected_ids": [
+    "VIBID_TEST_0847",
+    "VIBID_TEST_0490",
+    "VIBID_TEST_0491",
+    "VIBID_TEST_0142",
+    "VIBID_TEST_0282"
+  ],
+  "evaluator_id": "nt548-ragas-haiku-ci-v1",
+  "config_sha256": "5ca3093eebd363732271edfde9fae7188e48be516dbc8e5d5fdee1ab3c13dd0f",
+  "config": {
+    "evaluator_id": "nt548-ragas-haiku-ci-v1",
+    "model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+    "region": "us-east-1",
+    "max_output_tokens": 1024,
+    "ragas_version": "0.4.3",
+    "embedding_model": "bkai-foundation-models/vietnamese-bi-encoder",
+    "embedding_revision": "84f9d9ada0d1a3c37557398b9ae9fcedcdf40be0",
+    "use_pyvi": true,
+    "answer_relevancy_strictness": 3,
+    "metrics": [
+      "faithfulness",
+      "answer_relevancy",
+      "context_precision",
+      "context_recall"
+    ],
+    "run_config": {
+      "max_retries": 1,
+      "max_workers": 1
+    },
+    "policy_status": "CI_BASELINE_PENDING_POLICY",
+    "judge_model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+    "judge_max_output_tokens": 8192
+  },
+  "selected_metrics": [
+    "faithfulness",
+    "answer_relevancy",
+    "context_precision",
+    "context_recall"
+  ],
+  "mock": false,
+  "human_calibration": "NOT_PERFORMED",
+  "candidate_image_digest": null,
+  "candidate_note": "Local pilot chưa phải artifact release gate",
+  "status": "COMPLETE",
+  "source_sha256": {
+    "rag_prototype/__init__.py": "c8ffa5ddecd43ab6ab37ef77bc199db0a23b74d5118e293282ca8bdf1c0ee37e",
+    "rag_prototype/check_bedrock.py": "a9bc0d24b62022b4295fc89ee07df708f5313442d7ecb9dcde3207704424e5ea",
+    "rag_prototype/chunker.py": "529c4c60a2b5dc68851ca655d1d7839513cbeab72b221bfc7487850381f613b0",
+    "rag_prototype/ci_docker.py": "880f557331178d25d0db60ffb24cba4bf139a1ae3058d4da8bbb90732ffb3cf1",
+    "rag_prototype/ci_job.py": "f2993133f8554c9b71a298306ed93d8b563c47e7d7182e6f90c7252f255a5c93",
+    "rag_prototype/ci_metrics.py": "c60e11d481b99da73171a93445ae02279d2347b1b141a6d510460fb9c98e0822",
+    "rag_prototype/config.py": "4485886e05ce49bf808cb8a632429b7ee8c810aa9c3adfa224a175e6ce579a95",
+    "rag_prototype/embeddings.py": "3eaf8aa57fb9167cd911c1bea43f27f909ab14e67dde82368b3a4313e10fd8e1",
+    "rag_prototype/generator.py": "bbe747a819fbb3da6ade5397b35c0bd58a6af05c3081f46d4aae05185ff4e1e1",
+    "rag_prototype/kb_transfer.py": "eab1cc0804e732cf1f6075844192fbaf346662415eb90245a90c8cc8975ab2c5",
+    "rag_prototype/observability.py": "67dce53bdcc4abfd80b39739f5a9be76dc27aa5e115034947f83fb9f612ec28a",
+    "rag_prototype/pipeline.py": "bd102eaf9b4f5cd3bfc31e5af185eac6b84361d2d12b78beb681cfe3ccc98ec7",
+    "rag_prototype/retrieval.py": "470264181ab5024661d95864e229b94a0fa64cd34213f8cec8d735f02a5c9ca5",
+    "rag_prototype/run_prototype.py": "6dc9196ef678f8f12b0e372d0e27849104cefe4c761e98dca66977c94fce32bf",
+    "rag_prototype/service.py": "6f80ff8f0679500dd0f5075425bf605e02976e325c180c42d5d038a63bcf468b",
+    "rag_prototype/smoke_contract.py": "973eff15522082ec48d748105d40dc986094d7ccf312c93dbb840c5d4e3c1452",
+    "rag_prototype/smoke_http.py": "423f20881235b6b40b04b6497f8c9fa60dff5cf8accbaa73a0f527813cc405fe",
+    "rag_prototype/smoke_http_mock.py": "6a7d992c4cfbc79e734b8d30ff70a5a200650cf21e3b9451a9a21ed8999d9edc",
+    "rag_prototype/smoke_runtime.py": "50e1b1243030887728a4ee87288a5e7b388f2c4a572f4a63b202406487a0b9ab",
+    "rag_prototype/snapshots.py": "85e1109b51fd9315acfa5828b0e2a5c10ef6ba379ee9bc218cd31a6ab738854c",
+    "rag_prototype/vector_store.py": "a9566441b03477f0ed071c08d00215c6773942a3af2f7e241d87dd4230376c76",
+    "evaluation/__init__.py": "ae0346181661e46251a5ccc52d983d81b3dffc88dec08709cb1c8d41e3bc2f6d",
+    "evaluation/__main__.py": "3b865bbafd5a18e75aa40be5bfb9557ccfc089bde188feb4125b6c64567852e9",
+    "evaluation/behavior.py": "ce8b944f19cff56d1a947a59979663b25f87ccfa557970810b2586f493c80303",
+    "evaluation/benchmark.py": "698882ddcd4aa1a3e05c7a1941da982acc85fc581862b11269ff764ccd92c2dc",
+    "evaluation/budget.py": "228dd2856895b85322687bf22c2fb1c0f74a55961bc37826b52c2ddf449cd13a",
+    "evaluation/dataset.py": "d3eb682eb5071575a841c5fb2bb90e5db039222c8565acabef11456a023d421d",
+    "evaluation/io.py": "e195f4f69198f79254b4c3239974fe34ee3e97c1ec8d6a8a9e01c1c905641908",
+    "evaluation/judge.py": "df7e553edff7efca15c32b980ad18c72fdf4dbe340ae52b5af50e09ca4e8f92f",
+    "evaluation/ledger_sync.py": "1fdd36faeb31b8101ee017e827efff6f147a42e91dc702ddcf12352d87a3d3b6",
+    "evaluation/package_worker.py": "adf650fdd2a5d50f0cb9c922aea42a7d483a999b859df0bbe52bc11e5f50a393",
+    "evaluation/provenance.py": "5752d83e3af8bc564d5380f418a99d813dd0e68097692b402f8abc517fc5c319",
+    "evaluation/quality_gate.py": "1d030367f5ffbf89470d988349acb819dc46438ff5dae7cfa4c4084fc4a25566",
+    "evaluation/ragas_metrics.py": "c495402326c54c794043842717ab00a7ae7dd52efe18bbe7dc5698180ad6552b",
+    "evaluation/runner.py": "e8f170b63105e75fe714e1d4bfbade6567b7b0277ca9fc37875efdc987ea57ad",
+    "evaluation/runtime.py": "380951fcba9ec8c8372958db2cd43883650cad22119dac6ba2a1cc3b5e96babb"
+  },
+  "prompt_version": "bidding-grounded-v5-citation-list",
+  "snapshot_id": "65c7ce8fa7e2d77edb28",
+  "runtime_config": {
+    "embedding_model_name": "bkai-foundation-models/vietnamese-bi-encoder",
+    "embedding_revision": "84f9d9ada0d1a3c37557398b9ae9fcedcdf40be0",
+    "embedding_device": "cpu",
+    "use_pyvi": true,
+    "chunk_max_tokens": 224,
+    "chunk_overlap_tokens": 32,
+    "top_k": 2,
+    "candidate_k": 8,
+    "qdrant_mode": "docker",
+    "model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+    "region": "us-east-1",
+    "max_output_tokens": 1024
+  },
+  "kb_manifest_sha256": "999794fd273a16fbf525e38ee94d3c68462bf269830050c5a723e24abe1d4ec4",
+  "command": "collect",
+  "milestone": "G3-P-LOCAL",
+  "cases": [
+    {
+      "id": "VIBID_TEST_0847",
+      "contract_pass": true,
+      "result": {
+        "request_id": "af291e25-6e6b-45e0-b7e1-cfa7b788b74f",
+        "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, phương thức một giai đoạn một túi hồ sơ được áp dụng trong mua sắm trực tiếp đối với gói thầu nào?",
+        "answer": "Theo Luật Đấu thầu số 22/2023/QH15, phương thức một giai đoạn một túi hồ sơ được áp dụng trong mua sắm trực tiếp đối với gói thầu mua sắm hàng hóa [166581:65c7ce8fa7e2d77edb28:66551:67187].",
+        "status": "ANSWERED",
+        "error": null,
+        "retrieved_contexts": [
+          {
+            "score": 0.64940417,
+            "payload": {
+              "chunk_id": "166581:65c7ce8fa7e2d77edb28:66551:67187",
+              "doc_id": "166581",
+              "snapshot_id": "65c7ce8fa7e2d77edb28",
+              "title": "Luật Đấu thầu số 22/2023/QH15",
+              "so_ky_hieu": "22/2023/QH15",
+              "document_number": "22/2023/QH15",
+              "article_number": "Điều 30",
+              "article_title": "Điều 30. Phương thức một giai đoạn một túi hồ sơ",
+              "clause_number": "1",
+              "section": "main",
+              "text": "Điều 30. Phương thức một giai đoạn một túi hồ sơ\n1. Phương thức một giai đoạn một túi hồ sơ được áp dụng trong các trường hợp sau đây:\na) Đấu thầu rộng rãi, đấu thầu hạn chế đối với gói thầu cung cấp dịch vụ phi tư vấn, mua sắm hàng hóa, xây lắp, hỗn hợp, trừ trường hợp quy định tại điểm b khoản 1 Điều 31 của Luật này;\nb) Chào hàng cạnh tranh đối với gói thầu cung cấp dịch vụ phi tư vấn, mua sắm hàng hóa, xây lắp, gói thầu hỗn hợp cung cấp hàng hóa và xây lắp;\nc) Chỉ định thầu đối với gói thầu cung cấp dịch vụ tư vấn, dịch vụ phi tư vấn, mua sắm hàng hóa, xây lắp, hỗn hợp;\nd) Mua sắm trực tiếp đối với gói thầu mua sắm hàng hóa.\n",
+              "text_raw": "Điều 30. Phương thức một giai đoạn một túi hồ sơ\n1. Phương thức một giai đoạn một túi hồ sơ được áp dụng trong các trường hợp sau đây:\na) Đấu thầu rộng rãi, đấu thầu hạn chế đối với gói thầu cung cấp dịch vụ phi tư vấn, mua sắm hàng hóa, xây lắp, hỗn hợp, trừ trường hợp quy định tại điểm b khoản 1 Điều 31 của Luật này;\nb) Chào hàng cạnh tranh đối với gói thầu cung cấp dịch vụ phi tư vấn, mua sắm hàng hóa, xây lắp, gói thầu hỗn hợp cung cấp hàng hóa và xây lắp;\nc) Chỉ định thầu đối với gói thầu cung cấp dịch vụ tư vấn, dịch vụ phi tư vấn, mua sắm hàng hóa, xây lắp, hỗn hợp;\nd) Mua sắm trực tiếp đối với gói thầu mua sắm hàng hóa.\n",
+              "span": {
+                "start": 66551,
+                "end": 67187
+              },
+              "source_metadata": {
+                "ngay_ban_hanh": "23/06/2023",
+                "ngay_co_hieu_luc": "01/01/2024",
+                "ngay_het_hieu_luc": null,
+                "tinh_trang_hieu_luc": "Hết hiệu lực một phần",
+                "co_quan_ban_hanh": "Quốc hội",
+                "loai_van_ban": "Luật"
+              }
+            },
+            "rank": 1
+          },
+          {
+            "score": 0.6140274,
+            "payload": {
+              "chunk_id": "166581:65c7ce8fa7e2d77edb28:67328:67413",
+              "doc_id": "166581",
+              "snapshot_id": "65c7ce8fa7e2d77edb28",
+              "title": "Luật Đấu thầu số 22/2023/QH15",
+              "so_ky_hieu": "22/2023/QH15",
+              "document_number": "22/2023/QH15",
+              "article_number": "Điều 30",
+              "article_title": "Điều 30. Phương thức một giai đoạn một túi hồ sơ",
+              "clause_number": "3",
+              "section": "main",
+              "text": "3. Việc mở thầu được tiến hành một lần đối với toàn bộ hồ sơ dự thầu, hồ sơ đề xuất.\n",
+              "text_raw": "3. Việc mở thầu được tiến hành một lần đối với toàn bộ hồ sơ dự thầu, hồ sơ đề xuất.\n",
+              "span": {
+                "start": 67328,
+                "end": 67413
+              },
+              "source_metadata": {
+                "ngay_ban_hanh": "23/06/2023",
+                "ngay_co_hieu_luc": "01/01/2024",
+                "ngay_het_hieu_luc": null,
+                "tinh_trang_hieu_luc": "Hết hiệu lực một phần",
+                "co_quan_ban_hanh": "Quốc hội",
+                "loai_van_ban": "Luật"
+              }
+            },
+            "rank": 2
+          }
+        ],
+        "sources": [
+          {
+            "chunk_id": "166581:65c7ce8fa7e2d77edb28:66551:67187",
+            "doc_id": "166581",
+            "snapshot_id": "65c7ce8fa7e2d77edb28",
+            "title": "Luật Đấu thầu số 22/2023/QH15",
+            "document_number": "22/2023/QH15",
+            "article_number": "Điều 30",
+            "clause_number": "1",
+            "span": {
+              "start": 66551,
+              "end": 67187
+            },
+            "source_metadata": {
+              "ngay_ban_hanh": "23/06/2023",
+              "ngay_co_hieu_luc": "01/01/2024",
+              "ngay_het_hieu_luc": null,
+              "tinh_trang_hieu_luc": "Hết hiệu lực một phần",
+              "co_quan_ban_hanh": "Quốc hội",
+              "loai_van_ban": "Luật"
+            }
+          },
+          {
+            "chunk_id": "166581:65c7ce8fa7e2d77edb28:67328:67413",
+            "doc_id": "166581",
+            "snapshot_id": "65c7ce8fa7e2d77edb28",
+            "title": "Luật Đấu thầu số 22/2023/QH15",
+            "document_number": "22/2023/QH15",
+            "article_number": "Điều 30",
+            "clause_number": "3",
+            "span": {
+              "start": 67328,
+              "end": 67413
+            },
+            "source_metadata": {
+              "ngay_ban_hanh": "23/06/2023",
+              "ngay_co_hieu_luc": "01/01/2024",
+              "ngay_het_hieu_luc": null,
+              "tinh_trang_hieu_luc": "Hết hiệu lực một phần",
+              "co_quan_ban_hanh": "Quốc hội",
+              "loai_van_ban": "Luật"
+            }
+          }
+        ],
+        "citations": [
+          {
+            "chunk_id": "166581:65c7ce8fa7e2d77edb28:66551:67187",
+            "doc_id": "166581",
+            "snapshot_id": "65c7ce8fa7e2d77edb28",
+            "title": "Luật Đấu thầu số 22/2023/QH15",
+            "document_number": "22/2023/QH15",
+            "article_number": "Điều 30",
+            "clause_number": "1",
+            "span": {
+              "start": 66551,
+              "end": 67187
+            },
+            "source_metadata": {
+              "ngay_ban_hanh": "23/06/2023",
+              "ngay_co_hieu_luc": "01/01/2024",
+              "ngay_het_hieu_luc": null,
+              "tinh_trang_hieu_luc": "Hết hiệu lực một phần",
+              "co_quan_ban_hanh": "Quốc hội",
+              "loai_van_ban": "Luật"
+            }
+          }
+        ],
+        "snapshot_id": "65c7ce8fa7e2d77edb28",
+        "prompt_version": "bidding-grounded-v5-citation-list",
+        "embedding_mode": "bkai",
+        "model_version": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "retriever_version": "dense-explicit-source-v2-clause-reference",
+        "retrieval_scope": {
+          "document_numbers": [
+            "22/2023/QH15"
+          ],
+          "article_numbers": []
+        },
+        "latency_ms": 2394.0,
+        "token_usage": {
+          "input": 2123,
+          "output": 131
+        }
+      },
+      "semantic_review": "NOT_PERFORMED"
+    },
+    {
+      "id": "VIBID_TEST_0490",
+      "contract_pass": true,
+      "result": {
+        "request_id": "b5021039-b4e1-4440-a4ca-01d538a3e779",
+        "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, trong phương thức một giai đoạn một túi hồ sơ, nhà thầu lập hồ sơ gồm đề xuất kỹ thuật và tài chính theo yêu cầu của hồ sơ nào?",
+        "answer": "Theo Luật Đấu thầu số 22/2023/QH15, Điều 30, khoản 2, trong phương thức một giai đoạn một túi hồ sơ, nhà thầu nộp hồ sơ dự thầu, hồ sơ đề xuất gồm đề xuất về kỹ thuật và đề xuất về tài chính theo yêu cầu của hồ sơ mời thầu và hồ sơ yêu cầu [166581:65c7ce8fa7e2d77edb28:67187:67328].",
+        "status": "ANSWERED",
+        "error": null,
+        "retrieved_contexts": [
+          {
+            "score": 0.6604675,
+            "payload": {
+              "chunk_id": "166581:65c7ce8fa7e2d77edb28:67187:67328",
+              "doc_id": "166581",
+              "snapshot_id": "65c7ce8fa7e2d77edb28",
+              "title": "Luật Đấu thầu số 22/2023/QH15",
+              "so_ky_hieu": "22/2023/QH15",
+              "document_number": "22/2023/QH15",
+              "article_number": "Điều 30",
+              "article_title": "Điều 30. Phương thức một giai đoạn một túi hồ sơ",
+              "clause_number": "2",
+              "section": "main",
+              "text": "2. Nhà thầu nộp hồ sơ dự thầu, hồ sơ đề xuất gồm đề xuất về kỹ thuật và đề xuất về tài chính theo yêu cầu của hồ sơ mời thầu, hồ sơ yêu cầu.\n",
+              "text_raw": "2. Nhà thầu nộp hồ sơ dự thầu, hồ sơ đề xuất gồm đề xuất về kỹ thuật và đề xuất về tài chính theo yêu cầu của hồ sơ mời thầu, hồ sơ yêu cầu.\n",
+              "span": {
+                "start": 67187,
+                "end": 67328
+              },
+              "source_metadata": {
+                "ngay_ban_hanh": "23/06/2023",
+                "ngay_co_hieu_luc": "01/01/2024",
+                "ngay_het_hieu_luc": null,
+                "tinh_trang_hieu_luc": "Hết hiệu lực một phần",
+                "co_quan_ban_hanh": "Quốc hội",
+                "loai_van_ban": "Luật"
+              }
+            },
+            "rank": 1
+          },
+          {
+            "score": 0.6121593,
+            "payload": {
+              "chunk_id": "166581:65c7ce8fa7e2d77edb28:67328:67413",
+              "doc_id": "166581",
+              "snapshot_id": "65c7ce8fa7e2d77edb28",
+              "title": "Luật Đấu thầu số 22/2023/QH15",
+              "so_ky_hieu": "22/2023/QH15",
+              "document_number": "22/2023/QH15",
+              "article_number": "Điều 30",
+              "article_title": "Điều 30. Phương thức một giai đoạn một túi hồ sơ",
+              "clause_number": "3",
+              "section": "main",
+              "text": "3. Việc mở thầu được tiến hành một lần đối với toàn bộ hồ sơ dự thầu, hồ sơ đề xuất.\n",
+              "text_raw": "3. Việc mở thầu được tiến hành một lần đối với toàn bộ hồ sơ dự thầu, hồ sơ đề xuất.\n",
+              "span": {
+                "start": 67328,
+                "end": 67413
+              },
+              "source_metadata": {
+                "ngay_ban_hanh": "23/06/2023",
+                "ngay_co_hieu_luc": "01/01/2024",
+                "ngay_het_hieu_luc": null,
+                "tinh_trang_hieu_luc": "Hết hiệu lực một phần",
+                "co_quan_ban_hanh": "Quốc hội",
+                "loai_van_ban": "Luật"
+              }
+            },
+            "rank": 2
+          }
+        ],
+        "sources": [
+          {
+            "chunk_id": "166581:65c7ce8fa7e2d77edb28:67187:67328",
+            "doc_id": "166581",
+            "snapshot_id": "65c7ce8fa7e2d77edb28",
+            "title": "Luật Đấu thầu số 22/2023/QH15",
+            "document_number": "22/2023/QH15",
+            "article_number": "Điều 30",
+            "clause_number": "2",
+            "span": {
+              "start": 67187,
+              "end": 67328
+            },
+            "source_metadata": {
+              "ngay_ban_hanh": "23/06/2023",
+              "ngay_co_hieu_luc": "01/01/2024",
+              "ngay_het_hieu_luc": null,
+              "tinh_trang_hieu_luc": "Hết hiệu lực một phần",
+              "co_quan_ban_hanh": "Quốc hội",
+              "loai_van_ban": "Luật"
+            }
+          },
+          {
+            "chunk_id": "166581:65c7ce8fa7e2d77edb28:67328:67413",
+            "doc_id": "166581",
+            "snapshot_id": "65c7ce8fa7e2d77edb28",
+            "title": "Luật Đấu thầu số 22/2023/QH15",
+            "document_number": "22/2023/QH15",
+            "article_number": "Điều 30",
+            "clause_number": "3",
+            "span": {
+              "start": 67328,
+              "end": 67413
+            },
+            "source_metadata": {
+              "ngay_ban_hanh": "23/06/2023",
+              "ngay_co_hieu_luc": "01/01/2024",
+              "ngay_het_hieu_luc": null,
+              "tinh_trang_hieu_luc": "Hết hiệu lực một phần",
+              "co_quan_ban_hanh": "Quốc hội",
+              "loai_van_ban": "Luật"
+            }
+          }
+        ],
+        "citations": [
+          {
+            "chunk_id": "166581:65c7ce8fa7e2d77edb28:67187:67328",
+            "doc_id": "166581",
+            "snapshot_id": "65c7ce8fa7e2d77edb28",
+            "title": "Luật Đấu thầu số 22/2023/QH15",
+            "document_number": "22/2023/QH15",
+            "article_number": "Điều 30",
+            "clause_number": "2",
+            "span": {
+              "start": 67187,
+              "end": 67328
+            },
+            "source_metadata": {
+              "ngay_ban_hanh": "23/06/2023",
+              "ngay_co_hieu_luc": "01/01/2024",
+              "ngay_het_hieu_luc": null,
+              "tinh_trang_hieu_luc": "Hết hiệu lực một phần",
+              "co_quan_ban_hanh": "Quốc hội",
+              "loai_van_ban": "Luật"
+            }
+          }
+        ],
+        "snapshot_id": "65c7ce8fa7e2d77edb28",
+        "prompt_version": "bidding-grounded-v5-citation-list",
+        "embedding_mode": "bkai",
+        "model_version": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "retriever_version": "dense-explicit-source-v2-clause-reference",
+        "retrieval_scope": {
+          "document_numbers": [
+            "22/2023/QH15"
+          ],
+          "article_numbers": []
+        },
+        "latency_ms": 5645.11,
+        "token_usage": {
+          "input": 1854,
+          "output": 195
+        }
+      },
+      "semantic_review": "NOT_PERFORMED"
+    },
+    {
+      "id": "VIBID_TEST_0491",
+      "contract_pass": true,
+      "result": {
+        "request_id": "f1d11a15-2233-4ba9-bd27-8b501e5e8f24",
+        "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, phương thức một giai đoạn một túi hồ sơ thì việc gì được tiến hành một lần đối với toàn bộ hồ sơ dự thầu, hồ sơ đề xuất?",
+        "answer": "Theo Luật Đấu thầu số 22/2023/QH15, Điều 30, khoản 3: Việc mở thầu được tiến hành một lần đối với toàn bộ hồ sơ dự thầu, hồ sơ đề xuất [166581:65c7ce8fa7e2d77edb28:67328:67413].",
+        "status": "ANSWERED",
+        "error": null,
+        "retrieved_contexts": [
+          {
+            "score": 0.6730436,
+            "payload": {
+              "chunk_id": "166581:65c7ce8fa7e2d77edb28:67328:67413",
+              "doc_id": "166581",
+              "snapshot_id": "65c7ce8fa7e2d77edb28",
+              "title": "Luật Đấu thầu số 22/2023/QH15",
+              "so_ky_hieu": "22/2023/QH15",
+              "document_number": "22/2023/QH15",
+              "article_number": "Điều 30",
+              "article_title": "Điều 30. Phương thức một giai đoạn một túi hồ sơ",
+              "clause_number": "3",
+              "section": "main",
+              "text": "3. Việc mở thầu được tiến hành một lần đối với toàn bộ hồ sơ dự thầu, hồ sơ đề xuất.\n",
+              "text_raw": "3. Việc mở thầu được tiến hành một lần đối với toàn bộ hồ sơ dự thầu, hồ sơ đề xuất.\n",
+              "span": {
+                "start": 67328,
+                "end": 67413
+              },
+              "source_metadata": {
+                "ngay_ban_hanh": "23/06/2023",
+                "ngay_co_hieu_luc": "01/01/2024",
+                "ngay_het_hieu_luc": null,
+                "tinh_trang_hieu_luc": "Hết hiệu lực một phần",
+                "co_quan_ban_hanh": "Quốc hội",
+                "loai_van_ban": "Luật"
+              }
+            },
+            "rank": 1
+          },
+          {
+            "score": 0.57812536,
+            "payload": {
+              "chunk_id": "166581:65c7ce8fa7e2d77edb28:67948:68143",
+              "doc_id": "166581",
+              "snapshot_id": "65c7ce8fa7e2d77edb28",
+              "title": "Luật Đấu thầu số 22/2023/QH15",
+              "so_ky_hieu": "22/2023/QH15",
+              "document_number": "22/2023/QH15",
+              "article_number": "Điều 31",
+              "article_title": "Điều 31. Phương thức một giai đoạn hai túi hồ sơ",
+              "clause_number": "3",
+              "section": "main",
+              "text": "3. Việc mở thầu được tiến hành hai lần. Hồ sơ đề xuất về kỹ thuật sẽ được mở ngay sau thời điểm đóng thầu. Nhà thầu đáp ứng yêu cầu về kỹ thuật sẽ được mở hồ sơ đề xuất về tài chính để đánh giá.\n",
+              "text_raw": "3. Việc mở thầu được tiến hành hai lần. Hồ sơ đề xuất về kỹ thuật sẽ được mở ngay sau thời điểm đóng thầu. Nhà thầu đáp ứng yêu cầu về kỹ thuật sẽ được mở hồ sơ đề xuất về tài chính để đánh giá.\n",
+              "span": {
+                "start": 67948,
+                "end": 68143
+              },
+              "source_metadata": {
+                "ngay_ban_hanh": "23/06/2023",
+                "ngay_co_hieu_luc": "01/01/2024",
+                "ngay_het_hieu_luc": null,
+                "tinh_trang_hieu_luc": "Hết hiệu lực một phần",
+                "co_quan_ban_hanh": "Quốc hội",
+                "loai_van_ban": "Luật"
+              }
+            },
+            "rank": 2
+          }
+        ],
+        "sources": [
+          {
+            "chunk_id": "166581:65c7ce8fa7e2d77edb28:67328:67413",
+            "doc_id": "166581",
+            "snapshot_id": "65c7ce8fa7e2d77edb28",
+            "title": "Luật Đấu thầu số 22/2023/QH15",
+            "document_number": "22/2023/QH15",
+            "article_number": "Điều 30",
+            "clause_number": "3",
+            "span": {
+              "start": 67328,
+              "end": 67413
+            },
+            "source_metadata": {
+              "ngay_ban_hanh": "23/06/2023",
+              "ngay_co_hieu_luc": "01/01/2024",
+              "ngay_het_hieu_luc": null,
+              "tinh_trang_hieu_luc": "Hết hiệu lực một phần",
+              "co_quan_ban_hanh": "Quốc hội",
+              "loai_van_ban": "Luật"
+            }
+          },
+          {
+            "chunk_id": "166581:65c7ce8fa7e2d77edb28:67948:68143",
+            "doc_id": "166581",
+            "snapshot_id": "65c7ce8fa7e2d77edb28",
+            "title": "Luật Đấu thầu số 22/2023/QH15",
+            "document_number": "22/2023/QH15",
+            "article_number": "Điều 31",
+            "clause_number": "3",
+            "span": {
+              "start": 67948,
+              "end": 68143
+            },
+            "source_metadata": {
+              "ngay_ban_hanh": "23/06/2023",
+              "ngay_co_hieu_luc": "01/01/2024",
+              "ngay_het_hieu_luc": null,
+              "tinh_trang_hieu_luc": "Hết hiệu lực một phần",
+              "co_quan_ban_hanh": "Quốc hội",
+              "loai_van_ban": "Luật"
+            }
+          }
+        ],
+        "citations": [
+          {
+            "chunk_id": "166581:65c7ce8fa7e2d77edb28:67328:67413",
+            "doc_id": "166581",
+            "snapshot_id": "65c7ce8fa7e2d77edb28",
+            "title": "Luật Đấu thầu số 22/2023/QH15",
+            "document_number": "22/2023/QH15",
+            "article_number": "Điều 30",
+            "clause_number": "3",
+            "span": {
+              "start": 67328,
+              "end": 67413
+            },
+            "source_metadata": {
+              "ngay_ban_hanh": "23/06/2023",
+              "ngay_co_hieu_luc": "01/01/2024",
+              "ngay_het_hieu_luc": null,
+              "tinh_trang_hieu_luc": "Hết hiệu lực một phần",
+              "co_quan_ban_hanh": "Quốc hội",
+              "loai_van_ban": "Luật"
+            }
+          }
+        ],
+        "snapshot_id": "65c7ce8fa7e2d77edb28",
+        "prompt_version": "bidding-grounded-v5-citation-list",
+        "embedding_mode": "bkai",
+        "model_version": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "retriever_version": "dense-explicit-source-v2-clause-reference",
+        "retrieval_scope": {
+          "document_numbers": [
+            "22/2023/QH15"
+          ],
+          "article_numbers": []
+        },
+        "latency_ms": 5784.99,
+        "token_usage": {
+          "input": 1873,
+          "output": 134
+        }
+      },
+      "semantic_review": "NOT_PERFORMED"
+    },
+    {
+      "id": "VIBID_TEST_0142",
+      "contract_pass": true,
+      "result": {
+        "request_id": "6c1dfa1c-2238-4266-99ed-3995dd7bf7ba",
+        "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, phương thức một giai đoạn một túi hồ sơ được áp dụng trong Đấu thầu rộng rãi, đấu thầu hạn chế đối với gói thầu nào?",
+        "answer": "Theo Luật Đấu thầu số 22/2023/QH15, Điều 30, khoản 1, điểm a, phương thức một giai đoạn một túi hồ sơ được áp dụng trong Đấu thầu rộng rãi, đấu thầu hạn chế đối với gói thầu cung cấp dịch vụ phi tư vấn, mua sắm hàng hóa, xây lắp, hỗn hợp, trừ trường hợp quy định tại điểm b khoản 1 Điều 31 của Luật này. [166581:65c7ce8fa7e2d77edb28:66551:67187]",
+        "status": "ANSWERED",
+        "error": null,
+        "retrieved_contexts": [
+          {
+            "score": 0.6348945,
+            "payload": {
+              "chunk_id": "166581:65c7ce8fa7e2d77edb28:66551:67187",
+              "doc_id": "166581",
+              "snapshot_id": "65c7ce8fa7e2d77edb28",
+              "title": "Luật Đấu thầu số 22/2023/QH15",
+              "so_ky_hieu": "22/2023/QH15",
+              "document_number": "22/2023/QH15",
+              "article_number": "Điều 30",
+              "article_title": "Điều 30. Phương thức một giai đoạn một túi hồ sơ",
+              "clause_number": "1",
+              "section": "main",
+              "text": "Điều 30. Phương thức một giai đoạn một túi hồ sơ\n1. Phương thức một giai đoạn một túi hồ sơ được áp dụng trong các trường hợp sau đây:\na) Đấu thầu rộng rãi, đấu thầu hạn chế đối với gói thầu cung cấp dịch vụ phi tư vấn, mua sắm hàng hóa, xây lắp, hỗn hợp, trừ trường hợp quy định tại điểm b khoản 1 Điều 31 của Luật này;\nb) Chào hàng cạnh tranh đối với gói thầu cung cấp dịch vụ phi tư vấn, mua sắm hàng hóa, xây lắp, gói thầu hỗn hợp cung cấp hàng hóa và xây lắp;\nc) Chỉ định thầu đối với gói thầu cung cấp dịch vụ tư vấn, dịch vụ phi tư vấn, mua sắm hàng hóa, xây lắp, hỗn hợp;\nd) Mua sắm trực tiếp đối với gói thầu mua sắm hàng hóa.\n",
+              "text_raw": "Điều 30. Phương thức một giai đoạn một túi hồ sơ\n1. Phương thức một giai đoạn một túi hồ sơ được áp dụng trong các trường hợp sau đây:\na) Đấu thầu rộng rãi, đấu thầu hạn chế đối với gói thầu cung cấp dịch vụ phi tư vấn, mua sắm hàng hóa, xây lắp, hỗn hợp, trừ trường hợp quy định tại điểm b khoản 1 Điều 31 của Luật này;\nb) Chào hàng cạnh tranh đối với gói thầu cung cấp dịch vụ phi tư vấn, mua sắm hàng hóa, xây lắp, gói thầu hỗn hợp cung cấp hàng hóa và xây lắp;\nc) Chỉ định thầu đối với gói thầu cung cấp dịch vụ tư vấn, dịch vụ phi tư vấn, mua sắm hàng hóa, xây lắp, hỗn hợp;\nd) Mua sắm trực tiếp đối với gói thầu mua sắm hàng hóa.\n",
+              "span": {
+                "start": 66551,
+                "end": 67187
+              },
+              "source_metadata": {
+                "ngay_ban_hanh": "23/06/2023",
+                "ngay_co_hieu_luc": "01/01/2024",
+                "ngay_het_hieu_luc": null,
+                "tinh_trang_hieu_luc": "Hết hiệu lực một phần",
+                "co_quan_ban_hanh": "Quốc hội",
+                "loai_van_ban": "Luật"
+              }
+            },
+            "rank": 1
+          },
+          {
+            "score": 0.6279532,
+            "payload": {
+              "chunk_id": "166581:65c7ce8fa7e2d77edb28:67328:67413",
+              "doc_id": "166581",
+              "snapshot_id": "65c7ce8fa7e2d77edb28",
+              "title": "Luật Đấu thầu số 22/2023/QH15",
+              "so_ky_hieu": "22/2023/QH15",
+              "document_number": "22/2023/QH15",
+              "article_number": "Điều 30",
+              "article_title": "Điều 30. Phương thức một giai đoạn một túi hồ sơ",
+              "clause_number": "3",
+              "section": "main",
+              "text": "3. Việc mở thầu được tiến hành một lần đối với toàn bộ hồ sơ dự thầu, hồ sơ đề xuất.\n",
+              "text_raw": "3. Việc mở thầu được tiến hành một lần đối với toàn bộ hồ sơ dự thầu, hồ sơ đề xuất.\n",
+              "span": {
+                "start": 67328,
+                "end": 67413
+              },
+              "source_metadata": {
+                "ngay_ban_hanh": "23/06/2023",
+                "ngay_co_hieu_luc": "01/01/2024",
+                "ngay_het_hieu_luc": null,
+                "tinh_trang_hieu_luc": "Hết hiệu lực một phần",
+                "co_quan_ban_hanh": "Quốc hội",
+                "loai_van_ban": "Luật"
+              }
+            },
+            "rank": 2
+          }
+        ],
+        "sources": [
+          {
+            "chunk_id": "166581:65c7ce8fa7e2d77edb28:66551:67187",
+            "doc_id": "166581",
+            "snapshot_id": "65c7ce8fa7e2d77edb28",
+            "title": "Luật Đấu thầu số 22/2023/QH15",
+            "document_number": "22/2023/QH15",
+            "article_number": "Điều 30",
+            "clause_number": "1",
+            "span": {
+              "start": 66551,
+              "end": 67187
+            },
+            "source_metadata": {
+              "ngay_ban_hanh": "23/06/2023",
+              "ngay_co_hieu_luc": "01/01/2024",
+              "ngay_het_hieu_luc": null,
+              "tinh_trang_hieu_luc": "Hết hiệu lực một phần",
+              "co_quan_ban_hanh": "Quốc hội",
+              "loai_van_ban": "Luật"
+            }
+          },
+          {
+            "chunk_id": "166581:65c7ce8fa7e2d77edb28:67328:67413",
+            "doc_id": "166581",
+            "snapshot_id": "65c7ce8fa7e2d77edb28",
+            "title": "Luật Đấu thầu số 22/2023/QH15",
+            "document_number": "22/2023/QH15",
+            "article_number": "Điều 30",
+            "clause_number": "3",
+            "span": {
+              "start": 67328,
+              "end": 67413
+            },
+            "source_metadata": {
+              "ngay_ban_hanh": "23/06/2023",
+              "ngay_co_hieu_luc": "01/01/2024",
+              "ngay_het_hieu_luc": null,
+              "tinh_trang_hieu_luc": "Hết hiệu lực một phần",
+              "co_quan_ban_hanh": "Quốc hội",
+              "loai_van_ban": "Luật"
+            }
+          }
+        ],
+        "citations": [
+          {
+            "chunk_id": "166581:65c7ce8fa7e2d77edb28:66551:67187",
+            "doc_id": "166581",
+            "snapshot_id": "65c7ce8fa7e2d77edb28",
+            "title": "Luật Đấu thầu số 22/2023/QH15",
+            "document_number": "22/2023/QH15",
+            "article_number": "Điều 30",
+            "clause_number": "1",
+            "span": {
+              "start": 66551,
+              "end": 67187
+            },
+            "source_metadata": {
+              "ngay_ban_hanh": "23/06/2023",
+              "ngay_co_hieu_luc": "01/01/2024",
+              "ngay_het_hieu_luc": null,
+              "tinh_trang_hieu_luc": "Hết hiệu lực một phần",
+              "co_quan_ban_hanh": "Quốc hội",
+              "loai_van_ban": "Luật"
+            }
+          }
+        ],
+        "snapshot_id": "65c7ce8fa7e2d77edb28",
+        "prompt_version": "bidding-grounded-v5-citation-list",
+        "embedding_mode": "bkai",
+        "model_version": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "retriever_version": "dense-explicit-source-v2-clause-reference",
+        "retrieval_scope": {
+          "document_numbers": [
+            "22/2023/QH15"
+          ],
+          "article_numbers": []
+        },
+        "latency_ms": 6608.27,
+        "token_usage": {
+          "input": 2138,
+          "output": 231
+        }
+      },
+      "semantic_review": "NOT_PERFORMED"
+    },
+    {
+      "id": "VIBID_TEST_0282",
+      "contract_pass": true,
+      "result": {
+        "request_id": "63d64b79-187c-4d5d-acc6-751ba644834c",
+        "question": "Theo snapshot Luật Đấu thầu số 22/2023/QH15, tại thời điểm ký thỏa thuận khung, hồ sơ nào còn hiệu lực?",
+        "answer": "Theo Luật Đấu thầu số 22/2023/QH15, Điều 54, khoản 3: Tại thời điểm ký thỏa thuận khung, hồ sơ dự thầu của nhà thầu được lựa chọn còn hiệu lực. [166581:65c7ce8fa7e2d77edb28:104248:104448]",
+        "status": "ANSWERED",
+        "error": null,
+        "retrieved_contexts": [
+          {
+            "score": 0.47691742,
+            "payload": {
+              "chunk_id": "166581:65c7ce8fa7e2d77edb28:104248:104448",
+              "doc_id": "166581",
+              "snapshot_id": "65c7ce8fa7e2d77edb28",
+              "title": "Luật Đấu thầu số 22/2023/QH15",
+              "so_ky_hieu": "22/2023/QH15",
+              "document_number": "22/2023/QH15",
+              "article_number": "Điều 54",
+              "article_title": "Điều 54. Thỏa thuận khung",
+              "clause_number": "3",
+              "section": "main",
+              "text": "3. Thời hạn áp dụng thỏa thuận khung được quy định trong kế hoạch lựa chọn nhà thầu nhưng không quá 36 tháng. Tại thời điểm ký thỏa thuận khung, hồ sơ dự thầu của nhà thầu được lựa chọn còn hiệu lực.\n",
+              "text_raw": "3. Thời hạn áp dụng thỏa thuận khung được quy định trong kế hoạch lựa chọn nhà thầu nhưng không quá 36 tháng. Tại thời điểm ký thỏa thuận khung, hồ sơ dự thầu của nhà thầu được lựa chọn còn hiệu lực.\n",
+              "span": {
+                "start": 104248,
+                "end": 104448
+              },
+              "source_metadata": {
+                "ngay_ban_hanh": "23/06/2023",
+                "ngay_co_hieu_luc": "01/01/2024",
+                "ngay_het_hieu_luc": null,
+                "tinh_trang_hieu_luc": "Hết hiệu lực một phần",
+                "co_quan_ban_hanh": "Quốc hội",
+                "loai_van_ban": "Luật"
+              }
+            },
+            "rank": 1
+          },
+          {
+            "score": 0.44230998,
+            "payload": {
+              "chunk_id": "166581:65c7ce8fa7e2d77edb28:125648:126104",
+              "doc_id": "166581",
+              "snapshot_id": "65c7ce8fa7e2d77edb28",
+              "title": "Luật Đấu thầu số 22/2023/QH15",
+              "so_ky_hieu": "22/2023/QH15",
+              "document_number": "22/2023/QH15",
+              "article_number": "Điều 67",
+              "article_title": "Điều 67. Ký kết hợp đồng với nhà thầu được lựa chọn",
+              "clause_number": "2",
+              "section": "main",
+              "text": "2. Hợp đồng được ký kết giữa các bên phải phù hợp với nội dung trong hồ sơ mời thầu, hồ sơ yêu cầu, hồ sơ dự thầu, hồ sơ đề xuất, kết quả thương thảo hợp đồng (nếu có), quyết định phê duyệt kết quả lựa chọn nhà thầu, trong đó nêu rõ phạm vi công việc dành cho nhà thầu phụ đặc biệt (nếu có) và giá trị công việc tối đa dành cho nhà thầu phụ. Giá trị công việc tối đa dành cho nhà thầu phụ không bao gồm khối lượng công việc dành cho nhà thầu phụ đặc biệt;\n",
+              "text_raw": "2. Hợp đồng được ký kết giữa các bên phải phù hợp với nội dung trong hồ sơ mời thầu, hồ sơ yêu cầu, hồ sơ dự thầu, hồ sơ đề xuất, kết quả thương thảo hợp đồng (nếu có), quyết định phê duyệt kết quả lựa chọn nhà thầu, trong đó nêu rõ phạm vi công việc dành cho nhà thầu phụ đặc biệt (nếu có) và giá trị công việc tối đa dành cho nhà thầu phụ. Giá trị công việc tối đa dành cho nhà thầu phụ không bao gồm khối lượng công việc dành cho nhà thầu phụ đặc biệt;\n",
+              "span": {
+                "start": 125648,
+                "end": 126104
+              },
+              "source_metadata": {
+                "ngay_ban_hanh": "23/06/2023",
+                "ngay_co_hieu_luc": "01/01/2024",
+                "ngay_het_hieu_luc": null,
+                "tinh_trang_hieu_luc": "Hết hiệu lực một phần",
+                "co_quan_ban_hanh": "Quốc hội",
+                "loai_van_ban": "Luật"
+              }
+            },
+            "rank": 2
+          }
+        ],
+        "sources": [
+          {
+            "chunk_id": "166581:65c7ce8fa7e2d77edb28:104248:104448",
+            "doc_id": "166581",
+            "snapshot_id": "65c7ce8fa7e2d77edb28",
+            "title": "Luật Đấu thầu số 22/2023/QH15",
+            "document_number": "22/2023/QH15",
+            "article_number": "Điều 54",
+            "clause_number": "3",
+            "span": {
+              "start": 104248,
+              "end": 104448
+            },
+            "source_metadata": {
+              "ngay_ban_hanh": "23/06/2023",
+              "ngay_co_hieu_luc": "01/01/2024",
+              "ngay_het_hieu_luc": null,
+              "tinh_trang_hieu_luc": "Hết hiệu lực một phần",
+              "co_quan_ban_hanh": "Quốc hội",
+              "loai_van_ban": "Luật"
+            }
+          },
+          {
+            "chunk_id": "166581:65c7ce8fa7e2d77edb28:125648:126104",
+            "doc_id": "166581",
+            "snapshot_id": "65c7ce8fa7e2d77edb28",
+            "title": "Luật Đấu thầu số 22/2023/QH15",
+            "document_number": "22/2023/QH15",
+            "article_number": "Điều 67",
+            "clause_number": "2",
+            "span": {
+              "start": 125648,
+              "end": 126104
+            },
+            "source_metadata": {
+              "ngay_ban_hanh": "23/06/2023",
+              "ngay_co_hieu_luc": "01/01/2024",
+              "ngay_het_hieu_luc": null,
+              "tinh_trang_hieu_luc": "Hết hiệu lực một phần",
+              "co_quan_ban_hanh": "Quốc hội",
+              "loai_van_ban": "Luật"
+            }
+          }
+        ],
+        "citations": [
+          {
+            "chunk_id": "166581:65c7ce8fa7e2d77edb28:104248:104448",
+            "doc_id": "166581",
+            "snapshot_id": "65c7ce8fa7e2d77edb28",
+            "title": "Luật Đấu thầu số 22/2023/QH15",
+            "document_number": "22/2023/QH15",
+            "article_number": "Điều 54",
+            "clause_number": "3",
+            "span": {
+              "start": 104248,
+              "end": 104448
+            },
+            "source_metadata": {
+              "ngay_ban_hanh": "23/06/2023",
+              "ngay_co_hieu_luc": "01/01/2024",
+              "ngay_het_hieu_luc": null,
+              "tinh_trang_hieu_luc": "Hết hiệu lực một phần",
+              "co_quan_ban_hanh": "Quốc hội",
+              "loai_van_ban": "Luật"
+            }
+          }
+        ],
+        "snapshot_id": "65c7ce8fa7e2d77edb28",
+        "prompt_version": "bidding-grounded-v5-citation-list",
+        "embedding_mode": "bkai",
+        "model_version": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "retriever_version": "dense-explicit-source-v2-clause-reference",
+        "retrieval_scope": {
+          "document_numbers": [
+            "22/2023/QH15"
+          ],
+          "article_numbers": []
+        },
+        "latency_ms": 5661.02,
+        "token_usage": {
+          "input": 2021,
+          "output": 138
+        }
+      },
+      "semantic_review": "NOT_PERFORMED"
+    }
+  ],
+  "budget": {
+    "calls": [
+      {
+        "phase": "runtime",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.036116,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 2123,
+          "outputTokens": 131,
+          "totalTokens": 2254,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "ac9b35d2-cf32-4911-a6e4-1a2f3c480546",
+        "usage_estimate_usd": 0.0030558,
+        "settled_usd": 0.005556
+      },
+      {
+        "phase": "runtime",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.034882,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 1854,
+          "outputTokens": 195,
+          "totalTokens": 2049,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "7615bb8f-1719-4196-ab5d-ccf6993352d0",
+        "usage_estimate_usd": 0.0031119,
+        "settled_usd": 0.005658
+      },
+      {
+        "phase": "runtime",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.03504,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 1873,
+          "outputTokens": 134,
+          "totalTokens": 2007,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "809ef087-4057-4836-84f2-27296fe077a9",
+        "usage_estimate_usd": 0.0027973000000000004,
+        "settled_usd": 0.005086
+      },
+      {
+        "phase": "runtime",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.036174,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 2138,
+          "outputTokens": 231,
+          "totalTokens": 2369,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "09c424b5-63a4-4bf0-943b-6d1d7c41a205",
+        "usage_estimate_usd": 0.0036223,
+        "settled_usd": 0.006586
+      },
+      {
+        "phase": "runtime",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.035794,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 2021,
+          "outputTokens": 138,
+          "totalTokens": 2159,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "04e7cfdd-d78c-4441-bbf9-810c091007a8",
+        "usage_estimate_usd": 0.0029821000000000005,
+        "settled_usd": 0.005422
+      }
+    ],
+    "remaining_reservation_usd": 0.9716919999999547,
+    "known_usage_estimate_usd": 0.0155694,
+    "price_note": "Haiku 1.1/5.5; Sonnet 3/15 USD/MTok. Ước tính, chưa phải hóa đơn"
+  }
+}

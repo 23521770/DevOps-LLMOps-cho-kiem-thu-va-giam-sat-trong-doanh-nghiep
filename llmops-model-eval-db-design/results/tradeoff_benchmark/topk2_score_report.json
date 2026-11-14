@@ -1,0 +1,915 @@
+{
+  "schema_version": "nt548-evaluation-v1",
+  "created_at": "2026-11-13T15:41:21.988415+00:00",
+  "dataset_version": "nt548-qa-230-v1.1",
+  "dataset_manifest_sha256": "40bb3fe040790248dbfc6ac789cae6d2d12316056e2ae4620a5eb6570c11764c",
+  "split": "ci",
+  "selected_ids": [
+    "VIBID_TEST_0847",
+    "VIBID_TEST_0490",
+    "VIBID_TEST_0491",
+    "VIBID_TEST_0142",
+    "VIBID_TEST_0282"
+  ],
+  "evaluator_id": "nt548-ragas-haiku-ci-v1",
+  "config_sha256": "5ca3093eebd363732271edfde9fae7188e48be516dbc8e5d5fdee1ab3c13dd0f",
+  "config": {
+    "evaluator_id": "nt548-ragas-haiku-ci-v1",
+    "model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+    "region": "us-east-1",
+    "max_output_tokens": 1024,
+    "ragas_version": "0.4.3",
+    "embedding_model": "bkai-foundation-models/vietnamese-bi-encoder",
+    "embedding_revision": "84f9d9ada0d1a3c37557398b9ae9fcedcdf40be0",
+    "use_pyvi": true,
+    "answer_relevancy_strictness": 3,
+    "metrics": [
+      "faithfulness",
+      "answer_relevancy",
+      "context_precision",
+      "context_recall"
+    ],
+    "run_config": {
+      "max_retries": 1,
+      "max_workers": 1
+    },
+    "policy_status": "CI_BASELINE_PENDING_POLICY",
+    "judge_model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+    "judge_max_output_tokens": 8192
+  },
+  "selected_metrics": [
+    "faithfulness",
+    "answer_relevancy",
+    "context_precision",
+    "context_recall"
+  ],
+  "mock": false,
+  "human_calibration": "NOT_PERFORMED",
+  "candidate_image_digest": null,
+  "candidate_note": "Local pilot chưa phải artifact release gate",
+  "status": "COMPLETE",
+  "source_sha256": {
+    "rag_prototype/__init__.py": "c8ffa5ddecd43ab6ab37ef77bc199db0a23b74d5118e293282ca8bdf1c0ee37e",
+    "rag_prototype/check_bedrock.py": "a9bc0d24b62022b4295fc89ee07df708f5313442d7ecb9dcde3207704424e5ea",
+    "rag_prototype/chunker.py": "529c4c60a2b5dc68851ca655d1d7839513cbeab72b221bfc7487850381f613b0",
+    "rag_prototype/ci_docker.py": "880f557331178d25d0db60ffb24cba4bf139a1ae3058d4da8bbb90732ffb3cf1",
+    "rag_prototype/ci_job.py": "f2993133f8554c9b71a298306ed93d8b563c47e7d7182e6f90c7252f255a5c93",
+    "rag_prototype/ci_metrics.py": "c60e11d481b99da73171a93445ae02279d2347b1b141a6d510460fb9c98e0822",
+    "rag_prototype/config.py": "4485886e05ce49bf808cb8a632429b7ee8c810aa9c3adfa224a175e6ce579a95",
+    "rag_prototype/embeddings.py": "3eaf8aa57fb9167cd911c1bea43f27f909ab14e67dde82368b3a4313e10fd8e1",
+    "rag_prototype/generator.py": "bbe747a819fbb3da6ade5397b35c0bd58a6af05c3081f46d4aae05185ff4e1e1",
+    "rag_prototype/kb_transfer.py": "eab1cc0804e732cf1f6075844192fbaf346662415eb90245a90c8cc8975ab2c5",
+    "rag_prototype/observability.py": "67dce53bdcc4abfd80b39739f5a9be76dc27aa5e115034947f83fb9f612ec28a",
+    "rag_prototype/pipeline.py": "bd102eaf9b4f5cd3bfc31e5af185eac6b84361d2d12b78beb681cfe3ccc98ec7",
+    "rag_prototype/retrieval.py": "470264181ab5024661d95864e229b94a0fa64cd34213f8cec8d735f02a5c9ca5",
+    "rag_prototype/run_prototype.py": "6dc9196ef678f8f12b0e372d0e27849104cefe4c761e98dca66977c94fce32bf",
+    "rag_prototype/service.py": "6f80ff8f0679500dd0f5075425bf605e02976e325c180c42d5d038a63bcf468b",
+    "rag_prototype/smoke_contract.py": "973eff15522082ec48d748105d40dc986094d7ccf312c93dbb840c5d4e3c1452",
+    "rag_prototype/smoke_http.py": "423f20881235b6b40b04b6497f8c9fa60dff5cf8accbaa73a0f527813cc405fe",
+    "rag_prototype/smoke_http_mock.py": "6a7d992c4cfbc79e734b8d30ff70a5a200650cf21e3b9451a9a21ed8999d9edc",
+    "rag_prototype/smoke_runtime.py": "50e1b1243030887728a4ee87288a5e7b388f2c4a572f4a63b202406487a0b9ab",
+    "rag_prototype/snapshots.py": "85e1109b51fd9315acfa5828b0e2a5c10ef6ba379ee9bc218cd31a6ab738854c",
+    "rag_prototype/vector_store.py": "a9566441b03477f0ed071c08d00215c6773942a3af2f7e241d87dd4230376c76",
+    "evaluation/__init__.py": "ae0346181661e46251a5ccc52d983d81b3dffc88dec08709cb1c8d41e3bc2f6d",
+    "evaluation/__main__.py": "3b865bbafd5a18e75aa40be5bfb9557ccfc089bde188feb4125b6c64567852e9",
+    "evaluation/behavior.py": "ce8b944f19cff56d1a947a59979663b25f87ccfa557970810b2586f493c80303",
+    "evaluation/benchmark.py": "698882ddcd4aa1a3e05c7a1941da982acc85fc581862b11269ff764ccd92c2dc",
+    "evaluation/budget.py": "228dd2856895b85322687bf22c2fb1c0f74a55961bc37826b52c2ddf449cd13a",
+    "evaluation/dataset.py": "d3eb682eb5071575a841c5fb2bb90e5db039222c8565acabef11456a023d421d",
+    "evaluation/io.py": "e195f4f69198f79254b4c3239974fe34ee3e97c1ec8d6a8a9e01c1c905641908",
+    "evaluation/judge.py": "df7e553edff7efca15c32b980ad18c72fdf4dbe340ae52b5af50e09ca4e8f92f",
+    "evaluation/ledger_sync.py": "1fdd36faeb31b8101ee017e827efff6f147a42e91dc702ddcf12352d87a3d3b6",
+    "evaluation/package_worker.py": "adf650fdd2a5d50f0cb9c922aea42a7d483a999b859df0bbe52bc11e5f50a393",
+    "evaluation/provenance.py": "5752d83e3af8bc564d5380f418a99d813dd0e68097692b402f8abc517fc5c319",
+    "evaluation/quality_gate.py": "1d030367f5ffbf89470d988349acb819dc46438ff5dae7cfa4c4084fc4a25566",
+    "evaluation/ragas_metrics.py": "c495402326c54c794043842717ab00a7ae7dd52efe18bbe7dc5698180ad6552b",
+    "evaluation/runner.py": "e8f170b63105e75fe714e1d4bfbade6567b7b0277ca9fc37875efdc987ea57ad",
+    "evaluation/runtime.py": "380951fcba9ec8c8372958db2cd43883650cad22119dac6ba2a1cc3b5e96babb"
+  },
+  "runtime_report_sha256": "285536f27036c8255395b1723d20c7221735cdcb499e7af043ae6bd5b218c83f",
+  "runtime_identity": {
+    "source_sha256": {
+      "rag_prototype/__init__.py": "c8ffa5ddecd43ab6ab37ef77bc199db0a23b74d5118e293282ca8bdf1c0ee37e",
+      "rag_prototype/check_bedrock.py": "a9bc0d24b62022b4295fc89ee07df708f5313442d7ecb9dcde3207704424e5ea",
+      "rag_prototype/chunker.py": "529c4c60a2b5dc68851ca655d1d7839513cbeab72b221bfc7487850381f613b0",
+      "rag_prototype/ci_docker.py": "880f557331178d25d0db60ffb24cba4bf139a1ae3058d4da8bbb90732ffb3cf1",
+      "rag_prototype/ci_job.py": "f2993133f8554c9b71a298306ed93d8b563c47e7d7182e6f90c7252f255a5c93",
+      "rag_prototype/ci_metrics.py": "c60e11d481b99da73171a93445ae02279d2347b1b141a6d510460fb9c98e0822",
+      "rag_prototype/config.py": "4485886e05ce49bf808cb8a632429b7ee8c810aa9c3adfa224a175e6ce579a95",
+      "rag_prototype/embeddings.py": "3eaf8aa57fb9167cd911c1bea43f27f909ab14e67dde82368b3a4313e10fd8e1",
+      "rag_prototype/generator.py": "bbe747a819fbb3da6ade5397b35c0bd58a6af05c3081f46d4aae05185ff4e1e1",
+      "rag_prototype/kb_transfer.py": "eab1cc0804e732cf1f6075844192fbaf346662415eb90245a90c8cc8975ab2c5",
+      "rag_prototype/observability.py": "67dce53bdcc4abfd80b39739f5a9be76dc27aa5e115034947f83fb9f612ec28a",
+      "rag_prototype/pipeline.py": "bd102eaf9b4f5cd3bfc31e5af185eac6b84361d2d12b78beb681cfe3ccc98ec7",
+      "rag_prototype/retrieval.py": "470264181ab5024661d95864e229b94a0fa64cd34213f8cec8d735f02a5c9ca5",
+      "rag_prototype/run_prototype.py": "6dc9196ef678f8f12b0e372d0e27849104cefe4c761e98dca66977c94fce32bf",
+      "rag_prototype/service.py": "6f80ff8f0679500dd0f5075425bf605e02976e325c180c42d5d038a63bcf468b",
+      "rag_prototype/smoke_contract.py": "973eff15522082ec48d748105d40dc986094d7ccf312c93dbb840c5d4e3c1452",
+      "rag_prototype/smoke_http.py": "423f20881235b6b40b04b6497f8c9fa60dff5cf8accbaa73a0f527813cc405fe",
+      "rag_prototype/smoke_http_mock.py": "6a7d992c4cfbc79e734b8d30ff70a5a200650cf21e3b9451a9a21ed8999d9edc",
+      "rag_prototype/smoke_runtime.py": "50e1b1243030887728a4ee87288a5e7b388f2c4a572f4a63b202406487a0b9ab",
+      "rag_prototype/snapshots.py": "85e1109b51fd9315acfa5828b0e2a5c10ef6ba379ee9bc218cd31a6ab738854c",
+      "rag_prototype/vector_store.py": "a9566441b03477f0ed071c08d00215c6773942a3af2f7e241d87dd4230376c76",
+      "evaluation/__init__.py": "ae0346181661e46251a5ccc52d983d81b3dffc88dec08709cb1c8d41e3bc2f6d",
+      "evaluation/__main__.py": "3b865bbafd5a18e75aa40be5bfb9557ccfc089bde188feb4125b6c64567852e9",
+      "evaluation/behavior.py": "ce8b944f19cff56d1a947a59979663b25f87ccfa557970810b2586f493c80303",
+      "evaluation/benchmark.py": "698882ddcd4aa1a3e05c7a1941da982acc85fc581862b11269ff764ccd92c2dc",
+      "evaluation/budget.py": "228dd2856895b85322687bf22c2fb1c0f74a55961bc37826b52c2ddf449cd13a",
+      "evaluation/dataset.py": "d3eb682eb5071575a841c5fb2bb90e5db039222c8565acabef11456a023d421d",
+      "evaluation/io.py": "e195f4f69198f79254b4c3239974fe34ee3e97c1ec8d6a8a9e01c1c905641908",
+      "evaluation/judge.py": "df7e553edff7efca15c32b980ad18c72fdf4dbe340ae52b5af50e09ca4e8f92f",
+      "evaluation/ledger_sync.py": "1fdd36faeb31b8101ee017e827efff6f147a42e91dc702ddcf12352d87a3d3b6",
+      "evaluation/package_worker.py": "adf650fdd2a5d50f0cb9c922aea42a7d483a999b859df0bbe52bc11e5f50a393",
+      "evaluation/provenance.py": "5752d83e3af8bc564d5380f418a99d813dd0e68097692b402f8abc517fc5c319",
+      "evaluation/quality_gate.py": "1d030367f5ffbf89470d988349acb819dc46438ff5dae7cfa4c4084fc4a25566",
+      "evaluation/ragas_metrics.py": "c495402326c54c794043842717ab00a7ae7dd52efe18bbe7dc5698180ad6552b",
+      "evaluation/runner.py": "e8f170b63105e75fe714e1d4bfbade6567b7b0277ca9fc37875efdc987ea57ad",
+      "evaluation/runtime.py": "380951fcba9ec8c8372958db2cd43883650cad22119dac6ba2a1cc3b5e96babb"
+    },
+    "prompt_version": "bidding-grounded-v5-citation-list",
+    "kb_manifest_sha256": "999794fd273a16fbf525e38ee94d3c68462bf269830050c5a723e24abe1d4ec4",
+    "snapshot_id": "65c7ce8fa7e2d77edb28",
+    "runtime_config": {
+      "embedding_model_name": "bkai-foundation-models/vietnamese-bi-encoder",
+      "embedding_revision": "84f9d9ada0d1a3c37557398b9ae9fcedcdf40be0",
+      "embedding_device": "cpu",
+      "use_pyvi": true,
+      "chunk_max_tokens": 224,
+      "chunk_overlap_tokens": 32,
+      "top_k": 2,
+      "candidate_k": 8,
+      "qdrant_mode": "docker",
+      "model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+      "region": "us-east-1",
+      "max_output_tokens": 1024
+    }
+  },
+  "command": "score",
+  "milestone": "G4-P-HARNESS",
+  "cases": [
+    {
+      "id": "VIBID_TEST_0847",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7250283266945751,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      },
+      "faithfulness_trace": [
+        "```json\n{\n    \"statements\": [\n        \"Luật Đấu thầu số 22/2023/QH15 quy định phương thức một giai đoạn một túi hồ sơ.\",\n        \"Phương thức một giai đoạn một túi hồ sơ được áp dụng trong mua sắm trực tiếp.\",\n        \"Phương thức một giai đoạn một túi hồ sơ được áp dụng đối với gói thầu mua sắm hàng hóa.\"\n    ]\n}\n```",
+        "```json\n{\n    \"statements\": [\n        {\n            \"statement\": \"Luật Đấu thầu số 22/2023/QH15 quy định phương thức một giai đoạn một túi hồ sơ.\",\n            \"reason\": \"Điều 30 của Luật Đấu thầu số 22/2023/QH15 có tiêu đề \\\"Phương thức một giai đoạn một túi hồ sơ\\\" và quy định chi tiết về phương thức này, do đó có thể suy ra rằng luật này quy định phương thức này.\",\n            \"verdict\": 1\n        },\n        {\n            \"statement\": \"Phương thức một giai đoạn một túi hồ sơ được áp dụng trong mua sắm trực tiếp.\",\n            \"reason\": \"Theo Điều 30 khoản 1, phương thức này được áp dụng trong các trường hợp bao gồm \\\"Mua sắm trực tiếp đối với gói thầu mua sắm hàng hóa\\\" (điểm d), do đó có thể suy ra rằng nó được áp dụng trong mua sắm trực tiếp.\",\n            \"verdict\": 1\n        },\n        {\n            \"statement\": \"Phương thức một giai đoạn một túi hồ sơ được áp dụng đối với gói thầu mua sắm hàng hóa.\",\n            \"reason\": \"Theo Điều 30 khoản 1, phương thức này được áp dụng trong nhiều trường hợp bao gồm gói thầu mua sắm hàng hóa (điểm a, b, c, d), do đó có thể suy ra rằng nó được áp dụng đối với gói thầu mua sắm hàng hóa.\",\n            \"verdict\": 1\n        }\n    ]\n}\n```"
+      ]
+    },
+    {
+      "id": "VIBID_TEST_0490",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7580592846261949,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      },
+      "faithfulness_trace": [
+        "```json\n{\n    \"statements\": [\n        \"Luật Đấu thầu số 22/2023/QH15 quy định về phương thức một giai đoạn một túi hồ sơ.\",\n        \"Điều 30, khoản 2 của Luật Đấu thầu số 22/2023/QH15 liên quan đến hồ sơ dự thầu.\",\n        \"Trong phương thức một giai đoạn một túi hồ sơ, nhà thầu nộp hồ sơ dự thầu.\",\n        \"Hồ sơ đề xuất gồm đề xuất về kỹ thuật.\",\n        \"Hồ sơ đề xuất gồm đề xuất về tài chính.\",\n        \"Đề xuất về kỹ thuật được lập theo yêu cầu của hồ sơ mời thầu.\",\n        \"Đề xuất về tài chính được lập theo yêu cầu của hồ sơ mời thầu.\",\n        \"Đề xuất về kỹ thuật được lập theo yêu cầu của hồ sơ yêu cầu.\",\n        \"Đề xuất về tài chính được lập theo yêu cầu của hồ sơ yêu cầu.\"\n    ]\n}\n```",
+        "```json\n{\n    \"statements\": [\n        {\n            \"statement\": \"Luật Đấu thầu số 22/2023/QH15 quy định về phương thức một giai đoạn một túi hồ sơ.\",\n            \"reason\": \"Điều 30 của Luật Đấu thầu số 22/2023/QH15 có tiêu đề \\\"Phương thức một giai đoạn một túi hồ sơ\\\", điều này cho thấy luật này quy định về phương thức này.\",\n            \"verdict\": 1\n        },\n        {\n            \"statement\": \"Điều 30, khoản 2 của Luật Đấu thầu số 22/2023/QH15 liên quan đến hồ sơ dự thầu.\",\n            \"reason\": \"Khoản 2 của Điều 30 nêu rõ \\\"Nhà thầu nộp hồ sơ dự thầu, hồ sơ đề xuất...\\\", do đó khoản này liên quan đến hồ sơ dự thầu.\",\n            \"verdict\": 1\n        },\n        {\n            \"statement\": \"Trong phương thức một giai đoạn một túi hồ sơ, nhà thầu nộp hồ sơ dự thầu.\",\n            \"reason\": \"Khoản 2 của Điều 30 rõ ràng nêu \\\"Nhà thầu nộp hồ sơ dự thầu, hồ sơ đề xuất...\\\", điều này có thể được suy ra trực tiếp từ ngữ cảnh.\",\n            \"verdict\": 1\n        },\n        {\n            \"statement\": \"Hồ sơ đề xuất gồm đề xuất về kỹ thuật.\",\n            \"reason\": \"Khoản 2 của Điều 30 nêu \\\"hồ sơ đề xuất gồm đề xuất về kỹ thuật và đề xuất về tài chính\\\", do đó hồ sơ đề xuất gồm đề xuất về kỹ thuật.\",\n            \"verdict\": 1\n        },\n        {\n            \"statement\": \"Hồ sơ đề xuất gồm đề xuất về tài chính.\",\n            \"reason\": \"Khoản 2 của Điều 30 nêu \\\"hồ sơ đề xuất gồm đề xuất về kỹ thuật và đề xuất về tài chính\\\", do đó hồ sơ đề xuất gồm đề xuất về tài chính.\",\n            \"verdict\": 1\n        },\n        {\n            \"statement\": \"Đề xuất về kỹ thuật được lập theo yêu cầu của hồ sơ mời thầu.\",\n            \"reason\": \"Khoản 2 của Điều 30 nêu \\\"theo yêu cầu của hồ sơ mời thầu, hồ sơ yêu cầu\\\", nhưng không phân biệt rõ ràng đề xuất về kỹ thuật được lập theo yêu cầu của hồ sơ mời thầu hay hồ sơ yêu cầu. Tuy nhiên, có thể suy ra rằng cả hai đề xuất đều được lập theo yêu cầu của hồ sơ mời thầu.\",\n            \"verdict\": 1\n        },\n        {\n            \"statement\": \"Đề xuất về tài chính được lập theo yêu cầu của hồ sơ mời thầu.\",\n            \"reason\": \"Khoản 2 của Điều 30 nêu \\\"theo yêu cầu của hồ sơ mời thầu, hồ sơ yêu cầu\\\", nhưng không phân biệt rõ ràng đề xuất về tài chính được lập theo yêu cầu của hồ sơ mời thầu hay hồ sơ yêu cầu. Tuy nhiên, có thể suy ra rằng cả hai đề xuất đều được lập theo yêu cầu của hồ sơ mời thầu.\",\n            \"verdict\": 1\n        },\n        {\n            \"statement\": \"Đề xuất về kỹ thuật được lập theo yêu cầu của hồ sơ yêu cầu.\",\n            \"reason\": \"Khoản 2 của Điều 30 nêu \\\"theo yêu cầu của hồ sơ mời thầu, hồ sơ yêu cầu\\\", có thể suy ra rằng cả hai đề xuất đều được lập theo yêu cầu của hồ sơ yêu cầu.\",\n            \"verdict\": 1\n        },\n        {\n            \"statement\": \"Đề xuất về tài chính được lập theo yêu cầu của hồ sơ yêu cầu.\",\n            \"reason\": \"Khoản 2 của Điều 30 nêu \\\"theo yêu cầu của hồ sơ mời thầu, hồ sơ yêu cầu\\\", có thể suy ra rằng cả hai đề xuất đều được lập theo yêu cầu của hồ sơ yêu cầu.\",\n            \"verdict\": 1\n        }\n    ]\n}\n```"
+      ]
+    },
+    {
+      "id": "VIBID_TEST_0491",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.5284178902656915,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      },
+      "faithfulness_trace": [
+        "```json\n{\n    \"statements\": [\n        \"Luật Đấu thầu số 22/2023/QH15 quy định về phương thức một giai đoạn một túi hồ sơ.\",\n        \"Điều 30, khoản 3 của Luật Đấu thầu số 22/2023/QH15 nêu rõ về việc mở thầu.\",\n        \"Việc mở thầu được tiến hành một lần đối với toàn bộ hồ sơ dự thầu.\",\n        \"Việc mở thầu được tiến hành một lần đối với toàn bộ hồ sơ đề xuất.\"\n    ]\n}\n```",
+        "```json\n{\n    \"statements\": [\n        {\n            \"statement\": \"Luật Đấu thầu số 22/2023/QH15 quy định về phương thức một giai đoạn một túi hồ sơ.\",\n            \"reason\": \"Bối cảnh cho thấy Luật Đấu thầu số 22/2023/QH15 có Điều 30 với tiêu đề \\\"Phương thức một giai đoạn một túi hồ sơ\\\", do đó luật này thực sự quy định về phương thức này.\",\n            \"verdict\": 1\n        },\n        {\n            \"statement\": \"Điều 30, khoản 3 của Luật Đấu thầu số 22/2023/QH15 nêu rõ về việc mở thầu.\",\n            \"reason\": \"Bối cảnh rõ ràng cho thấy Điều 30, khoản 3 nêu rõ \\\"Việc mở thầu được tiến hành một lần đối với toàn bộ hồ sơ dự thầu, hồ sơ đề xuất\\\", do đó khoản này thực sự nêu rõ về việc mở thầu.\",\n            \"verdict\": 1\n        },\n        {\n            \"statement\": \"Việc mở thầu được tiến hành một lần đối với toàn bộ hồ sơ dự thầu.\",\n            \"reason\": \"Bối cảnh từ Điều 30, khoản 3 trực tiếp nêu rõ \\\"Việc mở thầu được tiến hành một lần đối với toàn bộ hồ sơ dự thầu, hồ sơ đề xuất\\\", do đó câu phát biểu này có thể được suy ra trực tiếp.\",\n            \"verdict\": 1\n        },\n        {\n            \"statement\": \"Việc mở thầu được tiến hành một lần đối với toàn bộ hồ sơ đề xuất.\",\n            \"reason\": \"Bối cảnh từ Điều 30, khoản 3 nêu rõ \\\"Việc mở thầu được tiến hành một lần đối với toàn bộ hồ sơ dự thầu, hồ sơ đề xuất\\\", do đó câu phát biểu này cũng có thể được suy ra trực tiếp từ bối cảnh.\",\n            \"verdict\": 1\n        }\n    ]\n}\n```"
+      ]
+    },
+    {
+      "id": "VIBID_TEST_0142",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.8014202373050917,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      },
+      "faithfulness_trace": [
+        "```json\n{\n    \"statements\": [\n        \"Luật Đấu thầu số 22/2023/QH15 được áp dụng cho phương thức một giai đoạn một túi hồ sơ.\",\n        \"Phương thức một giai đoạn một túi hồ sơ được áp dụng trong Đấu thầu rộng rãi.\",\n        \"Phương thức một giai đoạn một túi hồ sơ được áp dụng trong Đấu thầu hạn chế.\",\n        \"Phương thức một giai đoạn một túi hồ sơ được áp dụng đối với gói thầu cung cấp dịch vụ phi tư vấn.\",\n        \"Phương thức một giai đoạn một túi hồ sơ được áp dụng đối với gói thầu mua sắm hàng hóa.\",\n        \"Phương thức một giai đoạn một túi hồ sơ được áp dụng đối với gói thầu xây lắp.\",\n        \"Phương thức một giai đoạn một túi hồ sơ được áp dụng đối với gói thầu hỗn hợp.\",\n        \"Quy định này được nêu trong Điều 30, khoản 1, điểm a của Luật Đấu thầu số 22/2023/QH15.\",\n        \"Trường hợp quy định tại điểm b khoản 1 Điều 31 của Luật Đấu thầu số 22/2023/QH15 được loại trừ khỏi phạm vi áp dụng phương thức một giai đoạn một túi hồ sơ.\"\n    ]\n}\n```",
+        "```json\n{\n    \"statements\": [\n        {\n            \"statement\": \"Luật Đấu thầu số 22/2023/QH15 được áp dụng cho phương thức một giai đoạn một túi hồ sơ.\",\n            \"reason\": \"Phương thức một giai đoạn một túi hồ sơ được quy định trong Điều 30 của Luật Đấu thầu số 22/2023/QH15, do đó luật này có áp dụng cho phương thức này.\",\n            \"verdict\": 1\n        },\n        {\n            \"statement\": \"Phương thức một giai đoạn một túi hồ sơ được áp dụng trong Đấu thầu rộng rãi.\",\n            \"reason\": \"Theo Điều 30, khoản 1, điểm a, phương thức một giai đoạn một túi hồ sơ được áp dụng cho đấu thầu rộng rãi.\",\n            \"verdict\": 1\n        },\n        {\n            \"statement\": \"Phương thức một giai đoạn một túi hồ sơ được áp dụng trong Đấu thầu hạn chế.\",\n            \"reason\": \"Theo Điều 30, khoản 1, điểm a, phương thức một giai đoạn một túi hồ sơ được áp dụng cho đấu thầu hạn chế.\",\n            \"verdict\": 1\n        },\n        {\n            \"statement\": \"Phương thức một giai đoạn một túi hồ sơ được áp dụng đối với gói thầu cung cấp dịch vụ phi tư vấn.\",\n            \"reason\": \"Theo Điều 30, khoản 1, điểm a, b, c, phương thức một giai đoạn một túi hồ sơ được áp dụng cho gói thầu cung cấp dịch vụ phi tư vấn.\",\n            \"verdict\": 1\n        },\n        {\n            \"statement\": \"Phương thức một giai đoạn một túi hồ sơ được áp dụng đối với gói thầu mua sắm hàng hóa.\",\n            \"reason\": \"Theo Điều 30, khoản 1, điểm a, b, c, d, phương thức một giai đoạn một túi hồ sơ được áp dụng cho gói thầu mua sắm hàng hóa.\",\n            \"verdict\": 1\n        },\n        {\n            \"statement\": \"Phương thức một giai đoạn một túi hồ sơ được áp dụng đối với gói thầu xây lắp.\",\n            \"reason\": \"Theo Điều 30, khoản 1, điểm a, b, c, phương thức một giai đoạn một túi hồ sơ được áp dụng cho gói thầu xây lắp.\",\n            \"verdict\": 1\n        },\n        {\n            \"statement\": \"Phương thức một giai đoạn một túi hồ sơ được áp dụng đối với gói thầu hỗn hợp.\",\n            \"reason\": \"Theo Điều 30, khoản 1, điểm a, b, c, phương thức một giai đoạn một túi hồ sơ được áp dụng cho gói thầu hỗn hợp.\",\n            \"verdict\": 1\n        },\n        {\n            \"statement\": \"Quy định này được nêu trong Điều 30, khoản 1, điểm a của Luật Đấu thầu số 22/2023/QH15.\",\n            \"reason\": \"Các trường hợp áp dụng phương thức một giai đoạn một túi hồ sơ được nêu trong Điều 30, khoản 1, bao gồm cả điểm a.\",\n            \"verdict\": 1\n        },\n        {\n            \"statement\": \"Trường hợp quy định tại điểm b khoản 1 Điều 31 của Luật Đấu thầu số 22/2023/QH15 được loại trừ khỏi phạm vi áp dụng phương thức một giai đoạn một túi hồ sơ.\",\n            \"reason\": \"Theo Điều 30, khoản 1, điểm a, phương thức một giai đoạn một túi hồ sơ được áp dụng cho đấu thầu rộng rãi, đấu thầu hạn chế đối với gói thầu cung cấp dịch vụ phi tư vấn, mua sắm hàng hóa, xây lắp, hỗn hợp, trừ trường hợp quy định tại điểm b khoản 1 Điều 31.\",\n            \"verdict\": 1\n        }\n    ]\n}\n```"
+      ]
+    },
+    {
+      "id": "VIBID_TEST_0282",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7014301604805168,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      },
+      "faithfulness_trace": [
+        "```json\n{\n    \"statements\": [\n        \"Luật Đấu thầu số 22/2023/QH15 quy định tại Điều 54, khoản 3.\",\n        \"Tại thời điểm ký thỏa thuận khung, hồ sơ dự thầu của nhà thầu được lựa chọn còn hiệu lực.\"\n    ]\n}\n```",
+        "```json\n{\n    \"statements\": [\n        {\n            \"statement\": \"Luật Đấu thầu số 22/2023/QH15 quy định tại Điều 54, khoản 3.\",\n            \"reason\": \"Ngữ cảnh rõ ràng cho thấy nội dung này xuất phát từ Luật Đấu thầu số 22/2023/QH15, Điều 54, khoản 3. Thông tin này được xác nhận trong metadata của nguồn tài liệu.\",\n            \"verdict\": 1\n        },\n        {\n            \"statement\": \"Tại thời điểm ký thỏa thuận khung, hồ sơ dự thầu của nhà thầu được lựa chọn còn hiệu lực.\",\n            \"reason\": \"Câu này được trích dẫn trực tiếp từ nội dung gốc của Điều 54, khoản 3 trong ngữ cảnh được cung cấp.\",\n            \"verdict\": 1\n        }\n    ]\n}\n```"
+      ]
+    }
+  ],
+  "quality_gate": "NOT_CONFIGURED",
+  "behavior_in_ragas_mean": false,
+  "budget": {
+    "calls": [
+      {
+        "phase": "ragas.faithfulness",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.10296,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 648,
+          "outputTokens": 160,
+          "totalTokens": 808,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "9b1c4b2c-497e-4880-8d67-3671294ed2db",
+        "usage_estimate_usd": 0.0015928000000000001,
+        "settled_usd": 0.002896
+      },
+      {
+        "phase": "ragas.faithfulness",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.111606,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 2370,
+          "outputTokens": 534,
+          "totalTokens": 2904,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "b7074a75-3f8f-4776-aa1c-842a838ae332",
+        "usage_estimate_usd": 0.005544,
+        "settled_usd": 0.01008
+      },
+      {
+        "phase": "ragas.answer_relevancy",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.101958,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 586,
+          "outputTokens": 94,
+          "totalTokens": 680,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "479549cf-d819-48ec-a94f-610c214c749a",
+        "usage_estimate_usd": 0.0011615999999999998,
+        "settled_usd": 0.002112
+      },
+      {
+        "phase": "ragas.answer_relevancy",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.101958,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 586,
+          "outputTokens": 94,
+          "totalTokens": 680,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "a97d71a3-bc26-4afd-ad24-c0e15a3812fa",
+        "usage_estimate_usd": 0.0011615999999999998,
+        "settled_usd": 0.002112
+      },
+      {
+        "phase": "ragas.answer_relevancy",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.101958,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 586,
+          "outputTokens": 94,
+          "totalTokens": 680,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "d84737a8-dda4-475a-bf11-92597899c42f",
+        "usage_estimate_usd": 0.0011615999999999998,
+        "settled_usd": 0.002112
+      },
+      {
+        "phase": "ragas.context_precision",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.11064,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 1974,
+          "outputTokens": 142,
+          "totalTokens": 2116,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "9c9f0455-86bc-4dfb-b9cc-2e0107f5bcfc",
+        "usage_estimate_usd": 0.0029524,
+        "settled_usd": 0.005368
+      },
+      {
+        "phase": "ragas.context_precision",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.109166,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 1645,
+          "outputTokens": 173,
+          "totalTokens": 1818,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "ea2c797e-0b93-4399-bc13-c168198d346a",
+        "usage_estimate_usd": 0.002761,
+        "settled_usd": 0.00502
+      },
+      {
+        "phase": "ragas.context_recall",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.111998,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 2377,
+          "outputTokens": 199,
+          "totalTokens": 2576,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "3d8be5bb-74bc-4ef0-8306-7119a6a18580",
+        "usage_estimate_usd": 0.0037092,
+        "settled_usd": 0.006744
+      },
+      {
+        "phase": "ragas.faithfulness",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.103306,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 734,
+          "outputTokens": 375,
+          "totalTokens": 1109,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "b16e783c-76b4-484e-9930-ae82511bc967",
+        "usage_estimate_usd": 0.0028699,
+        "settled_usd": 0.005218
+      },
+      {
+        "phase": "ragas.faithfulness",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.111344,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 2296,
+          "outputTokens": 1482,
+          "totalTokens": 3778,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "a9f8d053-0231-4045-b254-abf5b8ed2ae7",
+        "usage_estimate_usd": 0.0106766,
+        "settled_usd": 0.019412
+      },
+      {
+        "phase": "ragas.answer_relevancy",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.102228,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 650,
+          "outputTokens": 104,
+          "totalTokens": 754,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "08c3d18c-8654-4bdf-81d5-e7df7c9a9e29",
+        "usage_estimate_usd": 0.001287,
+        "settled_usd": 0.00234
+      },
+      {
+        "phase": "ragas.answer_relevancy",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.102228,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 650,
+          "outputTokens": 104,
+          "totalTokens": 754,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "3d660f99-0042-402e-a13a-920cecdeb526",
+        "usage_estimate_usd": 0.001287,
+        "settled_usd": 0.00234
+      },
+      {
+        "phase": "ragas.answer_relevancy",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.102228,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 650,
+          "outputTokens": 104,
+          "totalTokens": 754,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "a4072a70-2160-42e1-a321-0122b601f610",
+        "usage_estimate_usd": 0.001287,
+        "settled_usd": 0.00234
+      },
+      {
+        "phase": "ragas.context_precision",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.109548,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 1738,
+          "outputTokens": 155,
+          "totalTokens": 1893,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "ad569753-4f1d-47f0-8a78-502b78c3d3eb",
+        "usage_estimate_usd": 0.0027643000000000004,
+        "settled_usd": 0.005026
+      },
+      {
+        "phase": "ragas.context_precision",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.109394,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 1698,
+          "outputTokens": 120,
+          "totalTokens": 1818,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "c488e137-3a20-445e-859f-296222187cfb",
+        "usage_estimate_usd": 0.0025278,
+        "settled_usd": 0.004596
+      },
+      {
+        "phase": "ragas.context_recall",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.110906,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 2141,
+          "outputTokens": 311,
+          "totalTokens": 2452,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "9916cc60-f3d4-4480-8a5f-b8577450aa30",
+        "usage_estimate_usd": 0.0040656,
+        "settled_usd": 0.007392
+      },
+      {
+        "phase": "ragas.faithfulness",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.103022,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 669,
+          "outputTokens": 200,
+          "totalTokens": 869,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "0cea5f10-6614-4b17-a673-8bc80666634d",
+        "usage_estimate_usd": 0.0018359000000000001,
+        "settled_usd": 0.003338
+      },
+      {
+        "phase": "ragas.faithfulness",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.11062,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 2144,
+          "outputTokens": 701,
+          "totalTokens": 2845,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "22f1cdfc-fcba-4102-99e1-116c344c40a1",
+        "usage_estimate_usd": 0.0062139,
+        "settled_usd": 0.011298
+      },
+      {
+        "phase": "ragas.answer_relevancy",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.101944,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 589,
+          "outputTokens": 81,
+          "totalTokens": 670,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "8227fa20-5765-4cde-ab81-940d1ebfc521",
+        "usage_estimate_usd": 0.0010934,
+        "settled_usd": 0.001988
+      },
+      {
+        "phase": "ragas.answer_relevancy",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.101944,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 589,
+          "outputTokens": 81,
+          "totalTokens": 670,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "b7959c39-b1d4-4f7d-8741-61b765d80e63",
+        "usage_estimate_usd": 0.0010934,
+        "settled_usd": 0.001988
+      },
+      {
+        "phase": "ragas.answer_relevancy",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.101944,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 589,
+          "outputTokens": 81,
+          "totalTokens": 670,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "ad0cdd0c-d73c-43b9-b8fc-ab6cb40af419",
+        "usage_estimate_usd": 0.0010934,
+        "settled_usd": 0.001988
+      },
+      {
+        "phase": "ragas.context_precision",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.109416,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 1695,
+          "outputTokens": 171,
+          "totalTokens": 1866,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "7d71cc46-eb4c-4794-8b96-edff0483da69",
+        "usage_estimate_usd": 0.002805,
+        "settled_usd": 0.0051
+      },
+      {
+        "phase": "ragas.context_precision",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.109728,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 1758,
+          "outputTokens": 170,
+          "totalTokens": 1928,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "101e75b3-92d1-474f-aa8d-272ea8d0465f",
+        "usage_estimate_usd": 0.0028688000000000003,
+        "settled_usd": 0.005216
+      },
+      {
+        "phase": "ragas.context_recall",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.111086,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 2161,
+          "outputTokens": 253,
+          "totalTokens": 2414,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "26166443-3933-4a75-a5c6-8d7b0112d957",
+        "usage_estimate_usd": 0.0037686000000000004,
+        "settled_usd": 0.006852
+      },
+      {
+        "phase": "ragas.faithfulness",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.10345,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 763,
+          "outputTokens": 500,
+          "totalTokens": 1263,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "3c7539bf-4c8a-46b8-87cf-a40311a75fef",
+        "usage_estimate_usd": 0.0035893,
+        "settled_usd": 0.006526
+      },
+      {
+        "phase": "ragas.faithfulness",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.113372,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 2710,
+          "outputTokens": 1366,
+          "totalTokens": 4076,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "b8679eed-03ca-48ba-9936-ef87e634a552",
+        "usage_estimate_usd": 0.010494,
+        "settled_usd": 0.01908
+      },
+      {
+        "phase": "ragas.answer_relevancy",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.10239,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 686,
+          "outputTokens": 87,
+          "totalTokens": 773,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "1c4651e6-0f52-4c79-a299-f046c1a1ae8c",
+        "usage_estimate_usd": 0.0012331,
+        "settled_usd": 0.002242
+      },
+      {
+        "phase": "ragas.answer_relevancy",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.10239,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 686,
+          "outputTokens": 87,
+          "totalTokens": 773,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "fd44c36d-fe94-47c9-a5ef-402fadd5b180",
+        "usage_estimate_usd": 0.0012331,
+        "settled_usd": 0.002242
+      },
+      {
+        "phase": "ragas.answer_relevancy",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.10239,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 686,
+          "outputTokens": 87,
+          "totalTokens": 773,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "00a09405-4f1d-40c9-8b93-bdf961ddddda",
+        "usage_estimate_usd": 0.0012331,
+        "settled_usd": 0.002242
+      },
+      {
+        "phase": "ragas.context_precision",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.110798,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 2028,
+          "outputTokens": 235,
+          "totalTokens": 2263,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "10a41da6-330a-4739-bfec-ca00c8c44975",
+        "usage_estimate_usd": 0.0035233,
+        "settled_usd": 0.006406
+      },
+      {
+        "phase": "ragas.context_precision",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.109324,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 1699,
+          "outputTokens": 137,
+          "totalTokens": 1836,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "6a1ed761-9e1f-4401-80ff-160f3c798d26",
+        "usage_estimate_usd": 0.0026224,
+        "settled_usd": 0.004768
+      },
+      {
+        "phase": "ragas.context_recall",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.112156,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 2431,
+          "outputTokens": 271,
+          "totalTokens": 2702,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "ec3941fe-6a3c-41ce-b59c-9d46fc6b73c7",
+        "usage_estimate_usd": 0.0041646,
+        "settled_usd": 0.007572
+      },
+      {
+        "phase": "ragas.faithfulness",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.102848,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 641,
+          "outputTokens": 115,
+          "totalTokens": 756,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "6d73e69f-7a2f-4c6d-8798-41375637d7ef",
+        "usage_estimate_usd": 0.0013376,
+        "settled_usd": 0.002432
+      },
+      {
+        "phase": "ragas.faithfulness",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.1111,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 2239,
+          "outputTokens": 294,
+          "totalTokens": 2533,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "64911677-fea6-409d-8952-fd82df1002ac",
+        "usage_estimate_usd": 0.0040799,
+        "settled_usd": 0.007418
+      },
+      {
+        "phase": "ragas.answer_relevancy",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.101958,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 593,
+          "outputTokens": 119,
+          "totalTokens": 712,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "b108df50-e4f5-4bf5-b34d-9e120195aa07",
+        "usage_estimate_usd": 0.0013068,
+        "settled_usd": 0.002376
+      },
+      {
+        "phase": "ragas.answer_relevancy",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.101958,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 593,
+          "outputTokens": 119,
+          "totalTokens": 712,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "0405e2ae-ce1a-45b3-9e27-61e427a12892",
+        "usage_estimate_usd": 0.0013068,
+        "settled_usd": 0.002376
+      },
+      {
+        "phase": "ragas.answer_relevancy",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.101958,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 593,
+          "outputTokens": 119,
+          "totalTokens": 712,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "71b83be0-91d8-472a-ab63-41ba16490ff9",
+        "usage_estimate_usd": 0.0013068,
+        "settled_usd": 0.002376
+      },
+      {
+        "phase": "ragas.context_precision",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.109248,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 1670,
+          "outputTokens": 103,
+          "totalTokens": 1773,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "35be60d4-7159-4c3c-be14-6437b7a42952",
+        "usage_estimate_usd": 0.0024035,
+        "settled_usd": 0.00437
+      },
+      {
+        "phase": "ragas.context_precision",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.110034,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 1825,
+          "outputTokens": 293,
+          "totalTokens": 2118,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "9faa32da-348e-40f0-8318-ecb2a49e78d4",
+        "usage_estimate_usd": 0.003619,
+        "settled_usd": 0.00658
+      },
+      {
+        "phase": "ragas.context_recall",
+        "model": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+        "reservation_usd": 0.111622,
+        "status": "RETURNED",
+        "usage": {
+          "inputTokens": 2272,
+          "outputTokens": 207,
+          "totalTokens": 2479,
+          "cacheReadInputTokens": 0,
+          "cacheWriteInputTokens": 0
+        },
+        "stop_reason": "end_turn",
+        "request_id": "1324caa5-a1e7-4f8a-b659-1e4188460d0d",
+        "usage_estimate_usd": 0.0036377000000000002,
+        "settled_usd": 0.006614
+      }
+    ],
+    "remaining_reservation_usd": 0.7915039999999571,
+    "known_usage_estimate_usd": 0.11467279999999999,
+    "price_note": "Haiku 1.1/5.5; Sonnet 3/15 USD/MTok. Ước tính, chưa phải hóa đơn"
+  }
+}

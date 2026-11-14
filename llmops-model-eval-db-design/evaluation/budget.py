@@ -38,7 +38,7 @@ class Budget:
     def __init__(self, ledger, anchor, cap=1, interval=6):
         self.ledger, self.anchor, self.cap = Path(ledger), anchor, cap
         remaining(self.ledger, anchor, cap)
-        self.interval, self.last = max(6, interval), 0
+        self.interval, self.last = max(1, interval), 0
         self.mutex = threading.Lock()
         self.calls = []
 
@@ -47,7 +47,7 @@ class Budget:
         byte_bound = len((system + prompt).encode("utf-8")) + 8192
         sonnet = model == "global.anthropic.claude-sonnet-4-5-20250929-v1:0"
         input_rate, output_rate = (3, 15) if sonnet else (1.1, 5.5)
-        max_output = SONNET_MAX_OUTPUT_TOKENS if sonnet else 1024
+        max_output = SONNET_MAX_OUTPUT_TOKENS
         if byte_bound > 100_000 or not 1 <= max_tokens <= max_output:
             raise BudgetExceeded("Prompt/output vượt contract budget")
         bound = (byte_bound * (4 if sonnet else 2) + max_tokens * (20 if sonnet else 10)) / 1_000_000
@@ -63,9 +63,19 @@ class Budget:
             self.last = time.monotonic()
             record = {"phase": phase, "model": model, "reservation_usd": bound, "status": "RESERVED"}
             self.calls.append(record)
-            response = client.converse(modelId=model, system=[{"text": system}],
-                messages=[{"role": "user", "content": [{"text": prompt}]}],
-                inferenceConfig={"maxTokens": max_tokens, "temperature": 0.0})
+            response = None
+            for attempt in range(4):
+                try:
+                    response = client.converse(modelId=model, system=[{"text": system}],
+                        messages=[{"role": "user", "content": [{"text": prompt}]}],
+                        inferenceConfig={"maxTokens": max_tokens, "temperature": 0.0})
+                    break
+                except Exception as ex:
+                    ex_name = type(ex).__name__
+                    if attempt < 3 and any(err in ex_name for err in ("ServiceUnavailable", "Throttling", "Timeout", "EndpointConnection")):
+                        time.sleep(3 * (attempt + 1))
+                        continue
+                    raise
             record.update({"status": "RETURNED", "usage": response.get("usage", {}),
                            "stop_reason": response.get("stopReason"),
                            "request_id": response.get("ResponseMetadata", {}).get("RequestId")})

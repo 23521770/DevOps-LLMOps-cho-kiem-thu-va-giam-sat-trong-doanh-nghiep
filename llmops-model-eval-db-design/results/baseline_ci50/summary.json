@@ -1,0 +1,25 @@
+{
+  "total": 50,
+  "scored": 41,
+  "refused": 9,
+  "mean_scored_only": {
+    "faithfulness": 0.8699477351916377,
+    "answer_relevancy": 0.6660743352806389,
+    "context_precision": 0.7825203251260161,
+    "context_recall": 0.9430894308943091
+  },
+  "gate_mean": {
+    "faithfulness": 0.7133571428571429,
+    "answer_relevancy": 0.5461809549301239,
+    "context_precision": 0.6416666666033332,
+    "context_recall": 0.7733333333333334
+  },
+  "estimated_usage_usd": 1.4330029999999994,
+  "config_sha256": "5ca3093eebd363732271edfde9fae7188e48be516dbc8e5d5fdee1ab3c13dd0f",
+  "baseline_sha256": "7dd2596d88d62cc28dfc96e40d6bacbe3f809d4f7c7344339498662d7aed5f39",
+  "local_gate_exit_codes": {
+    "self_comparison": 0,
+    "synthetic_regression": 1,
+    "missing_case": 2
+  }
+}

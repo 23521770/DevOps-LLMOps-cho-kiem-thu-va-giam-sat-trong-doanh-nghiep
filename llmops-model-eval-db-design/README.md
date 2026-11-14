@@ -19,7 +19,8 @@
 ```text
 llmops-model-eval-db-design/
 ├── README.md                    # Bản đồ phần RAG/dataset và liên kết tài liệu nhóm
-├── TO_DO_STAGE.md               # Kế hoạch công việc Phú; nghiệm thu chung ở ../docs/evidence/README.md
+├── HANDOVER.md                  # Tài liệu bàn giao chính thức của Phú (kết quả thực nghiệm, ma trận bàn giao)
+├── results/                     # Toàn bộ bằng chứng thực nghiệm (Holdout 100, Behavior 30, CI 50, Gate, Benchmarks)
 ├── rag_prototype/               # Code RAG, API, công cụ KB và cấu hình chạy local
 │   ├── README.md                # Giới thiệu luồng RAG, output và lệnh tra cứu nhanh
 │   ├── GUIDE_LOCAL.md           # Python/local, demo nhỏ và Bedrock
@@ -78,7 +79,7 @@ Dưới đây là bảng tra cứu nhanh giúp bạn và các thành viên trong
 👉 **Vào thư mục tài liệu RAG:** [`docs/engineering/llmops/`](../docs/engineering/llmops)
 * **[`pipeline-design.md`](../docs/engineering/llmops/pipeline-design.md):** **THIẾT KẾ CHUYÊN MÔN RAG ĐANG THAM KHẢO.** Các lựa chọn dưới đây là baseline trong tài liệu; Phú quyết định model/provider và policy cuối. Đọc khi cần xem thông số:
   * Chiến lược chunking: cắt theo Điều/Khoản, trần $\le 224$ tokens, overlap 32 tokens.
-  * Lựa chọn mô hình: Embedding `BKAI Bi-Encoder` (768 chiều), Generator `Claude Haiku 4.5` (Bedrock), Judge `Claude Sonnet 4.5`.
+  * Lựa chọn mô hình: Embedding `BKAI Bi-Encoder` (768 chiều), Generator `Claude Haiku 4.5` (Bedrock), Judge `Claude Haiku 4.5` (ID: `us.anthropic.claude-haiku-4-5-20251001-v1:0`, tối ưu ngân sách theo quyết định của Phú).
   * Bộ 4 chỉ số Ragas & ngưỡng Quality Gate (Faithfulness $\ge 0.85$, Relevance $\ge 0.80$, Precision $\ge 0.75$, Recall $\ge 0.75$).
   * Ma trận đánh đổi kỹ thuật (Trade-off Matrix) và thiết kế mở rộng Hybrid Search (BM25 + Dense + RRF).
 * **[`alternatives.md`](../docs/engineering/llmops/alternatives.md):** Đọc khi hệ thống gặp sự cố cần phương án B (chuyển sang pgvector, local Ollama, fallback embedding BGE-M3/VietLegal-E5).

@@ -46,7 +46,7 @@ Thiết kế baseline để triển khai đồ án; hiệu năng, ngưỡng ch�
 | **3. Metadata** | Bổ sung ngữ cảnh | Lưu `doc_id`, `chunk_id`, `snapshot_id`, số hiệu/phiên bản, Điều/Khoản, text gốc và span. Giữ text gốc nguyên bản để hiển thị và trích dẫn; bản tách từ `pyvi` chỉ dùng riêng cho vector embedding. |
 | **4. Retrieval** | Truy xuất vector | Query và corpus dùng cùng model/revision và tiền xử lý; Qdrant HNSW, Cosine. Lấy 8 ứng viên, khử trùng lặp và giữ tối đa 4 chunks (`top_k=4`) trong ngân sách input LLM. |
 | **5. Generation** | Sinh câu trả lời | Prompt bọc ngữ cảnh bằng XML `<context>`; LLM sinh câu trả lời bằng tiếng Việt trang trọng, bắt buộc trích dẫn nguồn; từ chối trả lời nếu thiếu căn cứ. Runtime không nhận ground truth. |
-| **6. Evaluation** | Đánh giá chất lượng | Luồng Offline độc lập; sử dụng LLM Judge (Claude Sonnet) kết hợp 4 chỉ số Ragas; xuất báo cáo, lưu vết MLflow và quyết định chặn/cho phép deploy tại Quality Gate. |
+| **6. Evaluation** | Đánh giá chất lượng | Luồng Offline độc lập; sử dụng LLM Judge (Claude Haiku 4.5 - `us.anthropic.claude-haiku-4-5-20251001-v1:0`) kết hợp 4 chỉ số Ragas; xuất báo cáo, lưu vết MLflow và quyết định chặn/cho phép deploy tại Quality Gate. |
 
 ---
 
@@ -97,8 +97,8 @@ Tham chiếu API: [Qdrant Hybrid Queries](https://qdrant.tech/documentation/sear
 
 | Thành phần | Công nghệ lựa chọn | Vai trò & Tiêu chí lựa chọn |
 |---|---|---|
-| **Generator** | **Claude Haiku 4.5** (qua AWS Bedrock) | Mô hình sinh câu trả lời tốc độ cao, chi phí rẻ, dùng dịch vụ managed để giảm việc vận hành máy chủ LLM. |
-| **Judge** | **Claude Sonnet 4.5** (qua AWS Bedrock) | Chấm offline; hiệu chỉnh bằng mẫu con người trước khi dùng kết quả để chặn triển khai. |
+| **Generator** | **Claude Haiku 4.5** (qua AWS Bedrock) | Mô hình sinh câu trả lời tốc độ cao, chi phí rẻ, dùng dịch vụ managed để giảm việc vận hành máy chủ LLM. Model ID: `us.anthropic.claude-haiku-4-5-20251001-v1:0`. |
+| **Judge** | **Claude Haiku 4.5** (qua AWS Bedrock) | Chấm offline 4 chỉ số Ragas. *Quyết định thực tế của Phú:* Chuyển từ Sonnet sang Haiku 4.5 (`us.anthropic.claude-haiku-4-5-20251001-v1:0`) để tối ưu ngân sách (tiết kiệm ~67% chi phí API), đảm bảo hoàn thành bộ suite 100 ca Holdout trong trần $50 USD của đồ án. |
 | **Embedding** | **`bkai-foundation-models/vietnamese-bi-encoder`** | Mô hình chuyên biệt tiếng Việt, huấn luyện trên dữ liệu IR pháp lý; 768 chiều vector; kết hợp thư viện tách từ `pyvi`. |
 | **Evaluator Embedding** | **BKAI Bi-Encoder, revision cố định** | Dùng cho Answer Relevancy với cùng tiền xử lý `pyvi`; giữ cố định khi so các embedding retrieval candidate. |
 | **Vector DB** | **Qdrant** (HNSW + Cosine) | Cơ sở dữ liệu vector chuyên dụng (Rust), tốn ít RAM, hỗ trợ lọc metadata payload và native Hybrid Search (Sparse/Dense). |
@@ -288,7 +288,7 @@ flowchart LR
 |:---:|---|---|---|---|
 | **1. Validation** | Kiểm tra kết nối Qdrant/Bedrock; đối soát hash manifest dữ liệu. | `manifest_ci_100.json`, Qdrant collection | Xác nhận môi trường sẵn sàng | Sai hash / mất kết nối $\rightarrow$ Thoát ngay với Exit Code 2 (`ERROR`). |
 | **2. Batch Runtime** | Gửi câu hỏi qua RAG Runtime; ghi latency từng câu ở mức đồng thời đã pin. | QA trong manifest và ca hành vi riêng | Câu trả lời, contexts, latency, tokens | Ghi lỗi từng câu vào `failed`; không bỏ lỗi khỏi thống kê. |
-| **3. Scoring** | Chuyển kết quả sang LLM Judge (Sonnet) chấm 4 metrics Ragas + rubric hành vi. | Question, Answer, Contexts, Reference | Mảng điểm chi tiết từng câu và rubric | Bật retry tối đa 3 lần với exponential backoff; timeout 30s/request. |
+| **3. Scoring** | Chuyển kết quả sang LLM Judge (Claude Haiku 4.5) chấm 4 metrics Ragas + rubric hành vi. | Question, Answer, Contexts, Reference | Mảng điểm chi tiết từng câu và rubric | Bật retry tối đa 3 lần với exponential backoff; timeout 30s/request. |
 | **4. Delta Check** | Tính điểm trung bình; so sánh hiệu số $\Delta = \text{Score}_{curr} - \text{Score}_{base}$. | Điểm trung bình 4 metrics, Baseline metrics | Bảng đối soát deltas | Nếu $\Delta < -0.02$ ở bất kỳ metric nào $\rightarrow$ Đánh dấu vi phạm regression. |
 | **5. Gate & Export** | Xuất artifact JSON, log metric lên MLflow; trả mã exit code cho CI runner. | Kết quả tổng hợp, config, hashes | File artifact JSON, MLflow run, Exit code | Căn cứ điều kiện để trả Exit Code 0, 1 hoặc 2. |
 
@@ -380,8 +380,8 @@ Ví dụ rút gọn minh họa schema, chưa phải kết quả chạy. Artifact
     "dataset_split": "ci_gate",
     "region": "us-east-1",
     "model_ids": {
-      "generator": "global.anthropic.claude-haiku-4-5-20251001-v1:0",
-      "judge": "global.anthropic.claude-sonnet-4-5-20250929-v1:0",
+      "generator": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+      "judge": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
       "embedding": "bkai-foundation-models/vietnamese-bi-encoder",
       "evaluator_embedding": "bkai-foundation-models/vietnamese-bi-encoder"
     },
@@ -428,7 +428,7 @@ Ví dụ rút gọn minh họa schema, chưa phải kết quả chạy. Artifact
 | Mốc kiểm tra | Hạng mục thực hiện chi tiết | Trạng thái kỹ thuật bắt buộc |
 |---|---|---|
 | **1. Dataset Manifest** | Tuyển và đối soát 300 QA (hoặc phương án rút gọn 200 QA) + 30 ca hành vi theo mục 3.5. | Đóng băng manifest, lưu hash và seed; lỗi dữ liệu cần phiên bản mới. |
-| **2. Xác thực API & Model** | Gọi thử nghiệm Generator (Haiku) và Judge (Sonnet) qua Bedrock; kiểm tra quota/region. | Pin Model ID, inference profile, region, temperature=0 và max_tokens. |
+| **2. Xác thực API & Model** | Gọi thử nghiệm Generator và Judge (Claude Haiku 4.5) qua Bedrock; kiểm tra quota/region. | Pin Model ID, inference profile, region, temperature=0 và max_tokens. |
 | **3. Smoke Test & Calib** | Chạy smoke test 10 câu dev và đối soát 30 mẫu con người hiệu chỉnh Judge. | Xác nhận kết nối, độ trễ thực tế, chi phí/token và loại bỏ lỗi chấm rõ ràng. |
 | **4. Đóng băng & Gate** | Chốt ngưỡng metric, $\Delta \ge -0.02$ và rubric; chạy CI, mở Holdout khi chọn xong cấu hình. | Bàn giao schema và exit code 0/1/2. |
 
@@ -487,7 +487,8 @@ Giá tham khảo `us-east-1`, 176 giờ chạy EC2/tháng; EBS vẫn tính phí 
 | Mô hình | Vai trò | Input / 1M tokens | Output / 1M tokens |
 |---|---|:---:|:---:|
 | **Claude Haiku 4.5** | Generator | **$1.00** | **$5.00** |
-| **Claude Sonnet 4.5** | Judge | **$3.00** | **$15.00** |
+| **Claude Haiku 4.5 (thực tế)** | Judge | **$1.00** (On-Demand $1.10) | **$5.00** (On-Demand $5.50) |
+| *Claude Sonnet 4.5 (kế hoạch ban đầu)* | *Dự phòng* | *$3.00* | *$15.00* |
 | **BKAI Bi-Encoder** | Retrieval và evaluator embedding | Không phí API | Tính trong EC2 |
 
 Nguồn: [Bảng giá Anthropic trên Bedrock, 27/05/2026](https://www-cdn.anthropic.com/files/4zrzovbb/website/3684c2faafb97418665782cea0001f439f74b1d2.pdf). Giá phụ thuộc profile/phạm vi; pin cùng profile với bảng giá và kiểm tra lại khi triển khai.
@@ -497,7 +498,7 @@ Nguồn: [Bảng giá Anthropic trên Bedrock, 27/05/2026](https://www-cdn.anthr
 | Luồng | Giả định token | Chi phí tham khảo |
 |---|---|---|
 | **1 lượt Runtime** | Haiku: 900 input + 250 output | **$0.00215** (~54 VNĐ) |
-| **1 request Judge** | Sonnet: 1.500 input + 300 output | **$0.00900** (~225 VNĐ); không tương đương chấm đủ 4 metrics |
+| **1 request Judge** | Haiku: 1.500 input + 300 output | **$0.00330** (~82 VNĐ); tiết kiệm 67% so với Sonnet ($0.00900) |
 | **1 QA evaluation** | Runtime + toàn bộ requests Judge của Ragas, kể cả retry | $C_{QA}=C_{runtime}+\sum C_{judge}$; đo bằng smoke test, embedding CPU tính trong EC2 |
 | **1.000 lượt Runtime** | Cùng giả định trên, không chấm offline | **$2.15** (~53.750 VNĐ) |
 

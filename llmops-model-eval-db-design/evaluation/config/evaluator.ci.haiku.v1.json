@@ -1,0 +1,24 @@
+{
+  "evaluator_id": "nt548-ragas-haiku-ci-v1",
+  "model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "region": "us-east-1",
+  "max_output_tokens": 1024,
+  "ragas_version": "0.4.3",
+  "embedding_model": "bkai-foundation-models/vietnamese-bi-encoder",
+  "embedding_revision": "84f9d9ada0d1a3c37557398b9ae9fcedcdf40be0",
+  "use_pyvi": true,
+  "answer_relevancy_strictness": 3,
+  "metrics": [
+    "faithfulness",
+    "answer_relevancy",
+    "context_precision",
+    "context_recall"
+  ],
+  "run_config": {
+    "max_retries": 1,
+    "max_workers": 1
+  },
+  "policy_status": "CI_BASELINE_PENDING_POLICY",
+  "judge_model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "judge_max_output_tokens": 8192
+}

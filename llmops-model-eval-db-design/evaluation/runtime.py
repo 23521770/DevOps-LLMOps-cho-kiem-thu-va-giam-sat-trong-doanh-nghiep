@@ -5,7 +5,7 @@ import types
 class Runtime:
     def __init__(self, kb_manifest, config, budget):
         from rag_prototype import RAGConfig, RAGPipeline
-        from rag_prototype.generator import SYSTEM_PROMPT
+        from rag_prototype.generator import SYSTEM_PROMPT, get_system_prompt
         import boto3
         from botocore.config import Config
         cfg = RAGConfig(kb_manifest_path=str(kb_manifest), llm_provider="mock")
@@ -26,7 +26,7 @@ class Runtime:
             config=Config(connect_timeout=10, read_timeout=90, retries={"total_max_attempts": 1}))
 
         def generate(generator, prompt):
-            response = budget.invoke(client, config["model_id"], SYSTEM_PROMPT, prompt,
+            response = budget.invoke(client, config["model_id"], get_system_prompt(), prompt,
                                      config["max_output_tokens"], "runtime")
             text = "\n".join(block["text"] for block in response["output"]["message"]["content"] if "text" in block)
             usage = response.get("usage", {})

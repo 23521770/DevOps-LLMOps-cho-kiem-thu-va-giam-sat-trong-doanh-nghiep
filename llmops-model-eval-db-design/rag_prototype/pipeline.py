@@ -9,7 +9,7 @@ from .config import RAGConfig
 from .chunker import LegalChunker
 from .embeddings import EmbeddingManager
 from .vector_store import QdrantVectorStore
-from .generator import LLMGenerator, PROMPT_VERSION, ProviderError
+from .generator import LLMGenerator, PROMPT_VERSION, get_prompt_version, ProviderError
 from .snapshots import recipe, identifier, save_manifest, load_manifest
 from .retrieval import RETRIEVER_VERSION, deduplicate, retrieve
 
@@ -222,7 +222,7 @@ class RAGPipeline:
         return {"request_id": request_id, "question": question, "answer": answer,
                 "status": result["status"] if result else "ERROR", "error": error,
                 "retrieved_contexts": contexts, "sources": sources, "citations": citations,
-                "snapshot_id": self.snapshot_id, "prompt_version": PROMPT_VERSION,
+                "snapshot_id": self.snapshot_id, "prompt_version": get_prompt_version(),
                 "embedding_mode": "mock" if self.cfg.use_mock_embedding else "bkai",
                 "model_version": self._model_version(),
                 "retriever_version": RETRIEVER_VERSION, "retrieval_scope": scope,

@@ -133,12 +133,12 @@ Trong trường hợp tài khoản AWS của nhóm gặp trục trặc (tài kho
 
 | Tiêu chí | Phương án A (Chính thức)<br>AWS Bedrock | Phương án B (Dự phòng Cloud)<br>OpenAI API Direct | Phương án C (Dự phòng Open-Source)<br>Self-hosted Ollama / vLLM |
 |---|---|---|---|
-| **Model Generator** | Claude Haiku 4.5 / 3.5 Haiku | `gpt-4o-mini` | `Qwen2.5-7B-Instruct` |
-| **Model Judge** | Claude Sonnet 4.5 / 3.5 Sonnet | `gpt-4o` | `Qwen2.5-14B-Instruct` hoặc DeepSeek-V2.5 |
+| **Model Generator** | Claude Haiku 4.5 (`us.anthropic.claude-haiku-4-5-20251001-v1:0`) | `gpt-4o-mini` | `Qwen2.5-7B-Instruct` |
+| **Model Judge** | Claude Haiku 4.5 (chính thức) / Claude Sonnet 4.5 (đối chứng) | `gpt-4o` | `Qwen2.5-14B-Instruct` hoặc DeepSeek-V2.5 |
 | **Môi trường chạy** | Managed Cloud (AWS PrivateLink) | Managed Cloud (OpenAI HTTPS API) | Máy ảo EC2 riêng biệt trong VPC |
 | **Yêu cầu phần cứng** | 0 GB RAM/VRAM máy chủ | 0 GB RAM/VRAM máy chủ | Cần máy ảo GPU: **AWS EC2 `g4dn.xlarge`** (16GB RAM + 16GB VRAM T4) |
 | **Chi phí máy chủ** | $0 (Dùng chung `t3.large`) | $0 (Dùng chung `t3.large`) | **~$0.526 / giờ** (~$380/tháng nếu bật 24/7) |
-| **Chi phí Token** | Generator: $0.8/1M in, $4/1M out<br>Judge: $3/1M in, $15/1M out | Generator: $0.15/1M in, $0.60/1M out<br>Judge: $2.50/1M in, $10.00/1M out | **$0 tiền Token** (Miễn phí 100% token) |
+| **Chi phí Token** | Generator: $1.0/1M in, $5/1M out<br>Judge (Haiku): $1.10/1M in, $5.50/1M out | Generator: $0.15/1M in, $0.60/1M out<br>Judge: $2.50/1M in, $10.00/1M out | **$0 tiền Token** (Miễn phí 100% token) |
 | **Thời gian chuyển đổi** | 0 phút | **~5 phút** (Đổi `ChatBedrock` thành `ChatOpenAI` trong LangChain) | **~2 giờ** (Dựng EC2 GPU, cài Ollama, kéo model Qwen) |
 
 ---

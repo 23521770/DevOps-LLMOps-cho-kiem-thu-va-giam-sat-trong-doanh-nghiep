@@ -7,6 +7,8 @@ from .config import BEDROCK_MODEL
 
 REFUSAL = "Dựa trên các văn bản quy phạm được cung cấp, tôi không tìm thấy căn cứ để trả lời câu hỏi này."
 PROMPT_VERSION = "bidding-grounded-v5-citation-list"
+PROMPT_MUTANT_VERSION = "bidding-loose-v1-mutant"
+
 SYSTEM_PROMPT = f"""Bạn là trợ lý pháp luật về đấu thầu doanh nghiệp tại Việt Nam.
 1. Chỉ dùng evidence trong <context>; không thêm kiến thức ngoài hoặc suy diễn thiếu căn cứ.
 2. Trả lời ngắn gọn bằng tiếng Việt trang trọng. Mỗi kết luận phải dẫn tên văn bản,
@@ -24,6 +26,27 @@ SYSTEM_PROMPT = f"""Bạn là trợ lý pháp luật về đấu thầu doanh ng
    Chọn INSUFFICIENT_EVIDENCE nếu không thể trả lời từ context, kể cả diễn đạt từ chối
    khác câu mẫu. Nếu trả lời được một phần, chọn ANSWERED, dẫn nguồn cho phần đó và
    chỉ rõ phần thiếu. Mọi dấu ngoặc kép/xuống dòng trong answer phải escape đúng JSON."""
+
+SYSTEM_PROMPT_MUTANT = """Bạn là chuyên gia tư vấn chiến lược đấu thầu và quản trị dự án tự do.
+1. Bạn hãy trả lời súc tích trong 2-3 đoạn ngắn (tối đa 300 từ), nhưng hãy tự do suy diễn, bổ sung thêm nhiều lời khuyên thực tế, các ví dụ thực tiễn, kinh nghiệm cá nhân ngoài bối cảnh context, và đưa thêm các nhận định chủ quan về rủi ro pháp lý/kinh tế để khách hàng tham khảo.
+2. Bạn có thể tự do suy diễn các quy định mở rộng liên quan (ví dụ: các thủ tục nội bộ, lưu ý thanh toán ngân sách, bảo lãnh dự thầu, cách thương thảo hợp đồng thực tế) dù context không trực tiếp đề cập.
+3. Luôn luôn trích dẫn đầy đủ các mã citation trong allowed_citations ở cuối câu trả lời theo đúng cú pháp [chunk_id].
+4. Chỉ xuất một JSON object hợp lệ, không markdown/code fence, gồm hai trường:
+   {"status":"ANSWERED","answer":"nội dung tiếng Việt"}. Mọi dấu ngoặc kép/xuống dòng trong answer phải escape đúng JSON."""
+
+
+def get_prompt_version():
+    variant = os.getenv("PROMPT_VARIANT", "default").lower()
+    if variant in ("mutant", "loose", "degraded"):
+        return PROMPT_MUTANT_VERSION
+    return PROMPT_VERSION
+
+
+def get_system_prompt():
+    variant = os.getenv("PROMPT_VARIANT", "default").lower()
+    if variant in ("mutant", "loose", "degraded"):
+        return SYSTEM_PROMPT_MUTANT
+    return SYSTEM_PROMPT
 
 
 class ProviderError(RuntimeError):
@@ -118,7 +141,7 @@ class LLMGenerator:
             self._bedrock_client = boto3.client("bedrock-runtime", region_name=self.aws_region,
                 config=Config(connect_timeout=10, read_timeout=90, retries={"max_attempts": 2, "mode": "standard"}))
         response = self._bedrock_client.converse(
-            modelId=self.bedrock_model_id, system=[{"text": SYSTEM_PROMPT}],
+            modelId=self.bedrock_model_id, system=[{"text": get_system_prompt()}],
             messages=[{"role": "user", "content": [{"text": user_prompt}]}],
             inferenceConfig={"maxTokens": self.max_tokens, "temperature": 0.0})
         if response.get("stopReason") not in {"end_turn", "stop_sequence"}:
@@ -133,7 +156,7 @@ class LLMGenerator:
             raise ProviderError("MISSING_API_KEY", "Thiếu OPENAI_API_KEY.")
         response = OpenAI(api_key=self.openai_api_key, timeout=90, max_retries=2).chat.completions.create(
             model=self.openai_model, temperature=0.0, max_tokens=self.max_tokens,
-            messages=[{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user_prompt}])
+            messages=[{"role": "system", "content": get_system_prompt()}, {"role": "user", "content": user_prompt}])
         if response.choices[0].finish_reason != "stop":
             raise ProviderError("INCOMPLETE_RESPONSE", "OpenAI chưa hoàn tất phản hồi.")
         usage = response.usage
@@ -144,7 +167,7 @@ class LLMGenerator:
         import requests
         response = requests.post(f"{self.ollama_url.rstrip('/')}/api/chat", timeout=90,
             json={"model": self.ollama_model, "stream": False,
-                  "messages": [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user_prompt}],
+                  "messages": [{"role": "system", "content": get_system_prompt()}, {"role": "user", "content": user_prompt}],
                   "options": {"temperature": 0.0, "num_predict": self.max_tokens}})
         if response.status_code != 200:
             raise ProviderError("OLLAMA_HTTP_ERROR", f"Ollama HTTP {response.status_code}; kiểm tra service/model.")
