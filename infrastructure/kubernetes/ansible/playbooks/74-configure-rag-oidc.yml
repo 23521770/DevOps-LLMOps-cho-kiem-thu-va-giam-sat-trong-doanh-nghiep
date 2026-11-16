@@ -1,0 +1,49 @@
+# Chỉ cấu hình issuer static Pod; không tạo ServiceAccount/token hoặc cài ESO.
+- import_playbook: 00-preflight.yml
+
+- name: Plan, Apply hoặc Verify issuer OIDC trên control plane
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  vars:
+    rag_oidc_action: plan
+    rag_oidc_expected_manifest_sha: ''
+    rag_oidc_expected_helper_sha: ''
+  tasks:
+    - name: Chặn sai action, check mode hoặc nhiều control plane
+      ansible.builtin.assert:
+        that:
+          - not ansible_check_mode
+          - groups['control_plane'] | length == 1
+          - rag_oidc_action in ['plan', 'apply', 'verify']
+          - rag_oidc_action != 'apply' or rag_oidc_expected_manifest_sha is match('^[a-f0-9]{64}$')
+          - rag_oidc_action != 'apply' or rag_oidc_expected_helper_sha is match('^[a-f0-9]{64}$')
+        quiet: true
+
+    - name: Kiểm và cấu hình issuer bằng helper đã review, giữ private key tại cluster
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/configure_rag_oidc.py', rstrip=False) }}"
+          - --action
+          - "{{ rag_oidc_action }}"
+          - --expected-manifest-sha
+          - "{{ rag_oidc_expected_manifest_sha }}"
+          - --expected-helper-sha
+          - "{{ rag_oidc_expected_helper_sha }}"
+      register: rag_oidc_result
+      changed_when: "(rag_oidc_result.stdout | default('{}', true) | from_json).changed | default(false)"
+      failed_when: false
+      no_log: true
+
+    - name: Hiển thị báo cáo chỉ metadata/hash, không có token hoặc key
+      ansible.builtin.debug:
+        msg: "{{ rag_oidc_result.stdout | default('{}', true) | from_json }}"
+
+    - name: Dừng nếu migration hoặc Verify chưa đạt
+      ansible.builtin.assert:
+        that: rag_oidc_result.rc == 0
+        fail_msg: "Issuer chưa đạt; xem báo cáo và backup. Không tự force, tạo lại key hoặc chạy lại Apply khi chưa đối soát."
+        quiet: true

@@ -12,7 +12,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[3]
 PLAY = ROOT / 'infrastructure/kubernetes/ansible/playbooks/60-bootstrap-namespace-application.yml'
 BOOTSTRAP = ROOT / 'gitops/bootstrap'
-NAMES = ['rag-dev', 'rag-staging', 'rag-production']
+NAMES = ['rag-dev', 'rag-staging', 'rag-production', 'external-secrets']
 
 FAKE = r'''
 import copy, json, os, pathlib, sys, yaml
@@ -53,7 +53,7 @@ if 'get' in a:
         finish(value=obj)
     if resource == 'namespace':
         if mode == 'missing_namespace': finish(1, 'not found')
-        finish(value={'metadata': {'name': name, 'labels': {'environment': 'wrong' if mode == 'wrong_environment' else name.removeprefix('rag-')}}, 'status': {'phase': 'Active'}})
+        finish(value={'metadata': {'name': name, 'labels': {'environment': 'wrong' if mode == 'wrong_environment' else ('dev' if name == 'external-secrets' else name.removeprefix('rag-'))}}, 'status': {'phase': 'Active'}})
 if 'diff' in a or 'apply' in a:
     if '--server-side' not in a or '--field-manager=nt548-gitops-bootstrap' not in a: finish(98, 'wrong apply mode')
     docs = list(yaml.safe_load_all(sys.stdin.read()))
@@ -128,6 +128,8 @@ class NamespaceBootstrapTests(unittest.TestCase):
         self.assertEqual(app['spec']['syncPolicy']['syncOptions'], ['FailOnSharedResource=true'])
         namespaces = list(yaml.safe_load_all((ROOT / 'gitops/platform/namespaces/namespaces.yaml').read_text()))
         self.assertEqual([n['metadata']['name'] for n in namespaces], NAMES)
+        declared = yaml.safe_load(PLAY.read_text())[1]['vars']['namespace_environments']
+        self.assertEqual(declared, {n['metadata']['name']: n['metadata']['labels']['environment'] for n in namespaces})
         for namespace in namespaces:
             self.assertEqual(namespace['metadata']['annotations']['argocd.argoproj.io/sync-options'], 'Prune=false,Delete=false')
 

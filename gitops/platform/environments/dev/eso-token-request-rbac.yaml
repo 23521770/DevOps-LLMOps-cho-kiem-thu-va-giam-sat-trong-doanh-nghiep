@@ -1,0 +1,28 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: eso-token-request
+  namespace: rag-dev
+  annotations:
+    argocd.argoproj.io/sync-wave: '0'
+rules:
+  - apiGroups: ['']
+    resources: [serviceaccounts/token]
+    resourceNames: [eso-aws-reader]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: eso-token-request
+  namespace: rag-dev
+  annotations:
+    argocd.argoproj.io/sync-wave: '0'
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: eso-token-request
+subjects:
+  - kind: ServiceAccount
+    name: nt548-eso-dev
+    namespace: external-secrets
