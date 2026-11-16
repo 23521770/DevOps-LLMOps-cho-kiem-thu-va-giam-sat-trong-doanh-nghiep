@@ -6,7 +6,7 @@ metadata:
   labels:
     app.kubernetes.io/managed-by: nt548-bootstrap
 spec:
-  description: Quản lý đúng ba namespace ứng dụng của nhóm 5
+  description: Quản lý ba namespace ứng dụng và namespace ESO của nhóm 5
   sourceRepos:
     - git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
   destinations:
@@ -24,6 +24,9 @@ spec:
     - group: ''
       kind: Namespace
       name: rag-production
+    - group: ''
+      kind: Namespace
+      name: external-secrets
   # Project này chỉ tạo namespace, chưa được triển khai Deployment/Secret/RBAC.
   namespaceResourceBlacklist:
     - group: '*'

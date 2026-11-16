@@ -14,7 +14,8 @@
     repo_root: "{{ (playbook_dir + '/../../../..') | realpath }}"
     kubectl_argv: [/usr/bin/kubectl, --kubeconfig, /etc/kubernetes/admin.conf]
     bootstrap_action: "{{ argocd_bootstrap_action | default('plan') }}"
-    namespace_names: [rag-dev, rag-staging, rag-production]
+    namespace_environments: {rag-dev: dev, rag-staging: staging, rag-production: production, external-secrets: dev}
+    namespace_names: "{{ namespace_environments.keys() | list }}"
     bootstrap_objects:
       - {resource: appproject, name: nt548-platform-namespaces}
       - {resource: application, name: platform-namespaces}
@@ -133,12 +134,12 @@
           - app.status.sync.status | default('') == 'Synced'
           - app.status.health.status | default('') == 'Healthy'
           - app.status.sync.revision | default('') is match('^[0-9a-f]{40}$')
-          - app.status.resources | default([]) | length == 3
+          - app.status.resources | default([]) | length == namespace_names | length
           - app.status.resources | map(attribute='kind') | unique | list == ['Namespace']
           - app.status.resources | map(attribute='name') | sort == namespace_names | sort
           - app.status.resources | map(attribute='status') | unique | list == ['Synced']
         fail_msg: >-
-          Application chưa khớp nguồn/quyền hoặc chưa sync đủ ba namespace.
+          Application chưa khớp nguồn/quyền hoặc chưa sync đủ namespace đã khai báo.
           Trạng thái hiện tại: sync={{ app.status.sync.status | default('Unknown') }},
           health={{ app.status.health.status | default('Unknown') }},
           operation={{ app.status.operationState.phase | default('chưa ghi nhận') }}.
@@ -150,7 +151,7 @@
         desired: "{{ lookup('ansible.builtin.file', repo_root + '/gitops/bootstrap/namespaces-application.yaml') | from_yaml }}"
       when: bootstrap_action == 'verify'
 
-    - name: Đọc đúng ba Namespace thực trên cluster
+    - name: Đọc đúng các Namespace khai báo trong contract
       ansible.builtin.command:
         argv: "{{ kubectl_argv + ['get', 'namespace', item, '-o', 'json', '--request-timeout=30s'] }}"
       loop: "{{ namespace_names }}"
@@ -163,7 +164,7 @@
         that:
           - ns.metadata.name == item.item
           - ns.status.phase == 'Active'
-          - ns.metadata.labels.environment == item.item | regex_replace('^rag-', '')
+          - ns.metadata.labels.environment == namespace_environments[item.item]
         quiet: true
       loop: "{{ actual_namespaces.results }}"
       vars:
@@ -175,4 +176,4 @@
         msg: >-
           Hành động {{ bootstrap_action }} hoàn tất. Plan chỉ đọc; Apply chỉ cấu hình
           AppProject/Application, không sync. Verify kiểm snapshot Synced/Healthy và
-          ba Namespace Active, chưa chứng minh workload hoặc cách ly ba môi trường.
+          các Namespace khai báo đều Active, chưa chứng minh workload hoặc cách ly ba môi trường.

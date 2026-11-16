@@ -1082,3 +1082,170 @@ ansible-playbook infrastructure/kubernetes/ansible/playbooks/72-bootstrap-rag-pr
 Plan kiểm tra input và trạng thái hiện có; kết quả là `WOULD_CREATE`, `WOULD_UPDATE` hoặc `NO_CHANGE`. Nó đọc key vào bộ nhớ Ansible nhưng không gọi Bedrock hay ghi Secret. Đây không phải saved plan: nếu file, Secret hoặc cấu hình thay đổi trước Apply, chạy Plan lại. Sau khi review, người vận hành chủ động thay `plan` thành `apply`, rồi chạy riêng với `verify`. Apply gửi manifest qua stdin và không tự rollout Pod; Verify đối chiếu dữ liệu mà không in ra. Nếu Secret cùng tên có owner khác, playbook dừng. Tránh chạy hai phiên quản trị Secret cùng lúc: kiểm owner và Apply chưa là thao tác compare-and-swap nguyên tử.
 
 Không bật `ANSIBLE_DEBUG=1`: chế độ debug có thể làm lộ dữ liệu dù task dùng `no_log`. Không xuất `kubectl get secret -o yaml/json` vào chat hay artifact. Kubernetes Base64 không phải mã hóa; RBAC, quyền tạo/exec Pod, mã hóa etcd và backup phải được kiểm riêng. Chạy fixture offline bằng `python3 -m unittest infrastructure.kubernetes.tests.test_rag_secret_bootstrap -v` trong WSL với Ansible venv; fixture dùng token và `kubectl` giả, không kiểm quyền Bedrock, API thật hoặc chi phí. Trước khi gọi model thật, báo Phú và đối chiếu tổng ngân sách 50 USD cùng số đã dùng; playbook Secret không áp hạn mức chi phí.
+
+## 23. Chuẩn bị public OIDC cho ESO dev
+
+**Owner:** Phúc chuẩn bị; Lân/Vân review AWS identity và ảnh hưởng control plane. [Playbook 73](ansible/playbooks/73-prepare-rag-oidc-public.yml) và helper [rag_oidc_public.py](ansible/scripts/rag_oidc_public.py) chỉ đọc public metadata qua API đã xác thực, không đọc `/etc/kubernetes/pki/sa.key`, provider key, Secret hoặc token. Người vận hành đã chọn hướng public S3/OIDC tại [thiết kế GitOps](../../docs/engineering/gitops/README.md#env-config-secret); playbook này không tạo AWS resource hoặc thay API server.
+
+Chạy trong **Ubuntu WSL**, tại gốc repo, sau cập nhật inventory IP/host key và nạp SSH key. Cấu hình/venv Ansible dùng cùng cụm preflight hiện có. Plan mặc định kiểm cả ba EC2, đọc discovery/JWKS và argv API server rồi in kế hoạch issuer/audience cùng fingerprint public keys:
+
+```bash
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/73-prepare-rag-oidc-public.yml -e rag_oidc_action=plan
+```
+
+Plan cần `changed=0`, không có failed/unreachable. Nó không phải Terraform Plan và chưa kiểm IAM. Chỉ sau khi metadata đạt, có thể chạy riêng Export để chuẩn bị hai tài liệu public **trên laptop WSL**:
+
+```bash
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/73-prepare-rag-oidc-public.yml -e rag_oidc_action=export
+```
+
+Export tạo `public-jwks.json` và `discovery.json` tại `$HOME/.local/share/nt548/rag-oidc-dev/`, mode `0600`, thư mục mới `0700`. Đây là khóa xác minh công khai và cấu hình issuer đích, không phải credential. Không upload lên AWS, sửa manifest, tạo ServiceAccount/Secret hoặc restart Pod. Chạy lại khi khớp cho `NO_CHANGE`; nếu nội dung cũ khác hoặc symlink thì dừng, xuất sang thư mục mới để review rotation, không ghi đè.
+
+```bash
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/73-prepare-rag-oidc-public.yml -e rag_oidc_action=verify
+```
+
+Verify chỉ so file với public metadata hiện tại, cần `PUBLIC_DOCUMENTS_MATCH`, `changed=0`. Có file không có nghĩa STS đã truy cập được issuer. Guard chặn private/unknown key fields, RSA nhỏ hơn 2048 bit, thuật toán khác RS256, kid trùng, bucket state/account khác, issuer ngoài baseline, đưa audience STS vào audience API, đường artifact trong repo hoặc `/mnt`. Exit `0` là đúng action vừa chạy; khác `0` xem thông báo metadata đã che nội dung, không bật debug dump.
+
+Root/state AWS và runner riêng nằm tại [Terraform identity](../terraform/enviroment/secrets/README.md); runner kiểm lại 73 Verify trước Plan/Apply. Automation issuer nằm ở [bước 74](#25-cấu-hình-issuer-oidc-trên-control-plane), không sửa control plane bằng tay để bỏ qua bước đó. Helper 73 nhận baseline cũ hoặc trạng thái migration đầy đủ: issuer public đứng đầu, giữ issuer cũ, khai báo API audience cũ rõ ràng và JWKS public. Bảy fixture tests helper và syntax playbook chỉ kiểm phạm vi chuẩn bị; chưa thay thế STS/đọc chéo thật.
+
+```bash
+python3 -m unittest infrastructure.kubernetes.tests.test_rag_oidc_public -v
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/73-prepare-rag-oidc-public.yml --syntax-check
+```
+
+## 24. Xem trước chart ESO và cấu hình dev trên laptop
+
+**Owner:** Phúc chuẩn bị; Lân/Vân review quyền và sizing, Phú xác nhận provider. Đây là chuẩn bị source/local render, chưa cài ESO. Thiết kế đích ở [GitOps](../../docs/engineering/gitops/README.md#env-config-secret); kết quả có ngày ở [SEC-02](../../docs/evidence/README.md). Chart upstream được dùng nguyên gói, không tự viết lại chart.
+
+Các file của nhóm:
+
+- [values.yaml](../../gitops/platform/external-secrets/values.yaml): controller chính chỉ `rag-dev`, một replica; tắt chức năng cluster/PushSecret và quyền TokenRequest rộng. Giữ webhook và cert controller; requests/limits là ngân sách khởi điểm chưa đo tải.
+- [chart-source.json](../../gitops/platform/external-secrets/chart-source.json): pin chart/app 2.15.0, Helm CLI 3.20.0 dùng cho preview, SHA-256 và namespace/release. Đây là metadata của công cụ preview, **không phải** Helm `Chart.yaml` hoặc Argo Application.
+- [RBAC Kustomize](../../gitops/platform/external-secrets/rbac/kustomization.yaml): thay RBAC mặc định của cert controller. Chart tạo Role của controller chính ở `rag-dev`; Role riêng tại `external-secrets` cho cert controller đọc/sửa đúng Secret TLS `nt548-eso-dev-webhook`. ClusterRole chỉ đọc metadata và patch đúng hai CRD/hai webhook, không quyền Secret cấp cluster.
+
+Chỉ `scopedNamespace` không giới hạn được mọi thành phần của chart. Vì vậy **không cài riêng values mà bỏ nguồn RBAC đi kèm**. Chart giữ validating webhook; chưa dùng cert-manager hoặc tắt kiểm chứng chỉ để đơn giản hóa.
+
+Học bằng cách xem file trước: trong PowerShell tại gốc repo chạy `Get-Content .\gitops\platform\external-secrets\values.yaml`. File này chỉ chứa cấu hình công khai, không có API key. Đọc `replicaCount`, `scopedNamespace`, `scopedRBAC` trước rồi đến các chức năng bị tắt, tài nguyên và hai thành phần phụ.
+
+Đường chạy lặp lại nằm ở [preview_eso_chart.py](ansible/scripts/preview_eso_chart.py). Trong **Ubuntu WSL tại gốc repo**, dùng Python của Ansible venv:
+
+```bash
+"$HOME/.local/share/nt548/ansible-venv/bin/python" \
+  infrastructure/kubernetes/ansible/scripts/preview_eso_chart.py \
+  --ca-bundle /mnt/c/Users/MSi/AppData/Local/nt548-aws-ca-bundle.pem
+```
+
+Script cần Internet để tải lần đầu; chạy lại dùng cache đã kiểm checksum. Không cần SSH/kubeconfig hoặc AWS credential. Nếu không cần CA bổ sung có thể bỏ `--ca-bundle`. Helm chỉ được đặt trong `$HOME/.local/share/nt548/eso-chart-preview/`, không cài vào PATH hay dùng sudo. Chỉ trích đúng binary từ archive có checksum; sai hash/symlink dừng, không ghi đè cache khác nội dung. Artifact mới nằm ngoài Git, thư mục mới 0700, file 0600/binary 0700.
+
+Script kiểm chart metadata, chạy `helm lint --strict` và `helm template` cho Kubernetes 1.36.5; đọc bốn RBAC objects từ danh sách resources đơn giản của Kustomize để kiểm hợp đồng phối hợp. Chưa chạy Argo render hoặc `kubectl kustomize`; nếu thêm transforms vào Kustomize, checker dừng để cập nhật renderer. Guard chặn Secret/RBAC ngoài namespace, ClusterRole đọc Secret, binding sai account, quyền TokenRequest rộng, image/securityContext lệch, thiếu RBAC và object trùng giữa hai nguồn. Log/render/summary ghi ngoài Git; không in data của Secret.
+
+Exit 0 và `LOCAL_PREVIEW_PASS` là local render đạt; exit 1 xem lỗi, không coi là đã cài. `cluster_changed=false`, `aws_calls=false`, `runtime_verified=false` phải được hiểu đúng. Cache checksum sai cần đối soát file/pin, không sửa pin để vượt kiểm tra. Fixture không cần Internet:
+
+```bash
+"$HOME/.local/share/nt548/ansible-venv/bin/python" \
+  -m unittest infrastructure.kubernetes.tests.test_eso_chart_preview -v
+```
+
+Source Application/AppProject đã có tại `gitops/bootstrap/external-secrets-*.yaml` và `rag-dev-secrets-*.yaml`. Namespace `external-secrets` được bổ sung vào nguồn Namespace hiện có; playbook 60 kiểm đủ bốn Namespace sau Sync. Application chỉ ignore data của đúng Secret TLS và caBundle của hai validating webhook; không ignore toàn bộ Secret/namespace. Preview kiểm 38 objects của chart/RBAC, năm objects binding dev, hai Application và quyền Project; 14 fixture tests không Internet. Nguồn chưa publish/bootstrap/Sync không được coi là đã cài.
+
+Automation bootstrap Project/Application có ở [bước 75](#26-bootstrap-argo-applications-cho-eso-dev); Sync và Verify workload/STS vẫn là cổng tiếp theo sau khi nguồn đã publish. Binding TokenRequest đúng ServiceAccount là bước riêng trước kết nối AWS thật. Không dùng `helm install` trực tiếp để bỏ qua owner Argo.
+
+## 25. Cấu hình issuer OIDC trên control plane
+
+**Owner:** Phúc vận hành, Lân/Vân review control plane và identity. [Playbook 74](ansible/playbooks/74-configure-rag-oidc.yml) gọi [configure_rag_oidc.py](ansible/scripts/configure_rag_oidc.py) bằng Python root trên đúng một control plane. Helper cần PyYAML của Ubuntu, kubectl/admin kubeconfig; cụm thật đã kiểm có PyYAML 6.0.1. Không cài package, sinh key hoặc đọc `/etc/kubernetes/pki/sa.key`.
+
+Plan mặc định chỉ đọc: kiểm ba Node Ready, manifest/live issuer cùng trạng thái và hai HTTPS public docs khớp public JWKS của cluster. Nó đề xuất giữ signing key, đổi issuer thành `[public, internal cũ]`, thêm public JWKS URI và giữ API audiences nội bộ rõ ràng. Nếu bỏ `api-audiences`, Kubernetes có thể lấy issuer mới làm audience mặc định, nên không được chỉ đổi issuer rồi bỏ qua audience.
+
+Chạy từ gốc repo trong **Ubuntu WSL**, dùng Ansible venv và phiên SSH đã nạp key:
+
+```bash
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/74-configure-rag-oidc.yml \
+  -e rag_oidc_action=plan
+```
+
+Kết quả cần nhìn: `WOULD_UPDATE_APISERVER_IDENTITY`, `changed=false`, ba host không failed/unreachable. Ghi lại `manifest_sha256` và `helper_sha256`; đây là hash public metadata/code để ràng buộc Apply với đúng Plan, không phải credential. Manifest hoặc helper đổi thì Plan lại. Không lưu raw manifest/saved plan hoặc kubeconfig trong Git.
+
+Sau khi đã review và duyệt Plan, nhập đúng hai hash rồi gọi Apply riêng:
+
+```bash
+read -r -p 'manifest_sha256 trong Plan đã duyệt: ' manifest_sha
+read -r -p 'helper_sha256 trong Plan đã duyệt: ' helper_sha
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/74-configure-rag-oidc.yml \
+  -e rag_oidc_action=apply \
+  -e "rag_oidc_expected_manifest_sha=$manifest_sha" \
+  -e "rag_oidc_expected_helper_sha=$helper_sha"
+```
+
+Apply chỉ đổi các flag identity trong `/etc/kubernetes/manifests/kube-apiserver.yaml`, giữ mọi cấu hình khác. Backup bản gốc mode 0600 tại `/var/lib/nt548/oidc-apiserver-backups/<manifest-sha>.yaml`, ngoài thư mục kubelet theo dõi; file tạm cũng ngoài thư mục đó, sau đó rename nguyên tử. Chỉ có một control plane nên API có thể gián đoạn ngắn trong lúc kubelet restart static Pod. Chờ tối đa 120 giây cho **ready và issuer mới**, không nhầm API cũ còn ready là migration đã xong.
+
+Nếu readiness/kiểm runtime thất bại, helper phục hồi đúng bản gốc nếu manifest chưa bị bên khác đổi, rồi kiểm issuer cũ ready. `ROLLED_BACK` vẫn trả exit 1 và `changed=true`; `RECOVERY_REQUIRED` yêu cầu đối soát backup trực tiếp, không tự ghi đè thay đổi của bên khác hoặc force. Chạy lại Apply khi đã đúng trả không đổi; Verify đọc lại file/live API/public keys và ba Node Ready:
+
+```bash
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/74-configure-rag-oidc.yml \
+  -e rag_oidc_action=verify
+```
+
+Verify đạt `APISERVER_OIDC_VERIFIED` chưa chứng minh STS hoặc ESO đã chạy: chưa xin token, tạo ServiceAccount hoặc đọc Secret. Trước kubeadm upgrade phải đối soát cấu hình issuer/extraArgs của kubeadm để không dựng lại flag cũ; playbook này không phải quy trình upgrade. Các receipt Terraform cũ có hash helper 73 khác sau cập nhật source cần Plan mới trước khi dùng lại, không replay Apply cũ.
+
+Kiểm offline của helper có 11 cases: Plan không ghi, hash stale, cấu hình sai, backup/rerun, timeout/khôi phục, lỗi recovery, thay đổi từ bên khác và chờ đúng issuer. Fixtures dùng filesystem/API giả, không gọi cluster hoặc AWS:
+
+```bash
+python3 -m unittest infrastructure.kubernetes.tests.test_configure_rag_oidc -v
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/74-configure-rag-oidc.yml --syntax-check
+```
+
+## 26. Bootstrap Argo Applications cho ESO dev
+
+**Owner:** Phúc vận hành; Lân/Vân review GitOps/RBAC. [Playbook 75](ansible/playbooks/75-bootstrap-eso-applications.yml) và [helper](ansible/scripts/manage_eso_bootstrap.py) chuẩn bị đường Argo CD lấy cấu hình. Đây là bước khai báo cho Argo biết **đọc gì, từ đâu, được phép tạo những object nào**. Nó chưa cài chart, chưa xin token STS và chưa nạp key Bedrock.
+
+Ba cặp bootstrap dùng chung đúng file nguồn hiện có:
+
+| Project / Application | Nhiệm vụ sau khi được Sync riêng |
+|---|---|
+| `nt548-platform-namespaces` / `platform-namespaces` | Giữ ba namespace ứng dụng, bổ sung `external-secrets`; không tạo Namespace bằng helper |
+| `nt548-platform-external-secrets` / `platform-external-secrets` | Render chart upstream 2.15.0, values và RBAC phụ trợ rồi cài ba Deployment ESO |
+| `nt548-platform-rag-dev-secrets` / `platform-rag-dev-secrets` | Áp dụng ServiceAccount/TokenRequest RBAC/SecretStore/ExternalSecret tại dev khi đến cổng kết nối AWS |
+
+Ansible sở hữu sáu object bootstrap trong `argocd`. Namespace/workload/RBAC bên trong Application vẫn do Argo quản lý. Playbook 60 và 75 tái sử dụng cùng file namespaces và field manager, không sinh thêm nguồn cấu hình Namespace.
+
+**Plan** chạy từ gốc repo trong Ubuntu WSL, sau prepare-session/nạp key như bước 74:
+
+```bash
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/75-bootstrap-eso-applications.yml \
+  -e eso_bootstrap_action=plan
+```
+
+Playbook chạy lại preview chart local, so nội dung **17 file GitOps** với commit `origin/main` đọc từ remote, rồi kiểm API/ba Node/issuer, CRD AppProject có whitelist tên, owner và server-side dry-run. Source ở main chưa đủ/khác local thì Plan vẫn in `source_published=false` và danh sách file cần review; Apply/Verify bị chặn. Đây không phải lỗi SSH hay dấu hiệu ESO đang chạy. Với worktree tạo bằng Windows, helper tự dùng Git Windows trong WSL để tránh lỗi `gitdir C:/...`; không sửa file `.git`. Git fetch chỉ lấy commit còn thiếu về laptop, không push hoặc đổi nhánh.
+
+Đọc `operations` của cả sáu object, `source_sha256`, `cluster_state_sha256`, và `source_published`. `CREATE/UPDATE` trong Plan chỉ là dự kiến; `changed=false`, `sync_requested=false`. Bootstrap cần được đưa qua review Git trước. Nếu source đổi, helper đổi hoặc object bootstrap đổi spec/UID thì phải Plan lại. Status Argo thay đổi đơn thuần không làm hash Plan hết hiệu lực.
+
+Sau khi source đã publish, chạy lại Plan, review rồi được duyệt Apply riêng mới dùng:
+
+```bash
+read -r -p 'source_sha256 từ Plan đã duyệt: ' source_sha
+read -r -p 'cluster_state_sha256 từ Plan đã duyệt: ' state_sha
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/75-bootstrap-eso-applications.yml \
+  -e eso_bootstrap_action=apply \
+  -e "eso_bootstrap_expected_source_sha=$source_sha" \
+  -e "eso_bootstrap_expected_state_sha=$state_sha"
+```
+
+Helper chỉ tạo object đang vắng bằng `create`; object sẵn có phải đúng owner, không cascade finalizer/auto-sync/operation đang chạy. Update dùng server-side apply, field manager bootstrap và resourceVersion hiện tại; không force. Nếu bị timeout sau khi gửi lệnh ghi, `PARTIAL_APPLY_REVIEW_REQUIRED` trả exit 1 và coi có thể đã thay đổi: đối soát `attempted_objects`/`applied_objects`, kiểm live rồi Plan lại. Không tự xóa/rollback Project hoặc tiếp tục Sync.
+
+**Verify** là lượt đọc riêng sau Apply:
+
+```bash
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/75-bootstrap-eso-applications.yml \
+  -e eso_bootstrap_action=verify
+```
+
+`BOOTSTRAP_VERIFIED` chỉ chứng minh sáu object bootstrap đúng nguồn và owner. Nó không chứng minh Namespace ESO đã có, chart được cài hay Secret đã đồng bộ. Sau đó mới review/Sync `platform-namespaces`, cài/Verify `platform-external-secrets`; giữ `platform-rag-dev-secrets` chưa Sync đến cổng STS/giá trị giả/handoff. Automation Sync và Verify runtime/STS còn phải bổ sung trước khi chạy quy trình đó; không dùng kết quả bootstrap để đóng SEC-02. Tài liệu Argo về [manual Sync và nguồn Application](https://argo-cd.readthedocs.io/en/stable/user-guide/application-specification/), [SSA và bảo vệ shared resource](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/).
+
+Lỗi trả exit 1, xem thông báo metadata; không bật dump Secret. Chạy lại khi đã đúng không ghi thêm. Fixtures chạy Git/kubectl giả, gồm owner/source drift, dry-run failure, race/state hash, Apply/Verify/rerun và timeout chưa rõ kết quả:
+
+```bash
+"$HOME/.local/share/nt548/ansible-venv/bin/python" \
+  -m unittest infrastructure.kubernetes.tests.test_eso_bootstrap -v
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/75-bootstrap-eso-applications.yml --syntax-check
+```

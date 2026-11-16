@@ -1,4 +1,4 @@
-# Ba môi trường ứng dụng dùng chung một cluster.
+# Ba môi trường ứng dụng và namespace ESO dùng chung một cluster.
 # Namespace riêng chưa thay thế NetworkPolicy, RBAC hoặc tách dữ liệu.
 apiVersion: v1
 kind: Namespace
@@ -28,5 +28,16 @@ metadata:
   labels:
     app.kubernetes.io/part-of: nt548-llmops
     environment: production
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: external-secrets
+  labels:
+    app.kubernetes.io/part-of: nt548-llmops
+    environment: dev
+    purpose: secrets-platform
   annotations:
     argocd.argoproj.io/sync-options: Prune=false,Delete=false

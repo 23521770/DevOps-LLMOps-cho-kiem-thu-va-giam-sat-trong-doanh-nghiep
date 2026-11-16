@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: eso-aws-reader
+  namespace: rag-dev
+  annotations:
+    # ARN công khai, không phải AWS access key hoặc key Bedrock.
+    eks.amazonaws.com/role-arn: arn:aws:iam::682849160611:role/nt548-g5-eso-rag-dev-reader
+    argocd.argoproj.io/sync-wave: '0'
+# ESO xin token qua TokenRequest; không có Pod dùng tài khoản này.
+automountServiceAccountToken: false
