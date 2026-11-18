@@ -47,18 +47,30 @@ done
 
 [[ "$phase" =~ ^[A-Za-z0-9._-]{1,40}$ ]] || fail '--phase cần nhãn 1-40 ký tự [A-Za-z0-9._-].'
 [[ "$worker2_node" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || fail '--worker2-node không hợp lệ.'
-[[ "$interval" =~ ^[0-9]+$ ]] && ((interval >= 5 && interval <= 3600)) ||
-  fail '--interval phải từ 5 đến 3600 giây.'
-[[ "$samples" =~ ^[0-9]+$ ]] && ((samples >= 1 && samples <= 720)) ||
-  fail '--samples phải từ 1 đến 720.'
+if [[ ! "$interval" =~ ^[1-9][0-9]{0,3}$ ]]; then
+  fail '--interval phải là số nguyên từ 5 đến 3600 giây.'
+fi
+if ((interval < 5 || interval > 3600)); then
+  fail '--interval phải là số nguyên từ 5 đến 3600 giây.'
+fi
+if [[ ! "$samples" =~ ^[1-9][0-9]{0,2}$ ]]; then
+  fail '--samples phải là số nguyên từ 1 đến 720.'
+fi
+if ((samples > 720)); then
+  fail '--samples phải là số nguyên từ 1 đến 720.'
+fi
 
 validate_ipv4() {
   local octets=() octet
   IFS=. read -r -a octets <<<"$1"
   ((${#octets[@]} == 4)) || fail "Địa chỉ IPv4 không hợp lệ: $1"
   for octet in "${octets[@]}"; do
-    [[ "$octet" =~ ^(0|[1-9][0-9]{0,2})$ ]] && ((10#$octet <= 255)) ||
+    if [[ ! "$octet" =~ ^(0|[1-9][0-9]{0,2})$ ]]; then
       fail "Địa chỉ IPv4 không hợp lệ: $1"
+    fi
+    if ((10#$octet > 255)); then
+      fail "Địa chỉ IPv4 không hợp lệ: $1"
+    fi
   done
 }
 validate_ipv4 "$worker2_host"
