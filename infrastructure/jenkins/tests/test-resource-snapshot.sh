@@ -81,8 +81,9 @@ if bash "$entry" --phase idle --worker2-host not-an-ip \
   echo '[FAIL] Nhận địa chỉ SSH không hợp lệ.' >&2
   exit 1
 fi
-for bad_args in 'interval=08' 'interval=3601' 'samples=0' 'samples=721'; do
-  IFS== read -r option value <<<"$bad_args"
+for bad_args in 'interval:08' 'interval:3601' 'samples:0' 'samples:721'; do
+  option="${bad_args%%:*}"
+  value="${bad_args#*:}"
   if bash "$entry" --phase idle --worker2-host 203.0.113.10 \
     --worker2-node worker-2 --agent-host 203.0.113.20 \
     --output "$tmp/output/invalid-count.csv" "--$option" "$value" >/dev/null 2>&1; then
