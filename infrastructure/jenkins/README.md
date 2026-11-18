@@ -151,6 +151,46 @@ Drain/hủy job đang chạy, xem Nodes agent idle, rồi từ PowerShell: `pwsh
 | Phúc | Backup/restore Jenkins home + Secret, GitOps RAG dev Deployment/Service; rollout do Argo | Restore thử, Argo diff/sync/Healthy, Pod Ready, smoke API dev | [#7](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/issues/7) |
 | Kiệt | Cost/headroom controller+agent, lịch Stop/Start, cảnh báo OOM/disk | Snapshot giá/credit mới có ngày, CPU/RAM/disk lúc chạy job | [#10](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/issues/10) |
 
+## 7. Đo controller, worker-2 và agent trong một job
+
+Collector [capture-resource-snapshot.sh](scripts/capture-resource-snapshot.sh) chạy trên Ubuntu WSL, chỉ đọc Kubernetes Metrics API và SSH; không gọi AWS, không sửa cluster. Cần `kubectl` với context đúng, SSH key đã nạp, public IP hiện tại và host keys đã xác minh. Lấy tên node worker-2 từ `kubectl get nodes -o wide`; không mặc định tên Kubernetes node trùng alias Ansible.
+
+Artifact CSV mặc định nằm dưới `~/.local/share/nt548/jenkins/measurements/`; nếu chỉ định `--output`, đường dẫn vẫn phải ở ngoài Git. Mỗi sample ghi controller container CPU/RAM, worker-2 node CPU/RAM, restart/last termination reason, CPU/RAM host, root disk/inodes, Jenkins home disk/inodes và CI agent service restart count. Collector dùng SSH `BatchMode=yes` + `StrictHostKeyChecking=yes`; không gửi hoặc ghi credentials/IP vào Git. Jenkins queue count cần ghi riêng từ UI Nodes/Build Queue ở thời điểm idle, lúc job chạy và sau job. Host kernel OOM log cũng cần đối chiếu riêng nếu có restart.
+
+Trước phép đo, xác nhận `ci-agent-smoke` vẫn PASS, agent Online và dùng một job có tải như `ci-root-tests` trên commit chứa Jenkinsfile đã sửa. `ci-agent-smoke` chỉ kiểm version toolchain, không được tính là job tải. Dùng IP public live; sau Stop/Start cập nhật inventory/known_hosts theo bước 6 trước khi collector SSH.
+
+```bash
+mkdir -p "$HOME/.local/share/nt548/jenkins/measurements"
+nodes="$(kubectl get nodes -o wide)"
+printf '%s\n' "$nodes"  # Ghi đúng NAME của worker-2 để truyền --worker2-node.
+
+bash infrastructure/jenkins/scripts/capture-resource-snapshot.sh \
+  --phase idle-before \
+  --worker2-host IP_PUBLIC_WORKER_2 --worker2-node TEN_NODE_WORKER_2 \
+  --agent-host IP_PUBLIC_CI_AGENT \
+  --output "$HOME/.local/share/nt548/jenkins/measurements/idle-before.csv" \
+  --samples 3 --interval 10
+```
+
+Sau đó mở collector với sampling trong terminal WSL, rồi bấm **Build Now** cho job tải đã chọn:
+
+```bash
+bash infrastructure/jenkins/scripts/capture-resource-snapshot.sh \
+  --phase job-running \
+  --worker2-host IP_PUBLIC_WORKER_2 --worker2-node TEN_NODE_WORKER_2 \
+  --agent-host IP_PUBLIC_CI_AGENT \
+  --output "$HOME/.local/share/nt548/jenkins/measurements/job-running.csv" \
+  --samples 60 --interval 10
+```
+
+Khi job xong, capture `--phase idle-after` như lần idle-before. Ghi SHA/job URL, giờ bắt đầu-kết thúc, Build Queue count và kết quả/OOM/restart cạnh artifact ở nơi lưu evidence ngoài repo; tổng hợp median/peak và free disk/inode thấp nhất. Mỗi lần collector chạy tạo file mới, không ghi đè. Lỗi kubectl/SSH hoặc thiếu Metrics API trả exit khác 0, không tạo kết quả PASS.
+
+Ngưỡng khởi đầu để **cảnh báo và điều tra**, chưa phải alert đã triển khai: disk hoặc Jenkins home dùng ≥80% (critical ≥90%); inode dùng ≥70% (critical ≥85%); worker-2 CPU >80% kéo dài 5 phút hoặc RAM >85%; controller >80% CPU/memory limit kéo dài 5 phút; queue tồn tại >5 phút; bất kỳ OOMKilled/restart mới nào cần review. So sánh resource theo từng sample, không chỉ peak đơn lẻ; sau job thật điều chỉnh ngưỡng theo baseline và phần trống cần giữ cho rollout/recovery. Chưa có bằng chứng hiện tại để kết luận headroom đủ/thiếu; **không tăng instance chỉ từ request/limit hoặc số đo idle**.
+
+## 8. Dự toán cost và phân bổ controller
+
+Dùng [calculator offline](../terraform/scripts/README.md) để nhập từng giá đã xác minh có ngày, giờ chạy dự kiến, ba máy Kubernetes, CI `c7i-flex.large`/gp3 40 GiB/public IPv4 và các khoản khác. Nó tách gp3 40 GiB CI khỏi ba root disk, IP-giờ Kubernetes khỏi CI, và xuất allocation controller theo request/limit trên worker-2 mà không cộng trùng EC2. `t3.medium` từng bị AWS từ chối; chỉ tính nó như scenario giả định, không ghi là máy đang chạy. Snapshot credit/account-plan/quota phải tự lấy từ AWS console/API có ngày và lưu riêng; calculator không truy cập account. Giá ví dụ là giả định, không dùng làm giá hiện thời.
+
 Ngày 28/10, cả năm Issue đã gán theo tài khoản GitHub được đối chiếu trong repo private: Vân `23521770` (tên hiển thị `haiTrieuHackathon`), Lân `LanTran0901`, Phú `giaphu39`, Phúc `phandinhphuc1234`, Kiệt `Kietchickengang` (tên hiển thị `hero2kk5`). Tên hiển thị không phải lúc nào cũng là username để gán Issue.
 
 GitHub Actions hiện có tiếp tục giữ required checks tới khi Jenkins có parity và đúng status SHA. Không dùng Jenkins để apply Kubernetes trực tiếp; phát hành đi qua PR GitOps → Argo CD.
