@@ -27,21 +27,26 @@ samples=30
 
 while (($#)); do
   case "$1" in
-    --phase|--worker2-host|--worker2-node|--agent-host|--output|--interval|--samples)
-      (($# >= 2)) || fail "Thiếu giá trị cho $1"
-      key="$1"; value="$2"; shift 2
-      case "$key" in
-        --phase) phase="$value" ;;
-        --worker2-host) worker2_host="$value" ;;
-        --worker2-node) worker2_node="$value" ;;
-        --agent-host) agent_host="$value" ;;
-        --output) output="$value" ;;
-        --interval) interval="$value" ;;
-        --samples) samples="$value" ;;
-      esac
-      ;;
-    -h|--help) usage; exit 0 ;;
-    *) fail "Tham số không hỗ trợ: $1" ;;
+  --phase | --worker2-host | --worker2-node | --agent-host | --output | --interval | --samples)
+    (($# >= 2)) || fail "Thiếu giá trị cho $1"
+    key="$1"
+    value="$2"
+    shift 2
+    case "$key" in
+    --phase) phase="$value" ;;
+    --worker2-host) worker2_host="$value" ;;
+    --worker2-node) worker2_node="$value" ;;
+    --agent-host) agent_host="$value" ;;
+    --output) output="$value" ;;
+    --interval) interval="$value" ;;
+    --samples) samples="$value" ;;
+    esac
+    ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  *) fail "Tham số không hỗ trợ: $1" ;;
   esac
 done
 
@@ -87,7 +92,7 @@ if [[ -z "$output" ]]; then
 fi
 output_dir="$(realpath -m -- "$(dirname -- "$output")")"
 case "$output_dir/" in
-  "$repo_root/"*) fail 'Artifact phải được lưu ngoài repository.' ;;
+"$repo_root/"*) fail 'Artifact phải được lưu ngoài repository.' ;;
 esac
 mkdir -p -- "$output_dir"
 output="$output_dir/$(basename -- "$output")"
