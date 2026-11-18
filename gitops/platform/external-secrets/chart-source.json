@@ -1,0 +1,17 @@
+{
+  "chart": {
+    "name": "external-secrets",
+    "version": "2.15.0",
+    "url": "https://github.com/external-secrets/external-secrets/releases/download/helm-chart-2.15.0/external-secrets-2.15.0.tgz",
+    "sha256": "ed94d41cc67e392ea45e370345eb491b0fdc21387f1aaaefcf8e2e6c85089e1d"
+  },
+  "helm": {
+    "version": "3.20.0",
+    "url": "https://get.helm.sh/helm-v3.20.0-linux-amd64.tar.gz",
+    "sha256": "dbb4c8fc8e19d159d1a63dda8db655f9ffa4aac1b9a6b188b34a40957119b286"
+  },
+  "releaseName": "nt548-eso-dev",
+  "namespace": "external-secrets",
+  "watchedNamespace": "rag-dev",
+  "kubernetesVersion": "1.36.5"
+}

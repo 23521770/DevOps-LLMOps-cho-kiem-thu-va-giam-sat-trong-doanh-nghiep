@@ -70,6 +70,16 @@ infrastructure/kubernetes/                   # Probe node, Ansible bootstrap và
   ansible/scripts/setup-controller.sh
   ansible/scripts/Update-ClusterInventory.ps1  # AWS session Windows -> IP live
   ansible/scripts/update_inventory.py         # Helper YAML trong venv WSL
+  ansible/scripts/rag_oidc_public.py          # Plan/Export/Verify public docs OIDC ngoài Git; không private key
+  ansible/playbooks/73-prepare-rag-oidc-public.yml # Chỉ metadata/local export, chưa Apply issuer/AWS
+  ansible/playbooks/74-configure-rag-oidc.yml   # Plan/Apply/Verify issuer; SHA guard và backup/recovery
+  ansible/scripts/configure_rag_oidc.py        # Giữ signing key/API audience, chờ issuer runtime đúng
+  tests/test_configure_rag_oidc.py            # 11 fixtures, không cluster/AWS
+  ansible/scripts/preview_eso_chart.py         # Pin/download/checksum + Helm lint/render local, không cài ESO
+  tests/test_eso_chart_preview.py             # 14 fixture guards RBAC/binding/cache/GitOps; không Internet
+  ansible/playbooks/75-bootstrap-eso-applications.yml # Ba cặp Project/Application; không Sync
+  ansible/scripts/manage_eso_bootstrap.py       # Git main/content guard, Plan SHA, owner và chống ghi đè
+  tests/test_eso_bootstrap.py                  # 12 fixtures; không Git network/cluster/AWS
   ansible/inventories/shared/hosts.yml.example
   ansible/playbooks/00-preflight.yml
   ansible/playbooks/10-prepare-nodes.yml

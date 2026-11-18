@@ -6,6 +6,7 @@ on:
       - ops.ps1
       - scripts/**
       - infrastructure/**
+      - gitops/**
       - .github/workflows/automation.yml
       - .gitattributes
   push:
@@ -14,6 +15,7 @@ on:
       - ops.ps1
       - scripts/**
       - infrastructure/**
+      - gitops/**
       - .github/workflows/automation.yml
       - .gitattributes
   workflow_dispatch:
@@ -90,3 +92,8 @@ jobs:
       - name: Run node and Ansible fixtures without cloud access
         run: |
           "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s infrastructure/kubernetes/tests -v
+          "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s infrastructure/terraform/enviroment/secrets/tests -v
+
+      - name: Preview pinned ESO chart and GitOps scope without cluster access
+        run: |
+          "$RUNNER_TEMP/nt548-ansible/bin/python" infrastructure/kubernetes/ansible/scripts/preview_eso_chart.py

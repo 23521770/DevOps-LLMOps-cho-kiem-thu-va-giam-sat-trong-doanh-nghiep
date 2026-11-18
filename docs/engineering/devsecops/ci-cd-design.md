@@ -1,6 +1,6 @@
 # Thiết kế CI/CD cho dev, staging và production
 
-**Cập nhật:** 20/10/2026. **Trạng thái:** Draft contract triển khai; chưa cài workflow trong lần sửa docs. Vân sở hữu CI/security; Phú evaluator/RAG; Lân registry/identity/foundation; Phúc Argo/rollout; Kiệt observability/cost.
+**Cập nhật:** 11/11/2026. **Trạng thái:** Contract triển khai; từng stage chỉ được coi là đạt khi checklist có run thật. Vân sở hữu CI/security; Phú evaluator/RAG; Lân registry/identity/foundation; Phúc Argo/rollout; Kiệt observability/cost.
 
 Nguồn thống nhất là [thiết kế ba môi trường](../../architecture/environments.md): một cluster Kubernetes tự quản lý trên ba EC2 tổng cộng, ba app namespaces `rag-dev`, `rag-staging`, `rag-production`; không EKS. Production là môi trường demo/người dùng thử có kiểm soát, chưa có cam kết HA thương mại.
 
@@ -32,6 +32,39 @@ infra/environments/shared/          # một foundation/state, không ba cluster
 ```
 
 Đây là cây/tên đề xuất, chưa tồn tại đầy đủ trong source. Khi implement phải map workflow names hiện có, tránh hai pipeline cùng publish/ghi GitOps. Ruleset đề xuất: PR, required checks mới nhất, review độc lập, CODEOWNERS theo path, dismiss stale approval, không force push/bypass thông thường. Workflow/IAM/policy/production cần reviewer đúng trách nhiệm; kiểm tra enforcement theo repo plan/visibility thật.
+
+### 2.1. Quyết định CI cho monorepo hiện tại
+
+Repo là một **project monorepo**: frontend, RAG/evaluator, hạ tầng và GitOps ở
+cùng nguồn Git nhưng có dependency và cách kiểm riêng. Không tách ba pipeline
+build theo dev/staging/production; môi trường chỉ khác ở GitOps overlay và
+promotion của cùng image digest.
+
+```text
+Jenkinsfile                    # điều phối và gate chung
+ci/                            # policy/requirements/helper dùng chung
+frontend/package*.json         # lint/test/build của frontend
+llmops-model-eval-db-design/   # test RAG, evaluator và quality gate
+infrastructure/                # test Terraform/Ansible, không tự Apply cloud
+gitops/                        # render/validate; Argo CD mới là bên deploy
+```
+
+Luồng PR đi theo thứ tự: checkout một commit → secret scan toàn repo → chạy
+check của thành phần bị ảnh hưởng → tổng hợp một kết quả CI. Khi số lượng job
+còn nhỏ có thể chạy các unit test cốt lõi trên mọi PR để tránh bỏ sót do path
+filter; chỉ tối ưu bằng Jenkins `changeset` sau khi đo thời gian và kiểm trường
+hợp build đầu tiên. Candidate trusted trên `main` mới build/scan/push ECR.
+Jenkins không `kubectl apply`; nó mở thay đổi GitOps, còn Argo CD đọc đúng path
+Application và đồng bộ Kubernetes.
+
+Quyết định này theo trade-off monorepo: một nguồn giúp thay đổi contract xuyên
+frontend/backend trong cùng PR, đổi lại CI phải có ownership, cache và path
+scope rõ. Tham khảo [Google monorepo](https://research.google/pubs/why-google-stores-billions-of-lines-of-code-in-a-single-repository/),
+[tổng quan nghiên cứu monorepo](https://arxiv.org/abs/1810.09477),
+[Jenkins Pipeline syntax](https://www.jenkins.io/doc/book/pipeline/syntax/),
+[Docker build context](https://docs.docker.com/build/concepts/context/),
+[`npm ci`](https://docs.npmjs.com/cli/v11/commands/npm-ci/) và
+[Argo CD monorepo scaling](https://argo-cd.readthedocs.io/en/stable/operator-manual/high_availability/).
 
 ## 3. Flow và ranh giới gate
 

@@ -1,0 +1,74 @@
+# Cấu hình của nhóm cho chart ESO 2.15.0; chưa phải bằng chứng đã cài.
+# Chart gốc vẫn do upstream cung cấp, không tự viết lại templates.
+fullnameOverride: nt548-eso-dev
+replicaCount: 1
+revisionHistoryLimit: 2
+
+# Chỉ controller chính theo dõi và quản lý Secret trong rag-dev.
+scopedNamespace: rag-dev
+scopedRBAC: true
+leaderElect: false
+
+# Giữ ExternalSecret/SecretStore; tắt các chức năng cấp cluster và ghi ngược.
+installCRDs: true
+processSecretStore: true
+processClusterStore: false
+processClusterExternalSecret: false
+processClusterGenerator: false
+processClusterPushSecret: false
+processPushSecret: false
+crds:
+  createSecretStore: true
+  createClusterSecretStore: false
+  createClusterExternalSecret: false
+  createClusterGenerator: false
+  createClusterPushSecret: false
+  createPushSecret: false
+  unsafeServeV1Beta1: false
+
+# TokenRequest sẽ cấp riêng cho đúng ServiceAccount ở bước kết nối AWS.
+rbac:
+  serviceAccountTokenCreate: false
+  leaderElection:
+    create: false
+  aggregateToView: false
+  aggregateToEdit: false
+  aggregateToAdmin: false
+  servicebindings:
+    create: false
+serviceAccount:
+  name: nt548-eso-dev
+openshiftFinalizers: false
+systemAuthDelegator: false
+
+# Ngân sách khởi điểm, chưa phải sizing đã đo tải.
+resources:
+  requests: {cpu: 100m, memory: 128Mi}
+  limits: {cpu: 500m, memory: 256Mi}
+livenessProbe:
+  enabled: true
+readinessProbe:
+  enabled: true
+
+# Giữ webhook kiểm tra tài nguyên và chứng chỉ của nó.
+webhook:
+  replicaCount: 1
+  revisionHistoryLimit: 2
+  failurePolicy: Fail
+  serviceAccount:
+    name: nt548-eso-dev-webhook
+  resources:
+    requests: {cpu: 25m, memory: 64Mi}
+    limits: {cpu: 200m, memory: 128Mi}
+certController:
+  replicaCount: 1
+  revisionHistoryLimit: 2
+  enablePartialCache: true
+  serviceAccount:
+    name: nt548-eso-dev-cert-controller
+  # Thay RBAC mặc định bằng Kustomize rbac/, không cho đọc Secrets toàn cluster.
+  rbac:
+    create: false
+  resources:
+    requests: {cpu: 25m, memory: 64Mi}
+    limits: {cpu: 200m, memory: 128Mi}
