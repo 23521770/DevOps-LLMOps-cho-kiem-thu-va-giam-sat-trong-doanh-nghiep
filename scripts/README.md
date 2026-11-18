@@ -1,6 +1,6 @@
 # Danh mục script của đồ án
 
-**Cập nhật:** 27/10/2026. **Đầu mối danh mục/quy ước:** Tường Vân; owner từng phần ở bảng dưới. Thiết kế chung: [kiến trúc automation](../docs/architecture/automation.md). Quy ước cho trợ lý trong repo: [AGENTS.md](../AGENTS.md).
+**Cập nhật:** 18/11/2026. **Đầu mối danh mục/quy ước:** Tường Vân; owner từng phần ở bảng dưới. Thiết kế chung: [kiến trúc automation](../docs/architecture/automation.md). Quy ước cho trợ lý trong repo: [AGENTS.md](../AGENTS.md).
 
 Đây là điểm tìm lệnh cho cả nhóm. Dùng [ops.ps1](../ops.ps1) ở gốc để gọi task ngắn; script chuyên môn vẫn nằm cạnh code mà nó quản lý. `scripts/setup/` chứa checker laptop, `scripts/quality/` chứa kiểm source, `scripts/tests/` chứa runners. Các lệnh vận hành `ops.ps1` chạy bằng PowerShell **7.2+**; lint PowerShell cần **7.2.11+**. Probe Bash chạy trên EC2 được ghi riêng.
 
@@ -33,6 +33,8 @@ Trong terminal PowerShell 7 có thể viết ngắn `./ops.ps1 help`. Các ví d
 | Áp dụng kế hoạch EC2 CI đã review | `pwsh -File ./ops.ps1 ci apply -PlanName ci-agent.tfplan` | Có thể tạo máy CI và tính phí; không tự Plan |
 | Kiểm state hoặc xem output CI | `pwsh -File ./ops.ps1 ci verify` / `ci outputs` | Verify đọc AWS/Terraform; outputs đọc Terraform state |
 | Xem, bật hoặc dừng máy CI | `pwsh -File ./ops.ps1 ci status` / `ci start -WhatIf` / `ci stop -WhatIf` | Status/WhatIf chỉ đọc; bỏ WhatIf ở start/stop sẽ đổi trạng thái EC2 |
+| Đo Jenkins/worker-2/agent khi job chạy | `bash infrastructure/jenkins/scripts/capture-resource-snapshot.sh --help` | WSL; kubectl Metrics API + SSH strict host key; CSV chỉ lưu ngoài repo, không gọi AWS hoặc sửa cluster; [runbook](../infrastructure/jenkins/README.md#7-đo-controller-worker-2-và-agent-trong-một-job) |
+| Dự toán lab theo giá/giờ đã xác minh | `pwsh -File ./infrastructure/terraform/scripts/Get-LabCostEstimate.ps1 -InputPath <JSON>` | Laptop; chỉ đọc JSON giá người dùng nhập, không gọi AWS; [hướng dẫn](../infrastructure/terraform/scripts/README.md) |
 | Kiểm bộ script PowerShell | `pwsh -File ./ops.ps1 test powershell` | Sáu bộ mô phỏng local, dừng khi bộ đầu lỗi |
 | Kiểm riêng điểm gọi ngắn | `pwsh -File ./ops.ps1 test entrypoint` | Dùng script domain giả; không gọi cloud hoặc tạo key thật |
 | Kiểm syntax và policy PowerShell | `pwsh -File ./ops.ps1 lint powershell` | Laptop/CI; cần analyzer 1.25.0, chỉ đọc source |
@@ -126,6 +128,8 @@ JSON có `schema_version`, `scope`, `passed` và `checks`; từng check gồm to
 | `Invoke-CiInfrastructure.ps1` | Lân; Vân review | CI backend/inputs và phiên AWS đúng account | Plan/Apply/Verify/Outputs cho state CI riêng; cờ `-RotateAdminCidr` chỉ đổi một rule SSH /32 sau review plan | [Terraform CI](../infrastructure/terraform/enviroment/ci/README.md) |
 | `Set-CiAgentPower.ps1` | Lân; Vân review | CI state và phiên AWS đúng account | Status/WhatIf chỉ đọc; Start/Stop đổi trạng thái đúng EC2 CI agent | [Terraform CI](../infrastructure/terraform/enviroment/ci/README.md) |
 | `Test-CiInfrastructure.ps1` và `Test-CiPower.ps1` | Lân; Vân review test | CLI/inputs fixtures | Kiểm guard và rerun bằng CLI giả; không AWS thật | [Terraform CI](../infrastructure/terraform/enviroment/ci/README.md) |
+| `jenkins/scripts/capture-resource-snapshot.sh` | Kiệt; Phúc/Lân review | WSL kubectl context, worker-2/agent public IP live, node name, SSH host keys đã xác minh | Chỉ đọc pod/node metrics và host stats; strict SSH; bắt buộc lưu artifact ngoài repo; queue count ghi riêng từ Jenkins UI | [Đo tài nguyên Jenkins](../infrastructure/jenkins/README.md#7-đo-controller-worker-2-và-agent-trong-một-job) |
+| `terraform/scripts/Get-LabCostEstimate.ps1` | Kiệt; Phúc review | JSON người dùng nhập, nguồn/ngày giá và giả định giờ | Tính offline, tách EC2/EBS/IP; phân bổ controller theo request/limit nhưng không cộng trùng; không đọc credit/quota/bill | [Dự toán offline](../infrastructure/terraform/scripts/README.md) |
 | `check-node-prerequisites.sh` | Lân + Phúc | Chạy trực tiếp trên từng EC2 Ubuntu 24.04, không tham số | Đọc OS/tài nguyên/cloud-init/swap/NTP/cgroup/IP/route; kiểm HTTPS và phân loại challenge Registry V2 HTTP 401; không cài Kubernetes | [Node preflight](../infrastructure/kubernetes/README.md) |
 | `kubernetes/scripts/argocd/open-ui.sh` | Lân/Phúc | Ubuntu WSL, public IPv4 control plane, SSH key/known_hosts đã chuẩn bị | Đọc chứng chỉ công khai, mở SSH tunnel và port-forward tới Argo CD; giữ terminal mở, Ctrl+C để dừng | [Mở giao diện Argo CD](../infrastructure/kubernetes/README.md#10-mở-giao-diện-argo-cd-từ-laptop) |
 | `ansible/playbooks/59-connect-github-repository.yml` | Phúc; Lân/Vân review | WSL/venv/inventory, Python/cryptography đi cùng Ansible, deploy private key ngoài repo không có passphrase; public key đăng ký read-only trên GitHub | Chuẩn hóa CRLF/newline trong bộ nhớ cho cả probe/Secret, kiểm mở key và phân loại lỗi trước kubectl; diff/apply với `no_log`. Kết nối GitHub cần xác minh trong UI | [Repo private](../infrastructure/kubernetes/README.md#11-kết-nối-repo-github-private-cho-argo-cd), [BUG-GIT-01](../infrastructure/kubernetes/README.md#bug-git-01) |

@@ -27,6 +27,8 @@ infrastructure/terraform/
 
 Từ network/compute dùng [script shared](enviroment/shared/scripts/README.md): tạo key một lần, `Plan`, `Apply` sau review, `Verify` yêu cầu no-change, `Status` đọc trạng thái EC2. Có 43 case mô phỏng đạt; người vận hành đã chạy Plan/Apply [dựng lại ba máy sau incident](../../docs/archive/reports/infrastructure-history.md#recovery). API lúc 21:55 giờ Việt Nam xác nhận health; cần Verify và SSH/preflight trên máy mới. Chạy tay và script dùng cùng root/state.
 
+EC2 CI agent có Terraform state riêng và root gp3 40 GiB; `t3.medium` từng bị Free plan từ chối, cấu hình được tạo là `c7i-flex.large`. Trước khi dự toán, dùng [calculator offline](scripts/README.md) với giá có nguồn/ngày và giờ chạy; script tách ba EC2 Kubernetes, agent, EBS, public IPv4 và allocation controller trên worker-2. Đây không thay snapshot bill/credit/quota AWS hoặc đo workload thật.
+
 **Bàn giao sau AWS foundation:** [Ansible từ Ubuntu WSL](../../docs/engineering/infrastucture/ansible-bootstrap.md) được chọn cho cấu hình Ubuntu/runtime và bootstrap Kubernetes. Terraform cung cấp IDs/role/IP để đối soát inventory shared; không cài OS bằng provisioner hoặc tạo thêm state/cluster theo ba app namespaces. Bộ Ansible chưa có code; điểm vào domain là [Kubernetes README](../kubernetes/README.md).
 
 `.terraform-version` ghi version convention; `required_version` trong mỗi root mới được Terraform enforce. Root `bootstrap` có provider lock file sau init; commit lock/code/examples, giữ state/plan/inputs thật/backend config/credentials ngoài Git theo `.gitignore`.
