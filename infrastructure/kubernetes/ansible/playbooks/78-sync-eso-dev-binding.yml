@@ -1,0 +1,71 @@
+---
+- import_playbook: 00-preflight.yml
+- name: Plan, Sync hoặc Verify binding ESO dev qua Argo CD
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  vars:
+    binding_action: plan
+    binding_source_sha: ''
+    binding_state_sha: ''
+    binding_wait: 300
+    bootstrap_source: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/manage_eso_bootstrap.py', rstrip=False) }}"
+    sync_source: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/manage_eso_sync.py', rstrip=False) }}"
+    binding_source: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/manage_eso_binding.py', rstrip=False) }}"
+  tasks:
+    - name: Chặn Apply thiếu hash hoặc dùng check mode
+      ansible.builtin.assert:
+        that:
+          - not ansible_check_mode
+          - binding_action in ['plan', 'apply', 'verify']
+          - binding_action != 'apply' or binding_source_sha is match('^[a-f0-9]{64}$')
+          - binding_action != 'apply' or binding_state_sha is match('^[a-f0-9]{64}$')
+        quiet: true
+    - name: Kiểm chart và scope source local
+      ansible.builtin.command:
+        argv: ['{{ ansible_playbook_python }}', '{{ playbook_dir }}/../scripts/preview_eso_chart.py']
+      delegate_to: localhost
+      become: false
+      changed_when: false
+    - name: Chuẩn bị source không chứa giá trị Secret
+      ansible.builtin.command:
+        argv: ['{{ ansible_playbook_python }}', '{{ playbook_dir }}/../scripts/manage_eso_binding.py', --prepare]
+      delegate_to: localhost
+      become: false
+      changed_when: false
+      register: binding_bundle
+      no_log: true
+    - name: Kiểm guard và điều phối Argo
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - |
+            import hashlib, sys, types
+            bootstrap_source = {{ bootstrap_source | to_json }}
+            sync_source = {{ sync_source | to_json }}
+            binding_source = {{ binding_source | to_json }}
+            boot = types.ModuleType('manage_eso_bootstrap'); exec(bootstrap_source, boot.__dict__); sys.modules['manage_eso_bootstrap'] = boot
+            sync = types.ModuleType('manage_eso_sync'); exec(sync_source, sync.__dict__); sys.modules['manage_eso_sync'] = sync
+            exec(binding_source, {'__name__': '__main__', '_bootstrap_sha': hashlib.sha256(bootstrap_source.replace('\r\n', '\n').encode()).hexdigest(), '_sync_sha': hashlib.sha256(sync_source.replace('\r\n', '\n').encode()).hexdigest(), '_binding_sha': hashlib.sha256(binding_source.replace('\r\n', '\n').encode()).hexdigest()})
+          - --action
+          - '{{ binding_action }}'
+          - --source-sha
+          - '{{ binding_source_sha }}'
+          - --state-sha
+          - '{{ binding_state_sha }}'
+          - --wait
+          - '{{ binding_wait | string }}'
+        stdin: '{{ binding_bundle.stdout }}'
+      register: binding_result
+      changed_when: "(binding_result.stdout | default('{}', true) | from_json).changed | default(false)"
+      failed_when: false
+      no_log: true
+    - name: Hiển thị metadata kết quả
+      ansible.builtin.debug:
+        msg: "{{ binding_result.stdout | default('{}', true) | from_json }}"
+    - name: Dừng khi lỗi hoặc trạng thái gửi không chắc chắn
+      ansible.builtin.assert:
+        that: binding_result.rc == 0
+        quiet: true

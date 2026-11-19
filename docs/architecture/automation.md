@@ -10,6 +10,8 @@ Yêu cầu của người dùng ngày 21/10 được ghi thành quy ước trong
 
 Reader ESO Sydney có runner Plan/Apply/Verify riêng trong `infrastructure/terraform/enviroment/eso-reader-sydney/scripts/`; key provisioning/verify và bootstrap Secret thuộc Ansible Kubernetes. Chưa có route `ops.ps1` cho workflow WSL/plan-dir này, không coi mã nguồn là bằng chứng triển khai; chi tiết và giới hạn ở README domain.
 
+Trong cùng domain, `smoke_secret_value.py` quản lý riêng phiên bản Secret **giả** để thử ESO: người vận hành WSL xem Plan, tự Apply và Verify; Terraform vẫn sở hữu metadata Secret. Script không nhận key thật và dừng khi nguồn đã có version. Kết quả mock không thay thế kiểm tra trên AWS hoặc đồng bộ ESO.
+
 | Lớp | Nơi đặt | Trách nhiệm | Owner |
 |---|---|---|---|
 | Điểm gọi theo công việc | `ops.ps1` ở gốc | Help, chọn đúng entrypoint, chuyển tham số và giữ exit code; không chứa logic tạo tài nguyên | Vân, Lân review cloud/state/key |

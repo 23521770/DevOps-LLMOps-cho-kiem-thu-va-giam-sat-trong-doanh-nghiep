@@ -94,6 +94,7 @@ jobs:
         run: |
           "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s infrastructure/kubernetes/tests -v
           "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s infrastructure/terraform/enviroment/secrets/tests -v
+          "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s infrastructure/terraform/enviroment/eso-reader-sydney/tests -v
 
       - name: Preview pinned ESO chart and GitOps scope without cluster access
         run: |
