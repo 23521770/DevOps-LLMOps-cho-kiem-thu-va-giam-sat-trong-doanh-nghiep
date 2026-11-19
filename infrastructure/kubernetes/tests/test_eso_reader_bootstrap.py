@@ -2,7 +2,10 @@
 import json
 from pathlib import Path
 from unittest.mock import patch
-from . import test_rag_secret_bootstrap as base
+try:
+    from . import test_rag_secret_bootstrap as base
+except ImportError:
+    import test_rag_secret_bootstrap as base
 
 
 class ReaderBootstrapTests(base.RagSecretBootstrapTest):
