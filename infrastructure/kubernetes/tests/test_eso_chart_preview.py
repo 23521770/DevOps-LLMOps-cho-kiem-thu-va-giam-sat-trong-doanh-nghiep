@@ -85,6 +85,14 @@ class EsoPreviewTests(unittest.TestCase):
         role["rules"].append({"apiGroups": [""], "resources": ["secrets"], "verbs": ["get", "list"]})
         with self.assertRaises(ValueError): preview.inspect_documents(docs, contract)
 
+    def test_cluster_endpoint_slice_is_read_only(self):
+        docs, contract = fixture()
+        role = next(x for x in docs if x["kind"] == "ClusterRole")
+        rule = next(x for x in role["rules"] if x.get("resources") == ["endpointslices"])
+        self.assertEqual(set(rule["verbs"]), {"list", "watch"})
+        rule["verbs"].append("delete")
+        with self.assertRaises(ValueError): preview.inspect_documents(docs, contract)
+
     def test_binding_cannot_grant_cluster_admin_or_cross_namespace(self):
         original, contract = fixture()
         for field in ("role", "subject"):
