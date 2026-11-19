@@ -196,6 +196,40 @@ class EsoSyncTests(unittest.TestCase):
         c.allow_production=True
         with self.assertRaisesRegex(ValueError,'RBAC'): self.call('verify',p,c,'eso')
 
+    def test_rbac_repair_syncs_only_owned_cert_role(self):
+        p=fixture(); c=FakeArgo(p,'eso')
+        target=next(x for x in p['resources']['eso'] if sync.key(x)==sync.CERT_ROLE)
+        c.metadata[sync.key(target)]={'uid':'cert-role-uid','resourceVersion':'17','annotations':{'argocd.argoproj.io/tracking-id':'platform-external-secrets:rbac.authorization.k8s.io/ClusterRole:external-secrets/nt548-eso-dev-cert-metadata'}}
+        plan=self.call('plan',p,c,'eso-rbac')
+        self.assertEqual(plan['resource_count'],1); self.assertEqual(c.writes(),[])
+        self.call('apply',p,c,'eso-rbac',plan=plan)
+        spec=c.apps['platform-external-secrets']['operation']['sync']
+        self.assertEqual(spec['resources'],[target]); self.assertFalse(spec['prune'])
+        self.assertEqual(spec['revisions'],['2.15.0',REV,REV])
+
+    def test_rbac_repair_rejects_missing_or_foreign_tracking(self):
+        for metadata in (None, {'uid':'x','labels':{'app.kubernetes.io/instance':'platform-external-secrets'}}, {'uid':'x','annotations':{'argocd.argoproj.io/tracking-id':'other:rbac.authorization.k8s.io/ClusterRole:external-secrets/nt548-eso-dev-cert-metadata'}}):
+            p=fixture(); c=FakeArgo(p,'eso')
+            if metadata is not None: c.metadata[sync.CERT_ROLE]=metadata
+            with self.subTest(metadata=metadata),self.assertRaises(ValueError): self.call('plan',p,c,'eso-rbac')
+            self.assertEqual(c.writes(),[])
+
+    def test_rbac_repair_rejects_changed_uid_after_plan(self):
+        p=fixture(); c=FakeArgo(p,'eso')
+        c.metadata[sync.CERT_ROLE]={'uid':'old','resourceVersion':'17','annotations':{'argocd.argoproj.io/tracking-id':'platform-external-secrets:rbac.authorization.k8s.io/ClusterRole:external-secrets/nt548-eso-dev-cert-metadata'}}
+        plan=self.call('plan',p,c,'eso-rbac')
+        c.metadata[sync.CERT_ROLE]['uid']='new'
+        with self.assertRaisesRegex(ValueError,'Source/state'): self.call('apply',p,c,'eso-rbac',plan=plan)
+        self.assertEqual(c.writes(),[])
+
+    def test_rbac_repair_rejects_changed_resource_version(self):
+        p=fixture(); c=FakeArgo(p,'eso')
+        c.metadata[sync.CERT_ROLE]={'uid':'same','resourceVersion':'17','annotations':{'argocd.argoproj.io/tracking-id':'platform-external-secrets:rbac.authorization.k8s.io/ClusterRole:external-secrets/nt548-eso-dev-cert-metadata'}}
+        plan=self.call('plan',p,c,'eso-rbac')
+        c.metadata[sync.CERT_ROLE]['resourceVersion']='18'
+        with self.assertRaisesRegex(ValueError,'Source/state'): self.call('apply',p,c,'eso-rbac',plan=plan)
+        self.assertEqual(c.writes(),[])
+
     def test_provider_secret_or_binding_component_is_never_synced(self):
         p=fixture(); c=FakeArgo(p,'eso')
         with self.assertRaises(ValueError): self.call('plan',p,c,'binding')

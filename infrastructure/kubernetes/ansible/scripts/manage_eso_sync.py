@@ -13,8 +13,9 @@ import yaml
 import manage_eso_bootstrap as boot
 
 
-APPS = {"namespaces": "platform-namespaces", "eso": "platform-external-secrets"}
+APPS = {"namespaces": "platform-namespaces", "eso": "platform-external-secrets", "eso-rbac": "platform-external-secrets"}
 NAMESPACES = {"rag-dev": "dev", "rag-staging": "staging", "rag-production": "production", "external-secrets": "dev"}
+CERT_ROLE = ("rbac.authorization.k8s.io", "ClusterRole", "", "nt548-eso-dev-cert-metadata")
 
 
 def resource(obj):
@@ -58,7 +59,11 @@ def check_owner(meta, item, app):
     annotation = meta.get("annotations", {}).get("argocd.argoproj.io/tracking-id")
     labels = meta.get("labels", {})
     label = labels.get("argocd.argoproj.io/instance", labels.get("app.kubernetes.io/instance"))
-    boot.require(annotation == token if annotation else label == app, "Resource có owner khác hoặc chưa có Argo tracking: " + item["kind"] + "/" + item["name"])
+    tokens = {token}
+    if key(item) == CERT_ROLE and app == "platform-external-secrets":
+        # Argo điền destination namespace trong tracking ID của ClusterRole này.
+        tokens.add(app + ":" + item["group"] + "/" + item["kind"] + ":external-secrets/" + item["name"])
+    boot.require(annotation in tokens if annotation else label == app, "Resource có owner khác hoặc chưa có Argo tracking: " + item["kind"] + "/" + item["name"])
     return {"uid": meta["uid"], "tracking": annotation, "instance": label}
 
 
@@ -144,7 +149,7 @@ def verify_runtime(component, resources, run, can):
 
 
 def operate(action, component, payload, run=boot.kubectl, can=can_i, expected_source="", expected_state="", sync_sha="", bootstrap_sha="", wait_seconds=300):
-    boot.require(action in ("plan", "apply", "verify") and component in APPS, "Chỉ namespaces/eso; không nhận tên Application tùy ý hoặc binding dev.")
+    boot.require(action in ("plan", "apply", "verify") and component in APPS, "Chỉ namespaces/eso/eso-rbac; không nhận Application tùy ý hoặc binding dev.")
     boot.require(0 <= wait_seconds <= 600, "Wait phải trong 0..600 giây.")
     boot.require(set(payload) == {"bootstrap", "resources", "sync_helper_sha256"}, "Sai sync bundle schema.")
     bundle = payload["bootstrap"]
@@ -166,7 +171,7 @@ def operate(action, component, payload, run=boot.kubectl, can=can_i, expected_so
                         else boot.operate("verify", bundle, run=run, helper_sha=bootstrap_sha))
     wanted = [bundle["source_revision"]] if component == "namespaces" else ["2.15.0", bundle["source_revision"], bundle["source_revision"]]
     boot.require(revisions(app) == wanted, "Argo chưa compare đúng revision main; chờ refresh rồi Plan lại.")
-    resources = payload["resources"][component]
+    resources = payload["resources"]["eso" if component == "eso-rbac" else component]
     wanted_keys = {key(x) for x in resources}
     boot.require(len(resources) == (4 if component == "namespaces" else 38) and len(wanted_keys) == len(resources), "Sai/trùng số resource dự kiến.")
     if component == "namespaces":
@@ -183,16 +188,24 @@ def operate(action, component, payload, run=boot.kubectl, can=can_i, expected_so
         verify_runtime("namespaces", [], run, can)
     actual = app.get("status", {}).get("resources", [])
     boot.require(len(actual) == len(resources) and {key(x) for x in actual} == wanted_keys, "Resource inventory Argo khác bản render đã review.")
-    owners = [check_owner(metadata(run, item), item, app_name) for item in resources]
-    source_sha = boot.checksum({"bootstrap_source": bundle["source_sha256"], "sync_helper": sync_sha, "component": component, "resources": resources})
+    targets = [item for item in resources if key(item) == CERT_ROLE] if component == "eso-rbac" else resources
+    if component == "eso-rbac":
+        boot.require(len(targets) == 1, "Thiếu hoặc trùng ClusterRole cert đã review.")
+    metas = [metadata(run, item) for item in targets]
+    owners = [check_owner(meta, item, app_name) for meta, item in zip(metas, targets)]
+    if component == "eso-rbac":
+        boot.require(owners[0] is not None and bool(owners[0]["tracking"]), "ClusterRole cert cần tracking ID; không nhận object mới hoặc chỉ có label.")
+        boot.require(bool(metas[0].get("resourceVersion")), "ClusterRole cert thiếu resourceVersion; không thể kiểm thay đổi sau Plan.")
+        owners[0]["resourceVersion"] = metas[0]["resourceVersion"]
+    source_sha = boot.checksum({"bootstrap_source": bundle["source_sha256"], "sync_helper": sync_sha, "component": component, "resources": targets})
     state_sha = boot.checksum({"bootstrap": bootstrap_report["cluster_state_sha256"], "application_uid": app["metadata"]["uid"], "revisions": wanted, "resource_owners": owners})
     report = {"action": action, "component": component, "application": app_name, "status": "WOULD_SYNC_APPLICATION", "source_sha256": source_sha,
-              "cluster_state_sha256": state_sha, "source_revision": bundle["source_revision"], "resource_count": len(resources), "changed": False,
+              "cluster_state_sha256": state_sha, "source_revision": bundle["source_revision"], "resource_count": len(targets), "changed": False,
               "sync_requested": False, "prune": False, "force": False, "provider_secret_synced": False, "secret_value_read": False, "sts_verified": False}
     if action == "verify" or healthy(app):
         checks = verify_runtime(component, resources, run, can)
         return dict(report, status="SYNC_RUNTIME_VERIFIED", runtime_verified=True, **checks)
-    sync = {"prune": False, "resources": resources, "syncOptions": desired["spec"]["syncPolicy"]["syncOptions"], "syncStrategy": {"apply": {}}}
+    sync = {"prune": False, "resources": targets, "syncOptions": desired["spec"]["syncPolicy"]["syncOptions"], "syncStrategy": {"apply": {}}}
     sync.update({"revision": wanted[0]} if component == "namespaces" else {"revisions": wanted})
     operation = {"initiatedBy": {"username": "nt548-operator", "automated": False}, "sync": sync}
     fresh = read_app(run, desired)
