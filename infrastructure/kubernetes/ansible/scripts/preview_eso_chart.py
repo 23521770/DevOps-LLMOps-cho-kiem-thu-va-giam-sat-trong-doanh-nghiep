@@ -118,22 +118,17 @@ def inspect_documents(documents, contract):
 
 
 def inspect_bindings(documents):
-    require(len(documents) == 5 and all(x["metadata"].get("namespace") == "rag-dev" for x in documents), "Binding dev chỉ có năm objects trong rag-dev.")
+    require(len(documents) == 2 and all(x["metadata"].get("namespace") == "rag-dev" for x in documents), "Binding dev chỉ có hai objects trong rag-dev.")
     objects = {(x["kind"], x["metadata"]["name"]): x for x in documents}
-    expected = {("ServiceAccount", "eso-aws-reader"), ("Role", "eso-token-request"), ("RoleBinding", "eso-token-request"), ("SecretStore", "rag-aws-secrets-manager"), ("ExternalSecret", "rag-provider-credentials")}
+    expected = {("SecretStore", "rag-aws-secrets-manager"), ("ExternalSecret", "rag-provider-credentials")}
     require(set(objects) == expected, "Sai danh mục binding hoặc có Secret chứa giá trị trong nguồn.")
-    sa = objects[("ServiceAccount", "eso-aws-reader")]
-    require(sa.get("automountServiceAccountToken") is False and sa["metadata"]["annotations"].get("eks.amazonaws.com/role-arn") == "arn:aws:iam::682849160611:role/nt548-g5-eso-rag-dev-reader", "Danh tính AWS không đúng role dev.")
-    require(objects[("Role", "eso-token-request")]["rules"] == [{"apiGroups": [""], "resources": ["serviceaccounts/token"], "resourceNames": ["eso-aws-reader"], "verbs": ["create"]}], "TokenRequest phải chỉ đúng ServiceAccount reader.")
-    binding = objects[("RoleBinding", "eso-token-request")]
-    require(binding["roleRef"] == {"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": "eso-token-request"} and binding["subjects"] == [{"kind": "ServiceAccount", "name": "nt548-eso-dev", "namespace": "external-secrets"}], "RoleBinding TokenRequest sai chủ thể hoặc role.")
     store = objects[("SecretStore", "rag-aws-secrets-manager")]
-    require(store["apiVersion"] == "external-secrets.io/v1" and store["spec"]["provider"] == {"aws": {"service": "SecretsManager", "region": "ap-southeast-1", "auth": {"jwt": {"serviceAccountRef": {"name": "eso-aws-reader", "audiences": ["sts.amazonaws.com"]}}}}}, "SecretStore phải dùng JWT đúng audience; không dùng access key/fallback identity.")
+    require(store["apiVersion"] == "external-secrets.io/v1" and store["spec"]["provider"] == {"aws": {"service": "SecretsManager", "region": "ap-southeast-2", "auth": {"secretRef": {"accessKeyIDSecretRef": {"name": "eso-aws-dev-reader", "key": "access-key-id"}, "secretAccessKeySecretRef": {"name": "eso-aws-dev-reader", "key": "secret-access-key"}}}}}, "SecretStore phải dùng credential reader dev và region Sydney.")
     external = objects[("ExternalSecret", "rag-provider-credentials")]
     expected_spec = {"refreshInterval": "5m", "secretStoreRef": {"name": "rag-aws-secrets-manager", "kind": "SecretStore"}, "target": {"name": "rag-provider-credentials", "creationPolicy": "Owner", "deletionPolicy": "Retain"}, "data": [{"secretKey": "AWS_BEARER_TOKEN_BEDROCK", "remoteRef": {"key": "nt548/rag/dev/provider", "property": "AWS_BEARER_TOKEN_BEDROCK"}}]}
     require(external["apiVersion"] == "external-secrets.io/v1" and external["spec"] == expected_spec, "ExternalSecret phải chỉ đúng một trường dev; không dataFrom/template chứa giá trị.")
     require(external["metadata"]["annotations"].get("argocd.argoproj.io/sync-options") == "Prune=false,Delete=false", "Chưa bảo vệ vòng đời ExternalSecret Owner.")
-    return {"dev_binding_objects": len(documents), "token_request_account": "rag-dev/eso-aws-reader", "provider_values_in_git": False}
+    return {"dev_binding_objects": len(documents), "reader_secret": "rag-dev/eso-aws-dev-reader", "provider_values_in_git": False}
 
 
 def inspect_gitops(chart_documents, contract, binding_documents, bootstrap):
@@ -219,7 +214,7 @@ def main():
     documents = [x for x in yaml.safe_load_all(rendered + "\n---\n" + rbac) if x]
     binding_folder = ROOT / "gitops/platform/environments/dev"
     resources = yaml.safe_load((binding_folder / "kustomization.yaml").read_text())
-    require(set(resources) == {"apiVersion", "kind", "resources"} and resources["resources"] == ["eso-aws-reader.yaml", "eso-token-request-rbac.yaml", "rag-secret-store.yaml", "rag-provider-external-secret.yaml"], "Cấu hình dev có nguồn hoặc transform ngoài hợp đồng.")
+    require(set(resources) == {"apiVersion", "kind", "resources"} and resources["resources"] == ["rag-secret-store.yaml", "rag-provider-external-secret.yaml"], "Cấu hình dev có nguồn hoặc transform ngoài hợp đồng.")
     bindings = [obj for name in resources["resources"] for obj in yaml.safe_load_all((binding_folder / name).read_text()) if obj]
     bootstrap = {stem + "-" + kind: yaml.safe_load((ROOT / "gitops/bootstrap" / (stem + "-" + kind + ".yaml")).read_text()) for stem in ("external-secrets", "rag-dev-secrets") for kind in ("application", "project")}
     report = {"status": "LOCAL_PREVIEW_PASS", "chart_version": metadata["version"], "kubernetes_version_for_render": contract["kubernetesVersion"], **inspect_documents(documents, contract), **inspect_bindings(bindings), **inspect_gitops(documents, contract, bindings, bootstrap), "cluster_changed": False, "aws_calls": False, "runtime_verified": False}

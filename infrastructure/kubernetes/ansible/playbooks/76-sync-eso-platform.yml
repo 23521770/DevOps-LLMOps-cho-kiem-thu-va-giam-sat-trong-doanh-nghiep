@@ -1,0 +1,83 @@
+---
+# Chỉ gửi operation cho Argo; không apply trực tiếp Namespace/workload/Secret.
+- import_playbook: 00-preflight.yml
+
+- name: Plan, Sync hoặc Verify namespaces và chart ESO qua Argo CD
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  vars:
+    eso_sync_action: plan
+    eso_sync_component: namespaces
+    eso_sync_expected_source_sha: ''
+    eso_sync_expected_state_sha: ''
+    eso_sync_wait_seconds: 300
+    eso_bootstrap_source: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/manage_eso_bootstrap.py', rstrip=False) }}"
+    eso_sync_source: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/manage_eso_sync.py', rstrip=False) }}"
+  tasks:
+    - name: Chặn component ngoài phạm vi, check mode hoặc Apply thiếu hash Plan
+      ansible.builtin.assert:
+        that:
+          - not ansible_check_mode
+          - groups['control_plane'] | length == 1
+          - eso_sync_action in ['plan', 'apply', 'verify']
+          - eso_sync_component in ['namespaces', 'eso']
+          - eso_sync_action != 'apply' or eso_sync_expected_source_sha is match('^[a-f0-9]{64}$')
+          - eso_sync_action != 'apply' or eso_sync_expected_state_sha is match('^[a-f0-9]{64}$')
+        quiet: true
+
+    - name: Render và kiểm chart cùng RBAC trên laptop, không gọi AWS
+      ansible.builtin.command:
+        argv: ['{{ ansible_playbook_python }}', '{{ playbook_dir }}/../scripts/preview_eso_chart.py']
+      delegate_to: localhost
+      become: false
+      changed_when: false
+
+    - name: Chuẩn bị bundle nguồn main và danh tính resource, không chuyển Secret data
+      ansible.builtin.command:
+        argv: ['{{ ansible_playbook_python }}', '{{ playbook_dir }}/../scripts/manage_eso_sync.py', --prepare]
+      delegate_to: localhost
+      become: false
+      register: eso_sync_bundle
+      changed_when: false
+      no_log: true
+
+    - name: Kiểm guard và điều phối operation qua Application
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - |
+            import hashlib, sys, types
+            bootstrap_source = {{ eso_bootstrap_source | to_json }}
+            sync_source = {{ eso_sync_source | to_json }}
+            module = types.ModuleType('manage_eso_bootstrap')
+            exec(bootstrap_source, module.__dict__)
+            sys.modules['manage_eso_bootstrap'] = module
+            exec(sync_source, {'__name__': '__main__', '_bootstrap_source_sha': hashlib.sha256(bootstrap_source.replace('\r\n', '\n').encode()).hexdigest(), '_sync_source_sha': hashlib.sha256(sync_source.replace('\r\n', '\n').encode()).hexdigest()})
+          - --action
+          - '{{ eso_sync_action }}'
+          - --component
+          - '{{ eso_sync_component }}'
+          - --expected-source-sha
+          - '{{ eso_sync_expected_source_sha }}'
+          - --expected-state-sha
+          - '{{ eso_sync_expected_state_sha }}'
+          - --wait-seconds
+          - '{{ eso_sync_wait_seconds | string }}'
+        stdin: '{{ eso_sync_bundle.stdout }}'
+      register: eso_sync_result
+      changed_when: "(eso_sync_result.stdout | default('{}', true) | from_json).changed | default(false)"
+      failed_when: false
+      no_log: true
+
+    - name: Hiển thị kết quả metadata và giới hạn kiểm chứng
+      ansible.builtin.debug:
+        msg: "{{ eso_sync_result.stdout | default('{}', true) | from_json }}"
+
+    - name: Dừng khi lỗi hoặc chưa biết chắc operation đã nhận
+      ansible.builtin.assert:
+        that: eso_sync_result.rc == 0
+        fail_msg: 'Chưa đạt; đọc Argo/Verify để đối soát, không tự force, prune hoặc gửi lại Sync.'
+        quiet: true

@@ -30,7 +30,6 @@ class FakeKube:
         self.fail_write = None
         self.after_write = None
         self.crd_exists = False
-        self.issuer = bootstrap.ISSUER
         self.dry_run_error = False
         for doc in payload["manifests"][:2]:
             self.put(doc)
@@ -47,8 +46,6 @@ class FakeKube:
         self.calls.append((args, copy.deepcopy(payload)))
         if '--raw=/readyz' in args:
             return 'ok'
-        if '--raw=/.well-known/openid-configuration' in args:
-            return json.dumps({'issuer': self.issuer})
         if args[:2] == ['get', 'nodes']:
             return json.dumps({'items': [{'metadata': {'name': name}, 'status': {'conditions': [{'type': 'Ready', 'status': 'True'}]}} for name in ('control-plane', 'worker-1', 'worker-2')]})
         if args[:3] == ['get', 'crd', 'appprojects.argoproj.io']:
@@ -192,12 +189,11 @@ class EsoBootstrapTests(unittest.TestCase):
             bootstrap.operate('verify', payload, run=kube, helper_sha=HELPER_SHA)
         self.assertEqual(kube.writes(), [])
 
-    def test_issuer_or_bundle_scope_drift_is_blocked(self):
-        for kind in ('issuer', 'extra', 'repo', 'auto'):
+    def test_bundle_scope_drift_is_blocked(self):
+        for kind in ('extra', 'repo', 'auto'):
             payload = bundle()
             kube = FakeKube(payload)
-            if kind == 'issuer': kube.issuer = 'https://kubernetes.default.svc.cluster.local'
-            elif kind == 'extra': payload['manifests'].append(copy.deepcopy(payload['manifests'][0]))
+            if kind == 'extra': payload['manifests'].append(copy.deepcopy(payload['manifests'][0]))
             elif kind == 'repo': payload['manifests'][1]['spec']['source']['repoURL'] = 'git@github.com:other/repo.git'
             else: payload['manifests'][1]['spec']['syncPolicy']['automated'] = {}
             with self.subTest(kind=kind), self.assertRaises(ValueError): self.plan(payload, kube)
@@ -218,7 +214,7 @@ class EsoBootstrapTests(unittest.TestCase):
         report = bootstrap.prepare(ROOT, read, HELPER_SHA)
         self.assertFalse(report['source_published'])
         self.assertEqual(report['unpublished_paths'], [changed])
-        self.assertEqual(sum(x[0] == 'show' for x in calls), 17)
+        self.assertEqual(sum(x[0] == 'show' for x in calls), len(bootstrap.SOURCE_FILES))
 
 
 if __name__ == '__main__':
