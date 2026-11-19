@@ -56,7 +56,8 @@ jobs:
   bash:
     name: Bash and Ansible offline checks
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # Bộ fixture đôi khi vượt 10 phút trên runner; giữ đủ test và có giới hạn.
+    timeout-minutes: 15
     defaults:
       run:
         shell: bash

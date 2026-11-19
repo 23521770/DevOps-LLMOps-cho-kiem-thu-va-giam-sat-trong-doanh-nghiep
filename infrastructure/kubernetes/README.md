@@ -1220,6 +1220,8 @@ Playbook chạy preview chart local, kiểm contract SecretStore reader Sydney, 
 
 Cert controller ESO 2.15.0 dùng informer EndpointSlice ở phạm vi cluster. RBAC phụ trợ cho service account cert chỉ cấp `list`/`watch` EndpointSlice; quyền này cho thấy metadata mạng toàn cluster nhưng không cho sửa EndpointSlice hoặc đọc Secret toàn cluster. Verify kiểm cả quyền được phép và quyền bị từ chối; render local không chứng minh controller đã Ready.
 
+Nếu chỉ cần sửa quyền cert, playbook 76 hỗ trợ `eso_sync_component=eso-rbac`: Plan vẫn kiểm nguồn Git, inventory đủ 38 object và namespace, nhưng operation chỉ chứa ClusterRole `nt548-eso-dev-cert-metadata` đã có tracking ID chính xác. Apply cần hai SHA từ Plan; Verify vẫn kiểm ba Deployment, 20 CRD và RBAC. Không nhận object chưa có tracking, không prune/force, không Sync CRD hoặc Secret. Chạy lại Plan nếu source hoặc trạng thái đổi; không tự retry khi kết quả gửi operation không chắc chắn.
+
 Đọc `operations` của cả sáu object, `source_sha256`, `cluster_state_sha256`, và `source_published`. `CREATE/UPDATE` trong Plan chỉ là dự kiến; `changed=false`, `sync_requested=false`. Bootstrap cần được đưa qua review Git trước. Nếu source đổi, helper đổi hoặc object bootstrap đổi spec/UID thì phải Plan lại. Status Argo thay đổi đơn thuần không làm hash Plan hết hiệu lực.
 
 Sau khi source đã publish, chạy lại Plan, review rồi được duyệt Apply riêng mới dùng:

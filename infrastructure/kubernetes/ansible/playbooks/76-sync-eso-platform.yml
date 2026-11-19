@@ -22,7 +22,7 @@
           - not ansible_check_mode
           - groups['control_plane'] | length == 1
           - eso_sync_action in ['plan', 'apply', 'verify']
-          - eso_sync_component in ['namespaces', 'eso']
+          - eso_sync_component in ['namespaces', 'eso', 'eso-rbac']
           - eso_sync_action != 'apply' or eso_sync_expected_source_sha is match('^[a-f0-9]{64}$')
           - eso_sync_action != 'apply' or eso_sync_expected_state_sha is match('^[a-f0-9]{64}$')
         quiet: true
