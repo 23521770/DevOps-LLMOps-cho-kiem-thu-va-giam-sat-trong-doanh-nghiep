@@ -133,7 +133,7 @@ def verify(runner, folder):
     out = folder/('verify-'+uuid.uuid4().hex+'.tfplan')
     runner.tf('plan','-input=false','-no-color','-lock-timeout=60s','-out='+str(out),log=folder/(out.name+'.txt'))
     require(not inspect_plan(json.loads(runner.tf('show','-json',str(out)))), 'AWS/state còn drift.')
-    return {'status':'AWS_NO_CHANGE','credential_created':False}
+    return {'status':'AWS_NO_CHANGE','credential_creation_attempted':False}
 
 
 def main():
