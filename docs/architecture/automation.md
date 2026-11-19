@@ -8,6 +8,8 @@ Yêu cầu của người dùng ngày 21/10 được ghi thành quy ước trong
 
 ## 1. Điểm gọi và các lớp thực thi
 
+Reader ESO Sydney có runner Plan/Apply/Verify riêng trong `infrastructure/terraform/enviroment/eso-reader-sydney/scripts/`; key provisioning/verify và bootstrap Secret thuộc Ansible Kubernetes. Chưa có route `ops.ps1` cho workflow WSL/plan-dir này, không coi mã nguồn là bằng chứng triển khai; chi tiết và giới hạn ở README domain.
+
 | Lớp | Nơi đặt | Trách nhiệm | Owner |
 |---|---|---|---|
 | Điểm gọi theo công việc | `ops.ps1` ở gốc | Help, chọn đúng entrypoint, chuyển tham số và giữ exit code; không chứa logic tạo tài nguyên | Vân, Lân review cloud/state/key |

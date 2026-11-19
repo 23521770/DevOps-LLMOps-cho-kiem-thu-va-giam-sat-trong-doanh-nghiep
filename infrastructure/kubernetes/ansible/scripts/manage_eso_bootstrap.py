@@ -16,15 +16,13 @@ import yaml
 
 REPO = "git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git"
 HTTPS_REPO = "https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git"
-ISSUER = "https://nt548-g5-oidc-public-682849160611-a7c9.s3.ap-southeast-1.amazonaws.com"
 STEMS = ("namespaces", "external-secrets", "rag-dev-secrets")
 BOOTSTRAP_FILES = tuple(f"gitops/bootstrap/{stem}-{kind}.yaml" for stem in STEMS for kind in ("project", "application"))
 SOURCE_FILES = BOOTSTRAP_FILES + (
     "gitops/platform/namespaces/kustomization.yaml", "gitops/platform/namespaces/namespaces.yaml",
     "gitops/platform/external-secrets/chart-source.json", "gitops/platform/external-secrets/values.yaml",
     "gitops/platform/external-secrets/rbac/kustomization.yaml", "gitops/platform/external-secrets/rbac/cert-controller.yaml",
-    "gitops/platform/environments/dev/kustomization.yaml", "gitops/platform/environments/dev/eso-aws-reader.yaml",
-    "gitops/platform/environments/dev/eso-token-request-rbac.yaml", "gitops/platform/environments/dev/rag-secret-store.yaml",
+    "gitops/platform/environments/dev/kustomization.yaml", "gitops/platform/environments/dev/rag-secret-store.yaml",
     "gitops/platform/environments/dev/rag-provider-external-secret.yaml",
 )
 MANAGER = "nt548-gitops-bootstrap"
@@ -69,6 +67,9 @@ def prepare(root, read_git, helper_sha):
         path = root / name
         require(path.is_file() and not path.is_symlink(), "Thiếu source hoặc là symlink: " + name)
         files[name] = path.read_text().replace("\r\n", "\n")
+    store = yaml.safe_load(files["gitops/platform/environments/dev/rag-secret-store.yaml"])
+    expected_provider = {"aws": {"service": "SecretsManager", "region": "ap-southeast-2", "auth": {"secretRef": {"accessKeyIDSecretRef": {"name": "eso-aws-dev-reader", "key": "access-key-id"}, "secretAccessKeySecretRef": {"name": "eso-aws-dev-reader", "key": "secret-access-key"}}}}}
+    require(store.get("spec", {}).get("provider") == expected_provider, "SecretStore không khớp contract reader dev Sydney.")
     require(read_git("remote", "get-url", "origin").strip() in (REPO, HTTPS_REPO), "Sai repository origin; không dùng repo đồ án khác.")
     remote = read_git("ls-remote", "origin", "refs/heads/main").split()
     require(len(remote) == 2 and re.fullmatch(r"[a-f0-9]{40}", remote[0]) and remote[1] == "refs/heads/main", "Không xác định được remote main.")
@@ -141,7 +142,6 @@ def operate(action, bundle, run=kubectl, expected_source="", expected_state="", 
     require(run(["get", "--raw=/readyz"]).strip() == "ok", "API chưa ready.")
     nodes = json.loads(run(["get", "nodes", "-o", "json"]))["items"]
     require({x["metadata"]["name"] for x in nodes} == {"control-plane", "worker-1", "worker-2"} and all(any(c["type"] == "Ready" and c["status"] == "True" for c in x["status"]["conditions"]) for x in nodes), "Cần đúng ba Node Ready.")
-    require(json.loads(run(["get", "--raw=/.well-known/openid-configuration"]))["issuer"] == ISSUER, "Issuer migration chưa đạt.")
     crd = json.loads(run(["get", "crd", "appprojects.argoproj.io", "-o", "json"]))
     schema = next(x for x in crd["spec"]["versions"] if x["name"] == "v1alpha1")["schema"]["openAPIV3Schema"]["properties"]["spec"]["properties"]
     require(schema["clusterResourceWhitelist"]["items"]["properties"].get("name", {}).get("type") == "string", "AppProject CRD thiếu whitelist theo tên.")
@@ -202,7 +202,8 @@ def main():
     parser.add_argument("--expected-state-sha", default="")
     args = parser.parse_args()
     source = sys.orig_argv[2] if "-c" in sys.orig_argv[:2] else Path(__file__).read_text()
-    helper_sha = hashlib.sha256(source.encode()).hexdigest()
+    # WSL đọc text chuẩn hóa CRLF; nội dung truyền qua Ansible có thể giữ CRLF.
+    helper_sha = hashlib.sha256(source.replace('\r\n', '\n').encode()).hexdigest()
     if args.prepare:
         root = Path(__file__).resolve().parents[4]
         report = prepare(root, git_reader(root), helper_sha)

@@ -26,7 +26,7 @@ crds:
   createPushSecret: false
   unsafeServeV1Beta1: false
 
-# TokenRequest sẽ cấp riêng cho đúng ServiceAccount ở bước kết nối AWS.
+# Reader dev dùng credential riêng; không cấp TokenRequest cho controller.
 rbac:
   serviceAccountTokenCreate: false
   leaderElection:

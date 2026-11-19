@@ -1205,7 +1205,7 @@ Ba cặp bootstrap dùng chung đúng file nguồn hiện có:
 |---|---|
 | `nt548-platform-namespaces` / `platform-namespaces` | Giữ ba namespace ứng dụng, bổ sung `external-secrets`; không tạo Namespace bằng helper |
 | `nt548-platform-external-secrets` / `platform-external-secrets` | Render chart upstream 2.15.0, values và RBAC phụ trợ rồi cài ba Deployment ESO |
-| `nt548-platform-rag-dev-secrets` / `platform-rag-dev-secrets` | Áp dụng ServiceAccount/TokenRequest RBAC/SecretStore/ExternalSecret tại dev khi đến cổng kết nối AWS |
+| `nt548-platform-rag-dev-secrets` / `platform-rag-dev-secrets` | Áp dụng SecretStore/ExternalSecret tại dev khi đến cổng kết nối AWS; credential reader bootstrap do Ansible sở hữu |
 
 Ansible sở hữu sáu object bootstrap trong `argocd`. Namespace/workload/RBAC bên trong Application vẫn do Argo quản lý. Playbook 60 và 75 tái sử dụng cùng file namespaces và field manager, không sinh thêm nguồn cấu hình Namespace.
 
@@ -1216,7 +1216,7 @@ ansible-playbook infrastructure/kubernetes/ansible/playbooks/75-bootstrap-eso-ap
   -e eso_bootstrap_action=plan
 ```
 
-Playbook chạy lại preview chart local, so nội dung **17 file GitOps** với commit `origin/main` đọc từ remote, rồi kiểm API/ba Node/issuer, CRD AppProject có whitelist tên, owner và server-side dry-run. Source ở main chưa đủ/khác local thì Plan vẫn in `source_published=false` và danh sách file cần review; Apply/Verify bị chặn. Đây không phải lỗi SSH hay dấu hiệu ESO đang chạy. Với worktree tạo bằng Windows, helper tự dùng Git Windows trong WSL để tránh lỗi `gitdir C:/...`; không sửa file `.git`. Git fetch chỉ lấy commit còn thiếu về laptop, không push hoặc đổi nhánh.
+Playbook chạy preview chart local, kiểm contract SecretStore reader Sydney, so nội dung các file GitOps với commit `origin/main` đọc từ remote, rồi kiểm API/ba Node, CRD AppProject có whitelist tên, owner và server-side dry-run. Luồng reader Sydney không dùng issuer OIDC cũ; xem [runbook reader](../terraform/enviroment/eso-reader-sydney/README.md). Source ở main chưa đủ/khác local thì Plan vẫn in `source_published=false` và danh sách file cần review; Apply/Verify bị chặn. Đây không phải lỗi SSH hay dấu hiệu ESO đang chạy. Với worktree tạo bằng Windows, helper tự dùng Git Windows trong WSL để tránh lỗi `gitdir C:/...`; không sửa file `.git`. Git fetch chỉ lấy commit còn thiếu về laptop, không push hoặc đổi nhánh.
 
 Đọc `operations` của cả sáu object, `source_sha256`, `cluster_state_sha256`, và `source_published`. `CREATE/UPDATE` trong Plan chỉ là dự kiến; `changed=false`, `sync_requested=false`. Bootstrap cần được đưa qua review Git trước. Nếu source đổi, helper đổi hoặc object bootstrap đổi spec/UID thì phải Plan lại. Status Argo thay đổi đơn thuần không làm hash Plan hết hiệu lực.
 
@@ -1240,7 +1240,7 @@ ansible-playbook infrastructure/kubernetes/ansible/playbooks/75-bootstrap-eso-ap
   -e eso_bootstrap_action=verify
 ```
 
-`BOOTSTRAP_VERIFIED` chỉ chứng minh sáu object bootstrap đúng nguồn và owner. Nó không chứng minh Namespace ESO đã có, chart được cài hay Secret đã đồng bộ. Sau đó mới review/Sync `platform-namespaces`, cài/Verify `platform-external-secrets`; giữ `platform-rag-dev-secrets` chưa Sync đến cổng STS/giá trị giả/handoff. Automation Sync và Verify runtime/STS còn phải bổ sung trước khi chạy quy trình đó; không dùng kết quả bootstrap để đóng SEC-02. Tài liệu Argo về [manual Sync và nguồn Application](https://argo-cd.readthedocs.io/en/stable/user-guide/application-specification/), [SSA và bảo vệ shared resource](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/).
+`BOOTSTRAP_VERIFIED` chỉ chứng minh sáu object bootstrap đúng nguồn và owner. Nó không chứng minh Namespace ESO đã có, chart được cài hay Secret đã đồng bộ. Sau đó mới review/Sync `platform-namespaces`, cài/Verify `platform-external-secrets`; giữ `platform-rag-dev-secrets` chưa Sync đến cổng kiểm quyền/giá trị giả/handoff. Playbook 76 điều phối Sync namespaces/chart, không Sync binding dev; Verify runtime chưa chứng minh STS. Không dùng kết quả bootstrap để đóng SEC-02. Tài liệu Argo về [manual Sync và nguồn Application](https://argo-cd.readthedocs.io/en/stable/user-guide/application-specification/), [SSA và bảo vệ shared resource](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/).
 
 Lỗi trả exit 1, xem thông báo metadata; không bật dump Secret. Chạy lại khi đã đúng không ghi thêm. Fixtures chạy Git/kubectl giả, gồm owner/source drift, dry-run failure, race/state hash, Apply/Verify/rerun và timeout chưa rõ kết quả:
 

@@ -36,20 +36,20 @@ class EsoPreviewTests(unittest.TestCase):
         return [obj for name in resources for obj in yaml.safe_load_all((directory / name).read_text()) if obj]
 
     def test_dev_binding_source_has_scoped_auth_and_no_secret_value(self):
-        self.assertEqual(preview.inspect_bindings(self.binding_source())["dev_binding_objects"], 5)
+        self.assertEqual(preview.inspect_bindings(self.binding_source())["dev_binding_objects"], 2)
 
-    def test_dev_binding_rejects_unrestricted_token_request(self):
+    def test_dev_binding_rejects_wrong_reader_secret(self):
         docs = self.binding_source()
-        next(x for x in docs if x["kind"] == "Role")["rules"][0].pop("resourceNames")
+        next(x for x in docs if x["kind"] == "SecretStore")["spec"]["provider"]["aws"]["auth"]["secretRef"]["accessKeyIDSecretRef"]["name"] = "admin-credentials"
         with self.assertRaises(ValueError): preview.inspect_bindings(docs)
 
-    def test_dev_binding_rejects_wrong_account_audience_or_production_key(self):
-        for kind in ("account", "audience", "key"):
+    def test_dev_binding_rejects_wrong_region_identity_or_production_key(self):
+        for kind in ("region", "identity", "key"):
             docs = self.binding_source()
-            if kind == "account":
-                next(x for x in docs if x["kind"] == "ServiceAccount")["metadata"]["annotations"]["eks.amazonaws.com/role-arn"] = "arn:aws:iam::999999999999:role/other"
-            elif kind == "audience":
-                next(x for x in docs if x["kind"] == "SecretStore")["spec"]["provider"]["aws"]["auth"]["jwt"]["serviceAccountRef"]["audiences"] = ["kubernetes"]
+            if kind == "region":
+                next(x for x in docs if x["kind"] == "SecretStore")["spec"]["provider"]["aws"]["region"] = "ap-southeast-1"
+            elif kind == "identity":
+                next(x for x in docs if x["kind"] == "SecretStore")["spec"]["provider"]["aws"]["auth"] = {}
             else:
                 next(x for x in docs if x["kind"] == "ExternalSecret")["spec"]["data"][0]["remoteRef"]["key"] = "nt548/rag/production/provider"
             with self.subTest(kind=kind), self.assertRaises(ValueError): preview.inspect_bindings(docs)
