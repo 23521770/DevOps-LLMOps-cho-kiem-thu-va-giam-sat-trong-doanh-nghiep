@@ -24,3 +24,18 @@ Sau Verify IAM, `create_eso_reader_key.py --file <FILE_MOI> --aws-cli <AWS_CLI>`
 Khi xoay, tạo key/file mới, Verify danh tính/DescribeSecret, Plan/Apply/Verify Secret bootstrap, rồi kiểm SecretStore/ExternalSecret Ready và ứng dụng trước khi người vận hành thu hồi key cũ riêng. Không xóa hoặc vô hiệu hóa key cũ tự động; retirement và cleanup file rõ sau bàn giao chưa tự động hóa, cần đối soát IAM. IAM tối đa hai access key; hết slot thì dừng review. Không sử dụng credential admin cho ESO. Key reader dài hạn cần rotation, RBAC, bảo vệ etcd/backups và giám sát.
 
 Hướng dẫn chưa chứng minh ESO, AWS permission hay Bedrock hoạt động. Chưa có route `ops.ps1` vì runner sử dụng plan-dir và thao tác WSL riêng; không tạo route placeholder trước khi có wrapper/test tương ứng.
+
+## Thử phiên bản Secret giả cho ESO
+
+`scripts/smoke_secret_value.py` chỉ tạo chuỗi giả cố định cho key `AWS_BEARER_TOKEN_BEDROCK`, không nhận API key thật. Terraform giữ metadata AWS; người vận hành chạy script ở WSL để quản lý **giá trị thử**, sau Plan riêng. Plan kiểm STS đúng account, đúng Secret Sydney, không bị xóa và không có bất kỳ version nào; Apply kiểm lại, yêu cầu SHA từ Plan và chỉ tạo một version giả. Verify đọc đúng version ID để so sánh kín, không in giá trị. Không coi Verify là ESO đã đồng bộ hoặc Bedrock đã chạy. Các API Secrets Manager có thể phát sinh chi phí.
+
+```bash
+python3 infrastructure/terraform/enviroment/eso-reader-sydney/scripts/smoke_secret_value.py --action plan --aws-cli '<DUONG_DAN_AWS_CLI>' --aws-profile nt548-new
+# Chỉ sau khi review Plan, truyền đúng SHA kết quả; người vận hành chạy Apply.
+python3 infrastructure/terraform/enviroment/eso-reader-sydney/scripts/smoke_secret_value.py --action apply --aws-cli '<DUONG_DAN_AWS_CLI>' --aws-profile nt548-new --plan-sha '<PLAN_SHA>'
+python3 infrastructure/terraform/enviroment/eso-reader-sydney/scripts/smoke_secret_value.py --action verify --aws-cli '<DUONG_DAN_AWS_CLI>' --aws-profile nt548-new --version-id '<VERSION_ID>'
+```
+
+Exit 0 khi từng action đạt. Nếu Secret đã có version, source/Plan đổi, hoặc Apply lỗi/timeout thì dừng, đối soát version trước khi quyết định; không retry hay xóa tự động. Kiểm tra lại trước ghi giảm rủi ro nhưng không khóa được trường hợp một người khác ghi đồng thời. Việc thay giá trị thử bằng key thật và xoay key là quy trình riêng chưa triển khai bằng script này.
+
+Kiểm thử CLI giả: `python3 -m unittest discover -s infrastructure/terraform/enviroment/eso-reader-sydney/tests -v`. Không chạy AWS trong tests.

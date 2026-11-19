@@ -17,6 +17,7 @@ Trong terminal PowerShell 7 có thể viết ngắn `./ops.ps1 help`. Các ví d
 | Bạn muốn làm gì? | Lệnh từ gốc repo | Chạy ở đâu / tác động |
 |---|---|---|
 | Plan IAM reader ESO dev | `python3 infrastructure/terraform/enviroment/eso-reader-sydney/scripts/manage_reader.py --action plan --aws-cli /usr/local/bin/aws` | Ubuntu WSL; STS và Terraform plan, có S3 lock; xem [hướng dẫn](../infrastructure/terraform/enviroment/eso-reader-sydney/README.md) |
+| Thử giá trị giả cho ESO dev | `python3 infrastructure/terraform/enviroment/eso-reader-sydney/scripts/smoke_secret_value.py --action plan --aws-cli /usr/local/bin/aws` | Ubuntu WSL; Plan chỉ đọc, Apply tạo một version giả trên AWS; xem [hướng dẫn](../infrastructure/terraform/enviroment/eso-reader-sydney/README.md#thử-phiên-bản-secret-giả-cho-eso) |
 | Kiểm công cụ cho Terraform | `pwsh -File ./ops.ps1 check -Scope Bootstrap` | Laptop; chỉ lệnh version |
 | Tạo mẫu inputs S3 state | `pwsh -File ./ops.ps1 state prepare` | Laptop; tạo file local nếu thiếu |
 | Kết nối state đã có trên máy mới | `pwsh -File ./ops.ps1 state connect` | Laptop; init backend và kiểm AWS/plan |

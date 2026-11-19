@@ -1246,6 +1246,21 @@ ansible-playbook infrastructure/kubernetes/ansible/playbooks/75-bootstrap-eso-ap
 
 `BOOTSTRAP_VERIFIED` chỉ chứng minh sáu object bootstrap đúng nguồn và owner. Nó không chứng minh Namespace ESO đã có, chart được cài hay Secret đã đồng bộ. Sau đó mới review/Sync `platform-namespaces`, cài/Verify `platform-external-secrets`; giữ `platform-rag-dev-secrets` chưa Sync đến cổng kiểm quyền/giá trị giả/handoff. Playbook 76 điều phối Sync namespaces/chart, không Sync binding dev; Verify runtime chưa chứng minh STS. Không dùng kết quả bootstrap để đóng SEC-02. Tài liệu Argo về [manual Sync và nguồn Application](https://argo-cd.readthedocs.io/en/stable/user-guide/application-specification/), [SSA và bảo vệ shared resource](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/).
 
+## 27. Sync binding ESO dev
+
+**Owner:** Phúc; Lân review quyền. [Playbook 78](ansible/playbooks/78-sync-eso-dev-binding.yml) có Plan, Apply và Verify riêng cho đúng `SecretStore/rag-aws-secrets-manager` và `ExternalSecret/rag-provider-credentials` qua Application `platform-rag-dev-secrets`. Plan kiểm source đã publish trên main, ESO Healthy, bootstrap reader đúng owner, inventory và Secret đích chưa tồn tại. Apply yêu cầu hai SHA từ Plan; không force/prune. Nếu gửi operation không chắc chắn, đối soát Argo trước, không tự retry.
+
+Sau khi xác nhận nguồn AWS đã có giá trị thử, từ phiên WSL/inventory đã chuẩn bị:
+
+```bash
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/78-sync-eso-dev-binding.yml -e binding_action=plan
+# Sau review và chấp thuận Plan, truyền hai SHA từ kết quả:
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/78-sync-eso-dev-binding.yml -e binding_action=apply -e binding_source_sha='<SOURCE_SHA>' -e binding_state_sha='<STATE_SHA>'
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/78-sync-eso-dev-binding.yml -e binding_action=verify
+```
+
+Verify kiểm hai điều kiện Ready, owner UID và so sánh kín data của Secret đích với giá trị giả cố định; không in data và không gọi Bedrock. Đây là kiểm thử giá trị giả, chưa chứng minh key thật hoặc ứng dụng RAG chạy. Exit 0 khi action đạt; Plan `changed=false`, Apply gửi operation và Verify đọc riêng. Nếu secret đích đã tồn tại trước Sync, dừng để đối soát owner. Kiểm fixture không cloud: `python3 -m unittest infrastructure.kubernetes.tests.test_eso_binding -v`.
+
 Lỗi trả exit 1, xem thông báo metadata; không bật dump Secret. Chạy lại khi đã đúng không ghi thêm. Fixtures chạy Git/kubectl giả, gồm owner/source drift, dry-run failure, race/state hash, Apply/Verify/rerun và timeout chưa rõ kết quả:
 
 ```bash
