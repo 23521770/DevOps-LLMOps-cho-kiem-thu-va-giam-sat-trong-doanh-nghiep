@@ -94,6 +94,7 @@ class FakeArgo:
     def can(self,args):
         self.can_calls.append(args)
         assert not any('--resource-name' in x for x in args)
+        if 'endpointslices.discovery.k8s.io' in args: return args[0] in ('list', 'watch')
         if 'rag-production' in args: return self.allow_production
         if '--all-namespaces' in args or '--subresource=token' in args: return False
         if any('cert-controller' in x for x in args): return 'external-secrets' in args
@@ -190,7 +191,7 @@ class EsoSyncTests(unittest.TestCase):
         p=fixture(); c=FakeArgo(p,'eso'); c.make_healthy('eso')
         result=self.call('verify',p,c,'eso')
         self.assertEqual(result['ready_deployments'],3); self.assertEqual(result['established_crds'],20)
-        self.assertEqual(result['rbac_impersonation_checks'],6); self.assertFalse(result['sts_verified'])
+        self.assertEqual(result['rbac_impersonation_checks'],10); self.assertFalse(result['sts_verified'])
         self.assertEqual(c.writes(),[])
         c.allow_production=True
         with self.assertRaisesRegex(ValueError,'RBAC'): self.call('verify',p,c,'eso')

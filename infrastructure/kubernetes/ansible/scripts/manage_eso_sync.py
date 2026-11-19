@@ -133,10 +133,14 @@ def verify_runtime(component, resources, run, can):
         (["create", "serviceaccounts/eso-aws-reader", "--subresource=token", "-n", "rag-dev", main], False),
         (["get", "secrets/nt548-eso-dev-webhook", "-n", "external-secrets", cert], True),
         (["get", "secrets", "-n", "rag-dev", cert], False),
+        (["list", "endpointslices.discovery.k8s.io", "--all-namespaces", cert], True),
+        (["watch", "endpointslices.discovery.k8s.io", "--all-namespaces", cert], True),
+        (["patch", "endpointslices.discovery.k8s.io", "--all-namespaces", cert], False),
+        (["list", "secrets", "--all-namespaces", cert], False),
     ]
     for args, expected in checks:
         boot.require(can(args) == expected, "RBAC impersonation không đúng giới hạn dự kiến.")
-    return {"ready_deployments": 3, "established_crds": 20, "rbac_impersonation_checks": 6, "sts_verified": False}
+    return {"ready_deployments": 3, "established_crds": 20, "rbac_impersonation_checks": len(checks), "sts_verified": False}
 
 
 def operate(action, component, payload, run=boot.kubectl, can=can_i, expected_source="", expected_state="", sync_sha="", bootstrap_sha="", wait_seconds=300):

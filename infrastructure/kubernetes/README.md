@@ -1218,6 +1218,8 @@ ansible-playbook infrastructure/kubernetes/ansible/playbooks/75-bootstrap-eso-ap
 
 Playbook chạy preview chart local, kiểm contract SecretStore reader Sydney, so nội dung các file GitOps với commit `origin/main` đọc từ remote, rồi kiểm API/ba Node, CRD AppProject có whitelist tên, owner và server-side dry-run. Luồng reader Sydney không dùng issuer OIDC cũ; xem [runbook reader](../terraform/enviroment/eso-reader-sydney/README.md). Source ở main chưa đủ/khác local thì Plan vẫn in `source_published=false` và danh sách file cần review; Apply/Verify bị chặn. Đây không phải lỗi SSH hay dấu hiệu ESO đang chạy. Với worktree tạo bằng Windows, helper tự dùng Git Windows trong WSL để tránh lỗi `gitdir C:/...`; không sửa file `.git`. Git fetch chỉ lấy commit còn thiếu về laptop, không push hoặc đổi nhánh.
 
+Cert controller ESO 2.15.0 dùng informer EndpointSlice ở phạm vi cluster. RBAC phụ trợ cho service account cert chỉ cấp `list`/`watch` EndpointSlice; quyền này cho thấy metadata mạng toàn cluster nhưng không cho sửa EndpointSlice hoặc đọc Secret toàn cluster. Verify kiểm cả quyền được phép và quyền bị từ chối; render local không chứng minh controller đã Ready.
+
 Đọc `operations` của cả sáu object, `source_sha256`, `cluster_state_sha256`, và `source_published`. `CREATE/UPDATE` trong Plan chỉ là dự kiến; `changed=false`, `sync_requested=false`. Bootstrap cần được đưa qua review Git trước. Nếu source đổi, helper đổi hoặc object bootstrap đổi spec/UID thì phải Plan lại. Status Argo thay đổi đơn thuần không làm hash Plan hết hiệu lực.
 
 Sau khi source đã publish, chạy lại Plan, review rồi được duyệt Apply riêng mới dùng:

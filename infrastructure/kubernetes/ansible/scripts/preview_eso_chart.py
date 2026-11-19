@@ -76,6 +76,9 @@ def inspect_documents(documents, contract):
                 require("*" not in rule.get("verbs", []) and "*" not in rule.get("resources", []), "RBAC wildcard ngoài contract.")
                 require(not ("serviceaccounts/token" in rule.get("resources", []) and "create" in rule.get("verbs", [])), "TokenRequest phải được cấp riêng ở bước binding AWS.")
                 if kind == "ClusterRole":
+                    if rule.get("apiGroups") == ["discovery.k8s.io"]:
+                        require(rule.get("resources") == ["endpointslices"] and set(rule.get("verbs", [])) <= {"list", "watch"}, "EndpointSlice chỉ được list/watch.")
+                        continue
                     require(set(rule.get("apiGroups", [])) <= {"apiextensions.k8s.io", "admissionregistration.k8s.io"}, "ClusterRole không được đọc Secrets hoặc dữ liệu ứng dụng.")
                     require(set(rule.get("resources", [])) <= {"customresourcedefinitions", "validatingwebhookconfigurations"}, "ClusterRole chỉ quản lý metadata CRD/webhook.")
                     if set(rule["verbs"]) & {"update", "patch", "delete", "create"}:
