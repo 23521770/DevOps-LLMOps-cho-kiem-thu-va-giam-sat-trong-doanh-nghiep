@@ -1,4 +1,4 @@
-# Image Linux CPU: khóa dependency từ image đã kiểm, 25/10/2026.
+# Image Linux CPU: bản vá bảo mật 15/11/2026; xem evidence trước khi phát hành.
 annotated-doc==0.0.5
 annotated-types==0.8.0
 anyio==4.15.1
@@ -10,8 +10,8 @@ click==8.5.0
 cloudpickle==3.1.2
 Deprecated==1.3.1
 distro==1.9.0
-fastapi==0.115.12
-filelock==3.32.3
+fastapi==0.140.0
+filelock==4.2.10
 fsspec==2026.7.0
 googleapis-common-protos==1.75.0
 grpcio==1.84.1
@@ -46,6 +46,7 @@ opentelemetry-proto==1.33.1
 opentelemetry-sdk==1.33.1
 opentelemetry-semantic-conventions==0.54b1
 packaging==26.3
+pip==26.3
 pluggy==1.7.0
 portalocker==3.2.0
 prometheus_client==0.22.1
@@ -68,16 +69,17 @@ safetensors==0.8.0
 scikit-learn==1.9.1
 scipy==1.17.1
 sentence-transformers==6.0.0
+setuptools==84.2.1
 shellingham==1.5.4
 six==1.17.0
 sklearn-crfsuite==0.5.0
 sniffio==1.3.1
-starlette==0.46.2
+starlette==1.3.1
 sympy==1.14.0
 tabulate==0.10.0
 threadpoolctl==3.7.0
 tokenizers==0.22.2
-torch==2.7.1+cpu
+torch==2.10.0+cpu
 tqdm==4.70.1
 transformers==5.13.1
 typer==0.27.3
@@ -88,5 +90,6 @@ uvicorn==0.34.2
 uvloop==0.23.0
 watchfiles==1.3.0
 websockets==17.3
+wheel==0.48.0
 wrapt==2.5.1
 zipp==4.1.2

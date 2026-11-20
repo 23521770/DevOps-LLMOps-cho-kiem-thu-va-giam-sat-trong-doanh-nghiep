@@ -6,7 +6,7 @@ from unittest.mock import patch
 import pytest
 
 from rag_prototype import RAGConfig, RAGPipeline
-from rag_prototype.snapshots import load_manifest
+from rag_prototype.snapshots import identifier, load_manifest, recipe
 
 
 @pytest.fixture
@@ -95,6 +95,19 @@ def test_new_recipe_uses_new_collection_old_snapshot_still_readable(setup_kb):
     p = RAGPipeline(replace(cfg, kb_manifest_path=str(path)))
     assert p.snapshot_id == first["snapshot_id"]
     p.close()
+
+
+def test_torch_upgrade_requires_new_snapshot_identity(setup_kb):
+    cfg, path = setup_kb
+    cfg = replace(cfg, use_mock_embedding=False)
+    versions = {"torch": "2.7.1", "sentence-transformers": "6.0.0", "transformers": "5.13.1", "tokenizers": "0.22.2"}
+    with patch("rag_prototype.snapshots.importlib.metadata.version", side_effect=lambda name: versions[name]):
+        old_recipe = recipe(cfg, 1, 0)
+        path.write_text(json.dumps({"schema_version": 1, "status": "ready", "recipe": old_recipe}), encoding="utf-8")
+        versions["torch"] = "2.10.0"
+        assert identifier(recipe(cfg, 1, 0)) != identifier(old_recipe)
+        with pytest.raises(ValueError, match="dependencies khác manifest"):
+            load_manifest(path, cfg)
 
 
 def test_writer_lock_does_not_get_removed(setup_kb):
