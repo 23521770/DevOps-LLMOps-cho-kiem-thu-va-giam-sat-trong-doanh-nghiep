@@ -69,3 +69,29 @@ python -m rag_prototype.ci_job --bundle artifacts/kb-release --output-dir artifa
 Runner tự build, test, restore, kiểm API/restart và dọn containers/volumes riêng. Generator mock, không gọi model có phí. Báo cáo nằm trong output đã chọn; exit 0 = PASS, 1 = FAIL, 2 = lỗi. Output/project phải mới.
 
 Kiểm FAIL cùng image: chạy lệnh trên với output/project mới, thêm `--candidate-report artifacts/ci/pass-new/report.json --expected-snapshot intentionally-wrong`; kết quả phải exit 1. Trên agent đích thêm `--require-agent-envelope`; laptop lớn hơn bị chặn. Số đo laptop chưa thay nghiệm thu toàn job 2 vCPU/4 GiB/disk hoặc Jenkins.
+
+## Candidate vá dependency — cần review
+
+Nhánh review dùng Wolfi/Python 3.11 pin version, Torch `2.10.0+cpu`, FastAPI/Starlette và các dependency đã cập nhật; Dockerfile chạy test fixture/mock và bỏ pip khỏi runtime cuối. Đây là source đang review, không phải bằng chứng image mới đã build, scan hoặc phát hành. Kết quả scan cũ trên agent khác cần được chạy lại cho đúng image và dữ liệu lỗ hổng hiện tại.
+
+Nếu mạng build có CA nội bộ đã được tổ chức tin cậy, truyền tùy chọn BuildKit `--secret id=build_ca,src=<CA_BUNDLE>` khi build; CA chỉ được mount ở hai bước tải dependency và không được copy vào runtime. Khi không dùng CA riêng, build dùng trust store mặc định. Không tắt xác minh TLS.
+
+**KB cũ chưa dùng được với runtime này:** recipe của snapshot ghi phiên bản Torch và `load_manifest()` kiểm tra khớp. Bundle `65c7ce8fa7e2d77edb28` ghi Torch 2.7.1; runtime 2.10.0 sẽ từ chối bundle đó. Phú là owner KB/model: cần quyết định và tạo/kiểm bundle mới với runtime đã vá, không sửa tay recipe/snapshot ID hoặc bỏ guard. Dùng generator mock khi ingest/test, không cần gọi Bedrock. Việc build/scan và đánh giá retrieval phải kiểm riêng.
+
+## Pilot image ECR Sydney
+
+Owner Lân (registry), Phú (RAG), Vân (CI review). Script `scripts/publish_sydney_candidate.py` là pilot chạy bởi người vận hành, **không phải Jenkins pipeline**. Nó pin account `685623625363`, region `ap-southeast-2`, repository `nt548-g5-rag-api`; script Singapore `Dockerfile.runtime` cũ không dùng cho candidate này. Không truyền API key trong lệnh hoặc Git.
+
+Điều kiện: Python 3.12+, Git, Docker Desktop linux/amd64, image `aquasec/trivy:0.76.2`, AWS CLI/profile hợp lệ, đủ bộ nhớ/dung lượng và quyền ECR. Trước Plan, review/merge thay đổi, fetch `origin/main` và dùng checkout sạch có HEAD đúng `origin/main` local. Guard này không tự chứng minh PR đã được duyệt; cần kiểm review và fetch thật. Source build lấy từ `git archive` của commit, không lấy file `.env` hoặc file chưa track trong máy. Dockerfile chạy mock tests. Trivy kiểm Wolfi và Python, không bỏ CVE chưa có bản vá; Plan dừng nếu có HIGH/CRITICAL hoặc scan thiếu. Scan chỉ là kết quả tại thời điểm chạy.
+
+Ví dụ PowerShell từ gốc checkout đã review (receipt và báo cáo phải ngoài repo):
+
+```powershell
+$receipt = Join-Path $env:LOCALAPPDATA 'nt548/rag-sydney-release/plan.json'
+$ca = Join-Path $env:LOCALAPPDATA 'nt548-aws-ca-bundle.pem'
+python llmops-model-eval-db-design/rag_prototype/scripts/publish_sydney_candidate.py --action plan --aws-profile nt548-new --ca-bundle $ca --receipt $receipt
+```
+
+Plan đọc AWS, build và scan local, tạo receipt mới; chưa login/push. Nếu Plan đạt, đọc receipt/report và review phạm vi. Sau đó người vận hành **chủ động** chạy cùng lệnh, đổi `--action plan` thành `--action apply`; script đối chiếu commit/image/account, quét lại rồi mới tag và push. `--action verify` chỉ đọc ECR và so digest với receipt. Các lệnh trả 0 thành công, 1 lỗi; nếu push xong mà chưa nhận digest hoặc tag đã tồn tại, dừng đối soát, không xóa tag hoặc tự push lại. Receipt chưa có digest sẽ cần đối soát thủ công sau lỗi giữa chừng.
+
+Quét fixture offline: `python -m unittest discover -s llmops-model-eval-db-design/rag_prototype/tests -p test_publish_sydney_candidate.py -v`. Chưa coi fixtures là chạy thật hoặc hoàn thiện CI/CD. Image candidate trên registry chưa chứng minh KB thật tương thích, Pod kéo được image, quality gate hoặc deployment.
