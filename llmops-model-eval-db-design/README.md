@@ -90,7 +90,7 @@ Dưới đây là bảng tra cứu nhanh giúp bạn và các thành viên trong
 - [README runtime](rag_prototype/README.md): luồng RAG, thành phần, output và lệnh nhanh.
 - [GUIDE_LOCAL.md](rag_prototype/GUIDE_LOCAL.md): cài Python, chạy demo từ source và thử model.
 - [GUIDE_HANDOFF.md](rag_prototype/GUIDE_HANDOFF.md): nhận bundle, Docker CPU, restore, HTTP và contract AWS.
-- [TO_DO_STAGE.md](TO_DO_STAGE.md): ưu tiên bàn giao CI trên agent 4 GiB và lộ trình GĐ4–GĐ8; kế hoạch chưa phải nghiệm thu.
+- [bàn giao và việc còn mở](HANDOVER.md): ưu tiên bàn giao CI trên agent 4 GiB và lộ trình GĐ4–GĐ8; kế hoạch chưa phải nghiệm thu.
 
 ### 4. Khi cần Tải Lại Dữ Liệu hoặc Xem Cách Lọc Dữ Liệu Tri Thức
 👉 **Vào thư mục:** [`crawl_dataset/`](crawl_dataset)
@@ -107,7 +107,7 @@ Dưới đây là bảng tra cứu nhanh giúp bạn và các thành viên trong
 
 | Người nhận | Nội dung bàn giao |
 |---|---|
-| Vân — CI/CD | Lệnh build/start/test/smoke, fixtures, exit code và giới hạn job; tích hợp Jenkins theo issue, phần còn thiếu tại [kế hoạch](TO_DO_STAGE.md) |
+| Vân — CI/CD | Lệnh build/start/test/smoke, fixtures, exit code và giới hạn job; tích hợp Jenkins theo issue, phần còn thiếu tại [bàn giao và việc còn mở](HANDOVER.md) |
 | Lân — GitOps | Image/runtime, restore KB, env/storage/probes và version; Argo CD sở hữu deploy |
 | Phúc — hạ tầng | Inputs/config dev, bundle/model cache, Qdrant/storage và quyền model; phối hợp manifest dev |
 | Kiệt — observability | Hooks trong `rag_prototype/observability.py`, traces, metrics và usage |

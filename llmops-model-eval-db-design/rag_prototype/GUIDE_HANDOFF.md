@@ -2,7 +2,7 @@
 
 Tài liệu dành cho thành viên nhận source và bundle KB để chạy lại ứng dụng, kiểm HTTP và tích hợp CI/deployment. **Owner:** Phú — RAG/KB. Vân nhận build/test contract; Lân nhận runtime/GitOps; Phúc nhận hạ tầng/storage/cấu hình dev; Kiệt nhận telemetry.
 
-**Phạm vi đã kiểm:** local Docker Linux với BKAI CPU + Qdrant thật, generator mock. Chưa nghiệm thu toàn bộ job 2 vCPU/4 GiB, Jenkins hoặc deployment AWS chung. Ưu tiên và phần còn thiếu tại [kế hoạch bàn giao CI](../TO_DO_STAGE.md#ưu-tiên-hiện-tại--bàn-giao-contract-ci); nghiệm thu chung tại [checklist](../../docs/evidence/README.md).
+**Phạm vi đã kiểm:** local Docker Linux với BKAI CPU + Qdrant thật, generator mock. Chưa nghiệm thu toàn bộ job 2 vCPU/4 GiB, Jenkins hoặc deployment AWS chung. Ưu tiên và phần còn thiếu tại [bàn giao và việc còn mở](../HANDOVER.md); nghiệm thu chung tại [checklist](../../docs/evidence/README.md).
 
 ## 1. Thành phần và phiên bản bàn giao
 
@@ -117,6 +117,8 @@ Công cụ hỗ trợ **Qdrant single-node, cùng version với bundle (gói hi�
 
 Các thao tác export/inspect/restore/verify dùng chung `kb_transfer.py`. Quickstart ở mục 2 gọi restore tự động qua Compose; contract Job cho môi trường chung ở mục 5. Quy trình tạo bundle dành cho người bảo trì ở [guide local](GUIDE_LOCAL.md).
 
+API từ chối khởi động với `PROMPT_VARIANT=mutant`, `loose` hoặc `degraded`. Các biến thể này chỉ dùng ở evaluator offline. `/version` báo phiên bản prompt theo cấu hình generator.
+
 ## 4. Chạy và demo với Haiku thật
 
 Môi trường bật Bedrock cần token/profile riêng, đúng tài khoản/region và quyền gọi model. Test có ngân sách dùng `smoke_runtime.py --paid --budget-usd 1` theo mục Tự build KB và kiểm model trong [guide local](GUIDE_LOCAL.md); ledger cộng dồn được giữ trong artifacts. **Không chạy Bedrock thật trong quickstart Docker mặc định.**
@@ -208,7 +210,7 @@ Exit codes của `kb_transfer.py`: **0** export/inspect/restore/verify đạt, *
 
 Tài liệu Qdrant: [collection snapshots](https://qdrant.tech/documentation/operations/snapshots/), [upload/restore API](https://api.qdrant.tech/api-reference/snapshots/recover-from-uploaded-snapshot). API upload có thể ghi đè dữ liệu nên wrapper chỉ upload khi collection chưa tồn tại, yêu cầu owner không chạy writer/restore đồng thời.
 
-Giới hạn chất lượng và kế hoạch theo [TO_DO_STAGE.md](../TO_DO_STAGE.md): citation/schema hợp lệ chưa chứng minh mọi claim đúng; câu hỏi tổng quát vẫn có thể thiếu retrieval. Smoke phục vụ Dev, không dùng CI/Holdout để sửa RAG. Vẫn cần Phú review ngữ nghĩa và GĐ4 đo chất lượng.
+Giới hạn chất lượng và kế hoạch theo [bàn giao và việc còn mở](../HANDOVER.md): citation/schema hợp lệ chưa chứng minh mọi claim đúng; câu hỏi tổng quát vẫn có thể thiếu retrieval. Smoke phục vụ Dev, không dùng CI/Holdout để sửa RAG. Vẫn cần Phú review ngữ nghĩa và GĐ4 đo chất lượng.
 
 Runtime giữ query/corpus cùng embedding revision/PyVi, text gốc và span. `retrieval_scope` công khai rule lọc khi câu hỏi chỉ rõ số hiệu/Điều; không tự chọn phiên bản luật hiện hành. Prompt `bidding-grounded-v4-structured` trả JSON status/answer, chấp nhận một code fence bao trọn JSON và chỉ chuẩn hóa wrapper citation nếu ID có trong nguồn. Trạng thái từ chối không còn phụ thuộc nguyên câu mẫu. Nếu đổi recipe, dùng manifest/collection mới; ingest ready cùng recipe chỉ verify, build dở không phục vụ và lock writer không được tự force xóa.
 

@@ -6,12 +6,12 @@
 |---|---|
 | Cài Python, chạy mock, BKAI và demo Bedrock từ source | [GUIDE_LOCAL.md](GUIDE_LOCAL.md) |
 | Nhận bundle KB, chạy Docker CPU, restore và kiểm HTTP | [GUIDE_HANDOFF.md](GUIDE_HANDOFF.md) |
-| Biết việc cần làm cho issue CI và lộ trình evaluation | [TO_DO_STAGE.md](../TO_DO_STAGE.md) |
+| Biết việc cần làm cho issue CI và lộ trình evaluation | [bàn giao và việc còn mở](../HANDOVER.md) |
 | Chạy Phoenix, Prometheus và Grafana local | [Hướng dẫn observability](../../docs/engineering/observability/README.md) |
 | Xem nghiệm thu chung | [Checklist của nhóm](../../docs/evidence/README.md) |
 | Test API Docker đang bật, có preflight/ledger cho Haiku thật | [Verify guide](../verify/verify_evidence_README.md#test-rag-docker-đang-chạy), entrypoint `smoke_http.py` |
 | GĐ4: thu output RAG rồi chấm Ragas/Behavior bằng worker riêng | [Evaluation README](../evaluation/README.md); không cài evaluator vào API |
-| So tài nguyên BKAI và phương án Gemini Embedding 2 | [MODEL_GEMINI_CHANGING.md](../MODEL_GEMINI_CHANGING.md), phân tích/đề xuất, chưa chuyển provider |
+| So tài nguyên BKAI và phương án Gemini Embedding 2 | [đối chiếu BKAI/Gemini ngày 01/11](../../docs/evidence/README.md), phân tích/đề xuất, chưa chuyển provider |
 | Build/test/restore/HTTP/restart bằng job CI riêng, không phí model | [Chạy job CI local](#chạy-job-ci-local), `python -m rag_prototype.ci_job` |
 
 ## Luồng RAG và thành phần
@@ -33,7 +33,7 @@ Corpus → chunking → BKAI → Qdrant → contexts → generator → answer/ci
 - `service.py`: `/ask`, `/health/live`, `/health/ready`, `/version`, `/metrics`.
 - `observability.py`, `observability/`: hooks telemetry và cấu hình stack local.
 
-Corpus là `../datasets_raw/bidding_knowledge_corpus.jsonl`; QA/đáp án chuẩn không nạp vào Qdrant. Demo mặc định chỉ lấy 1 văn bản/10 Điều; runtime full dùng bundle/manifest xác định. Giới hạn snapshot và kết quả local xem [kế hoạch Phú](../TO_DO_STAGE.md), không suy từ demo thành nghiệm thu production.
+Corpus là `../datasets_raw/bidding_knowledge_corpus.jsonl`; QA/đáp án chuẩn không nạp vào Qdrant. Demo mặc định chỉ lấy 1 văn bản/10 Điều; runtime full dùng bundle/manifest xác định. Giới hạn snapshot và kết quả local xem [bàn giao và việc còn mở](../HANDOVER.md), không suy từ demo thành nghiệm thu production.
 
 ## Lệnh tra cứu nhanh
 
@@ -67,5 +67,7 @@ python -m rag_prototype.ci_job --bundle artifacts/kb-release --output-dir artifa
 ```
 
 Runner tự build, test, restore, kiểm API/restart và dọn containers/volumes riêng. Generator mock, không gọi model có phí. Báo cáo nằm trong output đã chọn; exit 0 = PASS, 1 = FAIL, 2 = lỗi. Output/project phải mới.
+
+Để tạo và kiểm gói KB cho image Torch 2.10.0, dùng `--handoff-image` với image bất biến đã có trên Docker local. [Quy trình tạo bundle bàn giao](GUIDE_LOCAL.md#xuất-bundle-kb-cho-một-phiên-bản-bàn-giao).
 
 Kiểm FAIL cùng image: chạy lệnh trên với output/project mới, thêm `--candidate-report artifacts/ci/pass-new/report.json --expected-snapshot intentionally-wrong`; kết quả phải exit 1. Trên agent đích thêm `--require-agent-envelope`; laptop lớn hơn bị chặn. Số đo laptop chưa thay nghiệm thu toàn job 2 vCPU/4 GiB/disk hoặc Jenkins.

@@ -169,6 +169,17 @@ def test_api_restart_and_dependency_readiness(setup_kb, monkeypatch):
                     assert client.get("/health/live").status_code == 200
 
 
+@pytest.mark.parametrize("variant", ["mutant", "loose", "degraded"])
+def test_serving_rejects_experimental_prompt(monkeypatch, variant):
+    from fastapi.testclient import TestClient
+    from rag_prototype import service
+
+    monkeypatch.setenv("PROMPT_VARIANT", variant)
+    with pytest.raises(ValueError, match="prompt mặc định"):
+        with TestClient(service.app):
+            pytest.fail("API đã khởi động với prompt thử nghiệm")
+
+
 def test_generator_structured_refusal_does_not_depend_on_exact_sentence():
     from rag_prototype.generator import LLMGenerator
     gen = LLMGenerator(provider="bedrock")

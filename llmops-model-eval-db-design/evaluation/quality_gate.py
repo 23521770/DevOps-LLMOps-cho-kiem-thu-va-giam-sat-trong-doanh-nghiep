@@ -2,6 +2,7 @@
 import argparse
 import math
 from pathlib import Path
+import re
 
 from .io import read
 
@@ -41,7 +42,11 @@ def evaluate(baseline, candidate, max_drop, allow_subset=False):
     if not math.isfinite(max_drop) or not 0 <= max_drop <= 1:
         raise ValueError("Ngưỡng suy giảm phải trong [0,1]")
     for key in ("dataset_manifest_sha256", "config_sha256"):
-        if baseline.get(key) != candidate.get(key):
+        for label, report in (("Baseline", baseline), ("Candidate", candidate)):
+            value = report.get(key)
+            if not isinstance(value, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", value):
+                raise ValueError(f"{label} thiếu hoặc có SHA-256 không hợp lệ: {key}")
+        if baseline[key].lower() != candidate[key].lower():
             raise ValueError("Baseline và candidate khác " + key)
     if not allow_subset:
         if baseline["selected_ids"] != candidate["selected_ids"]:

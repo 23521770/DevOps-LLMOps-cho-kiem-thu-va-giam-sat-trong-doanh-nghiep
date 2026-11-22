@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, field_validator
 from .config import RAGConfig
 from .observability import Telemetry
 from .pipeline import RAGPipeline, RETRIEVER_VERSION
-from .generator import PROMPT_VERSION
+from .generator import PROMPT_VERSION, get_prompt_version
 
 for stream in (sys.stdout, sys.stderr):
     if hasattr(stream, "reconfigure"):
@@ -46,6 +46,8 @@ async def lifespan(app: FastAPI):
     pipeline = None
     app.state.ready = False
     try:
+        if get_prompt_version() != PROMPT_VERSION:
+            raise ValueError("RAG API yêu cầu prompt mặc định; chỉ dùng prompt thử nghiệm trong evaluator offline.")
         telemetry = Telemetry()
         config = RAGConfig()
         if not config.kb_manifest_path:
@@ -106,7 +108,7 @@ def version(request: Request):
         "snapshot_id": pipeline.snapshot_id if pipeline else None,
         "collection": pipeline.collection_name if pipeline else None,
         "model_version": pipeline._model_version() if pipeline else None,
-        "prompt_version": PROMPT_VERSION,
+        "prompt_version": get_prompt_version(),
         "retriever_version": RETRIEVER_VERSION,
     }
 

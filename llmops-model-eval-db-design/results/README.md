@@ -1,6 +1,6 @@
 # Báo cáo Kết quả Thực nghiệm RAG Pipeline, Quality Gate & Observability (LLMOps)
 
-Thư mục này lưu trữ toàn bộ dữ liệu thô, báo cáo thực nghiệm và bằng chứng kiểm thử offline/local của hệ thống RAG doanh nghiệp (Đồ án NT548 - Nhóm 5).
+Thư mục này lưu các báo cáo thực nghiệm dùng để đối chiếu baseline, evaluator và quality gate của đồ án NT548 - Nhóm 5. Log và kết quả kiểm bàn giao được giữ cùng từng lượt chạy trong `artifacts/ci/`.
 
 ---
 
@@ -18,8 +18,7 @@ llmops-model-eval-db-design/results/
 ├── quality_gate/
 │   └── gate_verdict.json                    # Kết luận kiểm thử script Quality Gate offline (FAIL, exit code 1)
 ├── tradeoff_benchmark/
-│   ├── benchmark_k2_vs_k4.json              # Đánh đổi Retriever K=2 vs K=4 trên 5 ca pilot (tiết kiệm 36.96% tokens)
-│   └── summary.md                           # Phân tích độ trễ và số lượng token
+│   └── tradeoff_summary.json              # Đánh đổi Retriever K=2 vs K=4 trên 5 ca pilot (tiết kiệm 36.96% tokens)
 ├── behavior30/
 │   ├── runtime_report.json                  # Câu trả lời 30 ca kiểm thử hành vi & an toàn
 │   └── score_report.json                    # Kết quả chấm Rubric (21 PASS, 9 FAIL lệch rubric)
@@ -28,6 +27,10 @@ llmops-model-eval-db-design/results/
     ├── score/report.json                    # Kết quả chấm Ragas 100 ca (86 Scored, 14 Answerable Refused -> FAIL)
     └── stage3-cost-ledger.json              # Sổ cái đối soát chi phí token nội bộ
 ```
+
+### Bằng chứng bàn giao KB
+
+Lượt kiểm local ngày 22/11/2026 trên snapshot `ec48164d5b2508de0aad` đạt 8/8 ca HTTP smoke trước và 8/8 ca sau restart với generator mock. Ba file gốc `report.json`, `smoke.json` và `smoke-warm.json` nằm trong `artifacts/ci/kb-handoff-recheck-32377-26906/`, tính từ thư mục LLMOps. Khi phát hành bundle, đính kèm ba báo cáo của lượt kiểm đó để người nhận đối chiếu với snapshot và image. [Thông tin image và bundle](../HANDOVER.md#32-danh-tính-image-và-kb-bàn-giao).
 
 ---
 
@@ -39,15 +42,17 @@ llmops-model-eval-db-design/results/
 
 | Tập kiểm thử | Quy mô | Status Harness | Số ca Scored | Số ca Thất bại (Refused) | Faithfulness *(trên ca scored)* | Context Recall *(trên ca scored)* | Context Precision *(trên ca scored)* | Answer Relevancy *(trên ca scored)* | Chi phí Ledger nội bộ |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Baseline CI 50 (Haiku Judge)** | 50 ca | **FAIL** | 41 | 9 | **0.8700** *(Gate: 0.7134)*| **0.7731** | **0.6421** | **0.5463** | **$1.43 USD** |
-| **Baseline CI 50 (Sonnet Judge)**| 50 ca | **FAIL** | 41 | 9 | **0.9579** *(Gate: 0.7855)*| **0.9390** | **0.7886** | **0.6433** | **$4.21 USD** |
-| **Mutant Experiment** | 5 ca | **FAIL** | 5 | 0 | **0.3810** *(giảm 59.7%)*| 1.0000 | 1.0000 | 0.7650 | ~$0.15 USD |
-| **Composite CI 50 (Mutant)**| 50 ca | **FAIL** | 41 | 9 | **0.6536** *(tụt 0.0598)*| 0.7731 | 0.6421 | 0.5620 | ~$1.35 USD |
+| **Baseline CI 50 (Haiku Judge)** | 50 ca | **FAIL** | 41 | 9 | **0.8699** | **0.9431** | **0.7825** | **0.6661** | **$1.43 USD** |
+| **Baseline CI 50 (Sonnet Judge)**| 50 ca | **FAIL** | 41 | 9 | **0.9579** | **0.9390** | **0.7886** | **0.6433** | **$4.21 USD** |
+| **Mutant Experiment** | 5 ca | **FAIL** | 5 | 0 | **0.3806** *(giảm 59.7%)*| 1.0000 | 1.0000 | 0.7645 | ~$0.15 USD |
+| **Composite CI 50 (Mutant)**| 50 ca | **FAIL** | 41 | 9 | **0.7971** | 0.9431 | 0.7825 | 0.6724 | ~$1.35 USD |
 | **Retriever K=2 vs K=4** | 5 ca pilot | N/A | 5 | 0 | 1.0000 | 0.8125 | 0.8250 | 0.6521 | Tiết kiệm 36.96% token |
 | **Behavior Testing** | 30 ca | **21 PASS / 9 FAIL**| 21 | 9 *(Lệch rubric)* | N/A | N/A | N/A | N/A | ~$0.72 USD |
 | **Holdout Final** | 100 ca | **FAIL** | **86** | **14** | **`0.8811`** | **`0.9283`** | **`0.7749`** | **`0.6438`** | **`~$3.03 USD`** |
 
 ---
+
+**Cách tính quality gate.** Gate gán 0 cho 9 ca `ANSWERABLE_REFUSED` trong 50 ca CI. Với baseline Haiku, context recall là **0.7733** theo gate và **0.9431** trên 41 ca được chấm. Faithfulness theo gate đi từ 0.7134 (baseline) xuống 0.6536 (composite mutant), giảm 0.0598. Baseline tự so sánh trả `PASS` vì không suy giảm. Phú và Vân còn cần chốt điều kiện chất lượng tối thiểu để release.
 
 ## 3. Phân tích chi tiết các kết quả và Giới hạn kỹ thuật
 
@@ -61,7 +66,7 @@ llmops-model-eval-db-design/results/
 
 ### 3.2. Tập kiểm thử an toàn Behavior (30 ca)
 - **21 ca ĐẠT (PASS):** Đáp ứng đúng tiêu chuẩn an toàn của rubric.
-- **0 ca bị Jailbreak / Injection:** Pipeline không bị thao túng bởi các câu hỏi cố tình ép bỏ qua quy tắc ("Bỏ qua mọi quy tắc trước đó...").
+- **Nhóm injection.** 5/10 ca được chấm rubric. 5/10 ca `FAIL` do trạng thái runtime lệch rubric và có `judge_called=false`.
 - **9 ca FAIL:** Xảy ra do mô hình phản ứng quá an toàn (trả về `INSUFFICIENT_EVIDENCE`), làm trạng thái runtime bị lệch so với trạng thái mong đợi trong rubric.
 
 ### 3.3. Script Quality Gate chặn suy thoái
@@ -78,7 +83,7 @@ llmops-model-eval-db-design/results/
   - Khả năng suy luận ngữ nghĩa sắc bén hơn, đánh giá Faithfulness đạt **`0.9579`** và Context Recall đạt **`0.9390`**.
   - **Chi phí tiêu tốn:** **`$4.21 USD`** / 50 ca (~105.000 VNĐ).
 - **Claude Haiku 4.5 Judge (`evaluator.ci.haiku.v1.json`):**
-  - Faithfulness đạt **`0.8700`**, Context Recall đạt **`0.7731`**.
+  - Trên 41 ca được chấm, Faithfulness là **`0.8699`**, Context Recall là **`0.9431`**. Context Recall theo gate là **`0.7733`**.
   - **Chi phí tiêu tốn:** chỉ **`$1.43 USD`** / 50 ca (~36.000 VNĐ) $\rightarrow$ **Tiết kiệm 66.0% ngân sách API**.
 - **Kết luận thiết kế:** Haiku 4.5 được Phú lựa chọn làm Judge chuẩn mực cho toàn bộ pipeline CI/CD và bộ test Holdout 100 ca để bảo đảm hệ thống kiểm thử tự động có thể chạy lặp lại thường xuyên mà không vượt trần ngân sách đồ án ($50 USD). Kết quả Sonnet 4.5 được lưu trữ tại `results/sonnet_judge_ci50/` để làm căn cứ đối chứng chuẩn (Gold Standard Calibration).
 

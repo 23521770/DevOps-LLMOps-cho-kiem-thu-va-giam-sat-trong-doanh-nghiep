@@ -2,7 +2,7 @@
 
 ## Chọn đường chạy
 
-Xem [GUIDE_HANDOFF.md](GUIDE_HANDOFF.md) cho export/restore vector, Docker CPU, test lại và bàn giao AWS. Guide này giữ walkthrough demo nhỏ từ GĐ2: Python → mock → BKAI → Bedrock. API hiện cần manifest ready; demo CLI vẫn có thể ingest mẫu riêng. Kế hoạch bàn giao CI và phần còn thiếu ở [TO_DO_STAGE.md](../TO_DO_STAGE.md).
+Xem [GUIDE_HANDOFF.md](GUIDE_HANDOFF.md) cho export/restore vector, Docker CPU, test lại và bàn giao AWS. Guide này giữ walkthrough demo nhỏ từ GĐ2: Python → mock → BKAI → Bedrock. API hiện cần manifest ready; demo CLI vẫn có thể ingest mẫu riêng. Kế hoạch bàn giao CI và phần còn thiếu ở [bàn giao và việc còn mở](../HANDOVER.md).
 
 ---
 
@@ -257,7 +257,28 @@ Chạy tại `rag_prototype` với Python/dependencies đã có và Qdrant ngu�
 
 Export kiểm snapshot ready, ID/count/dimension và hash toàn bộ vectors/payload; tạo Qdrant snapshot, tải xuống, ghi SHA-256/kích thước và kiểm collection không đổi trong lúc xuất. Không có credentials trong gói, không gọi model. Giữ collection bất biến và không chạy writer trong lúc export/restore. Server giữ bản snapshot vừa tạo; công cụ không tự xóa nó hay collection cũ.
 
-Output đã có gói đúng sẽ được kiểm và dùng lại. Gói mới/recipe khác dùng thư mục mới, ví dụ `kb-release-v2`; không copy đè gói cũ đang được nhóm dùng. `bundle.json` chỉ có khi export hoàn tất. Người phát hành gửi đủ ba file qua kênh nhóm đã chọn; chưa có thao tác upload S3/Drive/ECR tự động trong đợt này.
+Output đã có gói đúng sẽ được kiểm và dùng lại. Recipe ghi phiên bản dependencies, vì vậy đổi Torch cần ingest lại trong đúng image đích để sinh snapshot/collection ID mới. Giữ gói `kb-release` làm bản đối chiếu.
+
+**Tạo và kiểm bundle cho Torch 2.10.0.** Phú chạy từ thư mục `llmops-model-eval-db-design/`. Cần Docker Linux/amd64, Compose, image đích đã có trên máy và mạng tải BKAI ở lần đầu. Dùng digest đã đối soát của image phát hành hoặc image ID nếu chỉ kiểm local.
+
+```powershell
+$handoffImage = Read-Host 'Nhập digest hoặc image ID đã đối soát'
+$handoffRun = Get-Date -Format 'yyyyMMdd-HHmmss'
+docker info --format '{{.OSType}}/{{.Architecture}}'
+docker image inspect $handoffImage --format '{{.Id}}'
+python -m rag_prototype.ci_job --handoff-image $handoffImage --output-dir "artifacts/ci/kb-handoff-$handoffRun"
+```
+
+`$handoffImage` là tham chiếu `repository@sha256:…` hoặc image ID `sha256:…`. Job kiểm Torch `2.10.0+cpu`, chạy test trong image, ingest đủ 405 văn bản bằng BKAI, export/inspect gói, rồi restore và kiểm toàn bộ vectors/payload trên Qdrant khác. Job dùng generator mock cho HTTP smoke trước và sau restart, sau đó dọn containers/volumes của project riêng. Gói nằm trong `runtime/kb-release-handoff/` dưới thư mục output.
+
+Exit 0 là PASS, 1 là smoke FAIL, 2 là lỗi thực thi và 130 là dừng bằng Ctrl+C. Chỉ gửi ba file của bundle sau khi `report.json` trả PASS. Ghi kèm commit của image đích, digest hoặc image ID, report và smoke artifacts. Sau lỗi, xem bước thất bại trong report/log và dùng thư mục output mới khi chạy lại. Nếu Docker từ chối truy cập, kiểm `docker info` trong phiên có quyền trước khi chạy lại.
+
+Nếu lần trước đã export và inspect thành công, dùng lại bundle để kiểm restore và smoke trên cùng image. Runner kiểm checksum của bundle và dùng snapshot ID trong descriptor cho smoke trước và sau restart.
+
+```powershell
+$bundlePath = Read-Host 'Nhập đường dẫn thư mục bundle đã xuất'
+python -m rag_prototype.ci_job --handoff-image $handoffImage --bundle $bundlePath --output-dir "artifacts/ci/kb-handoff-recheck-$handoffRun"
+```
 
 Lệnh transfer còn dùng trực tiếp được với Qdrant chung:
 

@@ -22,12 +22,17 @@ x-runtime: &runtime
     - model-cache:/app/.hf-cache
 
 services:
-  qdrant:
+  qdrant: &qdrant
     image: qdrant/qdrant:v1.19.2
     cpus: 0.5
     mem_limit: 1g
     volumes:
       - qdrant-data:/qdrant/storage
+  qdrant-source:
+    <<: *qdrant
+    profiles: [kb-handoff]
+    volumes:
+      - qdrant-source-data:/qdrant/storage
   kb-restore:
     <<: *runtime
     depends_on:
@@ -54,4 +59,5 @@ services:
 
 volumes:
   qdrant-data:
+  qdrant-source-data:
   model-cache:

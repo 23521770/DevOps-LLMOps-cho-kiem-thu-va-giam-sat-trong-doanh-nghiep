@@ -1,5 +1,7 @@
 """Fixtures không gọi provider: giữ nguồn runtime, exit code thật và giới hạn budget."""
 import copy
+from contextlib import redirect_stdout
+import io
 import json
 from pathlib import Path
 import tempfile
@@ -14,6 +16,33 @@ from evaluation.behavior import score_behavior
 from evaluation.package_worker import package
 from evaluation.provenance import source_identity
 from evaluation.ledger_sync import sync
+from evaluation.quality_gate import main as quality_gate
+
+
+class QualityGateTests(unittest.TestCase):
+    def test_rejects_missing_or_invalid_hash_on_either_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            baseline = Path(tmp) / "baseline.json"
+            candidate = Path(tmp) / "candidate.json"
+            args = ["--baseline", str(baseline), "--candidate", str(candidate), "--max-drop", "0.05"]
+            report = {"dataset_manifest_sha256": "a" * 64, "config_sha256": "b" * 64}
+            for key in report:
+                for invalid in (None, "", "z" * 64):
+                    invalid_report = dict(report)
+                    if invalid is None:
+                        invalid_report.pop(key)
+                    else:
+                        invalid_report[key] = invalid
+                    for before, after in ((invalid_report, report), (report, invalid_report),
+                                          (invalid_report, invalid_report)):
+                        with self.subTest(key=key, invalid=invalid, before=before, after=after):
+                            baseline.write_text(json.dumps(before), encoding="utf-8")
+                            candidate.write_text(json.dumps(after), encoding="utf-8")
+                            output = io.StringIO()
+                            with redirect_stdout(output):
+                                self.assertEqual(quality_gate(args), 2)
+                            self.assertTrue(output.getvalue().startswith("ERROR"))
+                            self.assertIn(key, output.getvalue())
 
 
 def case():

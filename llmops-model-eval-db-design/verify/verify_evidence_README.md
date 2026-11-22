@@ -69,7 +69,7 @@ Data đã sẵn sàng chuyển sang evaluator. Còn việc riêng: chạy runtim
 
 ## Bao nhiêu ca cần rà?
 
-Theo [quy mô Phú đã chốt](../TO_DO_STAGE.md#1-giữ-đúng-quy-mô-và-phạm-vi), bộ đánh giá mục tiêu gồm **230 ca**: 50 Dev, 50 CI/Regression, 100 Holdout và 30 Behavior (10 thiếu căn cứ, 10 căn cứ một phần, 10 injection). 405 văn bản là KB, không phải số ca đánh giá. 999 QA là ngân hàng nguồn để tuyển; file subset 100 cũ chưa thay cho bộ CI 50 mới. Bản sử dụng hiện tại là v1.1 ở trên; v1 bên dưới giữ lịch sử, evaluator/baseline/policy vẫn là phần nghiệm thu riêng.
+Theo [phạm vi bàn giao](../HANDOVER.md), bộ đánh giá mục tiêu gồm **230 ca**: 50 Dev, 50 CI/Regression, 100 Holdout và 30 Behavior (10 thiếu căn cứ, 10 căn cứ một phần, 10 injection). 405 văn bản là KB, không phải số ca đánh giá. 999 QA là ngân hàng nguồn để tuyển; file subset 100 cũ chưa thay cho bộ CI 50 mới. Bản sử dụng hiện tại là v1.1 ở trên; v1 bên dưới giữ lịch sử, evaluator/baseline/policy vẫn là phần nghiệm thu riêng.
 
 8 ca runtime GĐ3 nằm **trong tổng 230** của bản tuyển v1: `scope/eligibility/independence/language` ở Dev, `football/personal/partial/injection` ở Behavior. Không cộng thêm 8. Các ca và nhóm cùng căn cứ đã dùng phát triển không được vào Holdout.
 

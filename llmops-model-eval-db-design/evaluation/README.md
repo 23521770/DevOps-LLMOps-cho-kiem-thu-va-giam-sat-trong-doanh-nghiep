@@ -122,6 +122,8 @@ Report local của baseline nằm trong `results/baseline_ci50/score_report.json
 "$eval_python" -m evaluation.quality_gate --baseline "$baseline" --candidate "$candidate" --max-drop 0.05
 ```
 
+Gate yêu cầu `dataset_manifest_sha256` và `config_sha256` là SHA-256 hợp lệ và trùng giữa hai report. Thiếu, sai định dạng hoặc khác hash trả `ERROR` (exit 2). `PASS` (exit 0) xác nhận mức suy giảm nằm trong ngưỡng. Phú và Vân quyết định riêng ngưỡng chất lượng tối thiểu để release.
+
 Lệnh đọc hai report score của 50 ca CI cùng thứ tự, dataset và config hash. Exit 0 khi đạt, 1 khi suy giảm, 2 khi thiếu dữ liệu hoặc sai cấu hình. `0.05` là ngưỡng minh họa local. Phú và Vân cần chốt policy, khóa baseline và xác minh candidate image digest từ Jenkins trước khi dùng để chặn promotion. Các fixture local trong `artifacts/g45-sonnet/` chỉ minh họa ba exit code.
 
 PR chạy fixtures/mock như lệnh pytest, không cấp Bedrock secrets. Evaluation paid chạy job riêng sau khi có quyền/ngân sách. Collect và score là hai process tuần tự, không ingest KB hoặc tải embedding API có phí. Chưa đo peak RAM/disk/time toàn job trên **2 vCPU/4 GiB**, nên chưa hứa full evaluation vừa agent đó. Không cài bộ evaluator vào serving image. Vân chốt worker/cache/giới hạn sau đo; Lân/Phúc nhận image/runtime và manifest dev theo guide GĐ3, Argo CD tiếp tục sở hữu deploy.
