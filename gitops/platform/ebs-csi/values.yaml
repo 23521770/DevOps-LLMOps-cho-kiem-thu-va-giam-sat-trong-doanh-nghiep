@@ -1,0 +1,43 @@
+# Cụm kubeadm Sydney: identity riêng cho controller, không dùng key admin.
+# Tắt cấu hình mặc định vì Secret mặc định có optional=true và có thể fallback.
+awsAccessSecret: null
+controller:
+  region: ap-southeast-2
+  replicaCount: 1
+  # IAM chỉ cho driver thao tác volume do cụm này tạo.
+  extraVolumeTags:
+    Project: nt548-llmops
+  env:
+    - name: AWS_ACCESS_KEY_ID
+      valueFrom:
+        secretKeyRef:
+          name: ebs-csi-aws-credentials
+          key: AWS_ACCESS_KEY_ID
+          optional: false
+    - name: AWS_SECRET_ACCESS_KEY
+      valueFrom:
+        secretKeyRef:
+          name: ebs-csi-aws-credentials
+          key: AWS_SECRET_ACCESS_KEY
+          optional: false
+node:
+  # IMDSv2 hop limit 1; chỉ daemon node cần hostNetwork để đọc metadata EC2.
+  hostNetwork: true
+  enableWindows: false
+  nodeSelector:
+    kubernetes.io/os: linux
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: node-role.kubernetes.io/control-plane
+                operator: DoesNotExist
+  serviceAccount:
+    disableMutation: true
+defaultStorageClass:
+  enabled: false
+# StorageClass do Kustomize quản lý cùng Application, không tạo hai owner.
+storageClasses: []
+helmTester:
+  enabled: false

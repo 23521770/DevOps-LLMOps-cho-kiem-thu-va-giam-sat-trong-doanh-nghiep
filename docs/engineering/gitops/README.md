@@ -31,6 +31,10 @@
 
 **Quyết định thiết kế 15/11/2026:** ConfigMap dùng **Kustomize `configMapGenerator` có hậu tố hash**; Secret đích dùng **AWS Secrets Manager → External Secrets Operator (ESO) → Kubernetes Secret**, kết hợp Reloader để Pod dùng biến môi trường nhận giá trị mới. Bắt đầu với `rag-dev`, chưa nhân sang staging/production khi chưa kiểm quyền và đổi key. Đây là **thiết kế đích, chưa triển khai**; trạng thái thực chỉ ghi tại [SEC-02 trong checklist](../../evidence/README.md).
 
+Overlay dev có nguồn cấu hình công khai tại [`gitops/environments/dev/.env.config`](../../../gitops/environments/dev/.env.config). File này chỉ dùng giá trị không bí mật và mặc định `LLM_PROVIDER=mock`; `.gitignore` chỉ cho phép đúng đường dẫn này, không cho phép các `.env.*` khác. Từ gốc repo chạy `kubectl kustomize gitops/environments/dev` để xem ConfigMap được sinh ra. Render không tạo tài nguyên trong cluster. Deployment, Qdrant, storage và restore KB cần được bổ sung/kiểm trước khi dùng cấu hình này; không đưa credential từ `.env` thật vào file.
+
+Source chuẩn bị EBS CSI Sydney dùng chart upstream 2.68.1 và values trong Git; StorageClass Kustomize thuộc cùng Application. Xem [runbook identity và preview](../../../infrastructure/terraform/enviroment/ebs-csi-sydney/README.md). CSI node plugin cần host network/đặc quyền; controller dùng identity riêng, không dùng key admin. Đây là source để review, không chứng minh driver, PVC hay EBS đã được tạo.
+
 Quyết định này thay hướng Ansible cấp Secret trực tiếp ngày 03/11 làm đích lâu dài. [Playbook 72](../../../infrastructure/kubernetes/README.md#22-bootstrap-secret-provider-cho-rag) vẫn là công cụ cũ có source/fixture; không tự chạy lại hoặc chuyển owner. Vault, Sealed Secrets, SOPS, Doppler và CSI không được thêm song song vào phạm vi này. ESO tạo Secret tại cluster, đúng mô hình [Argo CD khuyến nghị](https://argo-cd.readthedocs.io/en/stable/operator-manual/secret-management/).
 
 ### 1. Developer viết gì, giá trị nằm ở đâu?

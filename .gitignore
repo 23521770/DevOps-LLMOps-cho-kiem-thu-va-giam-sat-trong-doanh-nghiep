@@ -10,6 +10,8 @@ dist/
 # Giữ cấu hình có secret ngoài Git; mẫu điền thông tin vẫn được theo dõi.
 .env.*
 !.env.example
+# Chỉ cho phép file cấu hình công khai của overlay dev; không chứa credential.
+!gitops/environments/dev/.env.config
 # Khóa riêng và file chứa khóa; .gitignore không bỏ theo dõi file đã commit trước đó.
 *.pem
 *.key
