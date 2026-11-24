@@ -27,17 +27,33 @@ jobs:
             https://github.com/aquasecurity/trivy/releases/download/v0.76.2/trivy_0.76.2_Linux-64bit.tar.gz -o "$archive"
           printf '%s  %s\n' bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf "$archive" | sha256sum -c -
           tar -xzf "$archive" -C "$RUNNER_TEMP" trivy
-      - name: Scan linux amd64 image by observed digest
+      - name: Scan current and research candidate using one vulnerability DB
         shell: bash
         run: |
+          set -euo pipefail
+          current_rc=0
           python3 infrastructure/kubernetes/ansible/scripts/scan_qdrant_image.py \
             --trivy "$RUNNER_TEMP/trivy" --cache-dir "$RUNNER_TEMP/trivy-cache" \
-            --output "$RUNNER_TEMP/qdrant-image-report.json"
+            --output "$RUNNER_TEMP/qdrant-image-report.json" || current_rc=$?
+          if [[ "$current_rc" -gt 1 ]]; then exit "$current_rc"; fi
+          db_before=$(sha256sum "$RUNNER_TEMP/trivy-cache/db/trivy.db" | cut -d' ' -f1)
+          candidate_rc=0
+          python3 infrastructure/kubernetes/ansible/scripts/scan_qdrant_image.py \
+            --trivy "$RUNNER_TEMP/trivy" --cache-dir "$RUNNER_TEMP/trivy-cache" \
+            --contract gitops/platform/qdrant/assessment/candidate-1.20.2.json \
+            --output "$RUNNER_TEMP/qdrant-candidate-report.json" || candidate_rc=$?
+          if [[ "$candidate_rc" -gt 1 ]]; then exit "$candidate_rc"; fi
+          db_after=$(sha256sum "$RUNNER_TEMP/trivy-cache/db/trivy.db" | cut -d' ' -f1)
+          if [[ "$db_before" != "$db_after" ]]; then echo 'DB changed; comparison invalid'; exit 2; fi
+          echo "Same vulnerability DB: $db_before; current gate=$current_rc; candidate assessment=$candidate_rc"
+          exit "$current_rc"
       - name: Retain vulnerability report
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: qdrant-image-report
-          path: ${{ runner.temp }}/qdrant-image-report.json
+          path: |
+            ${{ runner.temp }}/qdrant-image-report.json
+            ${{ runner.temp }}/qdrant-candidate-report.json
           if-no-files-found: warn
           retention-days: 7

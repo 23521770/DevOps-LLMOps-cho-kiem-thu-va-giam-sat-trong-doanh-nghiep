@@ -14,7 +14,9 @@ EBS CSI Sydney có runner IAM Plan/Apply/Verify, mô phỏng policy, preview cha
 
 Qdrant dev có `preview_qdrant_chart.py` dùng Helm render offline và kiểm AppProject/Application, single-node/PVC/security context, ServiceAccount và NetworkPolicy; [hướng dẫn](../engineering/gitops/README.md#env-config-secret) nêu inputs và giới hạn. Chưa có automation bootstrap, Sync, restore hoặc smoke/cleanup trên cluster; không coi preview là triển khai.
 
-`scan_qdrant_image.py` và workflow `qdrant-image-scan.yml` chuẩn bị quét image linux/amd64 theo digest bằng Trivy không cần Docker; báo cáo JSON lưu artifact, lỗi/thiếu bằng chứng không trở thành PASS. Source này chưa có run CI. Image runtime chart đang dùng tag nên kết quả scan digest chưa ràng buộc runtime; cần xử lý trước khi Sync.
+`scan_qdrant_image.py` và workflow `qdrant-image-scan.yml` quét image linux/amd64 theo digest bằng Trivy không cần Docker; báo cáo JSON lưu artifact, lỗi/thiếu bằng chứng không trở thành PASS. Run image 1.19.2 ngày 24/11 FAIL vì có finding; xem [checklist](../evidence/README.md). Image runtime chart đang dùng tag nên kết quả scan digest chưa ràng buộc runtime; cần xử lý trước khi Sync.
+
+Workflow còn chuẩn bị quét candidate nghiên cứu `1.20.2` bằng cùng DB và đối chiếu SHA DB giữa hai lần; candidate không thay điều kiện gate của image đang chọn. Fixture chạy shell thật với scanner giả để kiểm lỗi, DB đổi và gate không bị bỏ qua. Chưa có run CI của thay đổi so sánh này.
 
 Trong cùng domain, `smoke_secret_value.py` quản lý riêng phiên bản Secret **giả** để thử ESO: người vận hành WSL xem Plan, tự Apply và Verify; Terraform vẫn sở hữu metadata Secret. Script không nhận key thật và dừng khi nguồn đã có version. Kết quả mock không thay thế kiểm tra trên AWS hoặc đồng bộ ESO.
 

@@ -1,0 +1,5 @@
+{
+  "purpose": "Bản khảo sát bảo mật, chưa chọn triển khai hoặc kiểm restore KB",
+  "image_tag": "docker.io/qdrant/qdrant:v1.20.2-unprivileged",
+  "observed_index_digest": "sha256:f60765106f26981dabc593d88fe4d0c8138893442c7c59d62257390891b65277"
+}

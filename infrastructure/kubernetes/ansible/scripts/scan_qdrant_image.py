@@ -45,13 +45,14 @@ def main():
     parser.add_argument('--trivy', required=True, type=Path, help='Trivy 0.76.2 đã kiểm checksum')
     parser.add_argument('--output', required=True, type=Path, help='File JSON mới ngoài repo')
     parser.add_argument('--cache-dir', required=True, type=Path)
+    parser.add_argument('--contract', type=Path, default=CONTRACT, help='Mặc định quét image đang dự kiến; đường dẫn khác chỉ dùng đánh giá')
     args = parser.parse_args()
     if args.output.exists() or args.output.is_symlink():
         raise ValueError('File output đã tồn tại; chọn đường dẫn mới')
     output = args.output.resolve()
     if output.is_relative_to(ROOT.resolve()):
         raise ValueError('Report phải nằm ngoài repo')
-    reference = image_reference(json.loads(CONTRACT.read_text(encoding='utf-8')))
+    reference = image_reference(json.loads(args.contract.read_text(encoding='utf-8')))
     trivy = str(args.trivy.resolve())
     version = subprocess.run([trivy, '--version'], text=True, capture_output=True, check=True, timeout=30)
     if not version.stdout.startswith('Version: 0.76.2\n'):
