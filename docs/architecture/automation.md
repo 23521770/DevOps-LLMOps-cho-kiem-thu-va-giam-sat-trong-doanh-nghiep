@@ -16,9 +16,9 @@ Qdrant dev có `preview_qdrant_chart.py` dùng Helm render offline và kiểm Ap
 
 `scan_qdrant_image.py` và workflow `qdrant-image-scan.yml` quét image linux/amd64 theo digest bằng Trivy không cần Docker; báo cáo JSON lưu artifact, lỗi/thiếu bằng chứng không trở thành PASS. Run image 1.19.2 ngày 24/11 FAIL vì có finding; xem [checklist](../evidence/README.md). Image runtime chart đang dùng tag nên kết quả scan digest chưa ràng buộc runtime; cần xử lý trước khi Sync.
 
-Workflow còn chuẩn bị quét candidate nghiên cứu `1.20.2` bằng cùng DB và đối chiếu SHA DB giữa hai lần; candidate không thay điều kiện gate của image đang chọn. Fixture chạy shell thật với scanner giả để kiểm lỗi, DB đổi và gate không bị bỏ qua. Chưa có run CI của thay đổi so sánh này.
+Workflow quét candidate nghiên cứu `1.20.2` bằng cùng DB và đối chiếu SHA DB giữa hai lần; candidate không thay điều kiện gate của image đang chọn. Fixture chạy shell thật với scanner giả để kiểm lỗi, DB đổi và gate không bị bỏ qua. Run CI thật và giới hạn được ghi tại [checklist](../evidence/README.md).
 
-Candidate Qdrant API-only có Dockerfile, smoke container với dữ liệu giả và scanner theo local image ID trong `infrastructure/kubernetes/qdrant-candidate/`; workflow `qdrant-hardened-candidate.yml` build/smoke/scan trên runner, không publish. Fixture kiểm cleanup và xác thực report; chưa có run image thật hoặc restore bundle. Cách chạy và giới hạn ở [GitOps](../engineering/gitops/README.md#env-config-secret).
+Candidate Qdrant API-only có Dockerfile, smoke container với dữ liệu giả và scanner theo local image ID trong `infrastructure/kubernetes/qdrant-candidate/`; workflow `qdrant-hardened-candidate.yml` build/smoke/scan trên runner, không publish. Run CI đã đạt; lưu artifact image đang được bổ sung và chưa kiểm trên CI. `inspect_bundle.py` kiểm checksum và identity archive KB ngoài Git, không restore. Cách chạy và giới hạn ở [GitOps](../engineering/gitops/README.md#env-config-secret).
 
 Trong cùng domain, `smoke_secret_value.py` quản lý riêng phiên bản Secret **giả** để thử ESO: người vận hành WSL xem Plan, tự Apply và Verify; Terraform vẫn sở hữu metadata Secret. Script không nhận key thật và dừng khi nguồn đã có version. Kết quả mock không thay thế kiểm tra trên AWS hoặc đồng bộ ESO.
 

@@ -59,7 +59,7 @@ Workflow được bổ sung bản khảo sát `1.20.2` với digest riêng: qué
 
 Source [candidate](../../../infrastructure/kubernetes/qdrant-candidate/Dockerfile) thử giữ binary, config, entrypoint và SBOM Rust của Qdrant `1.19.2` từ upstream theo digest, chuyển base sang Wolfi đã pin digest và cài bash/libunwind theo phiên bản. Không copy `/qdrant/static` và tắt static content: **dashboard Qdrant không có**, nhưng frontend ứng dụng RAG là thành phần khác. Đây là lựa chọn cắt chức năng dashboard khỏi candidate để giảm bề mặt tấn công, không xóa SBOM của binary Qdrant để làm đẹp kết quả scan. Không suy 0 CVE chỉ từ việc đổi base.
 
-Workflow `qdrant-hardened-candidate.yml` dự kiến build image local trên runner, smoke API với dữ liệu giả dưới non-root/read-only, xác minh SHA binary/SBOM, rồi quét image ID bằng Trivy và lưu report. Container smoke được dọn sau chạy; không publish image, gọi Bedrock hay thay chart. Nếu chạy tay trên máy có Docker Linux và đủ RAM:
+Workflow `qdrant-hardened-candidate.yml` build image local trên runner, smoke API với dữ liệu giả dưới non-root/read-only, xác minh SHA binary/SBOM, rồi quét image ID bằng Trivy và lưu report. [Run 45386538465](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/actions/runs/45386538465) đã đạt với 0 HIGH/CRITICAL; kết quả theo DB lúc quét. Thay đổi đang chuẩn bị bổ sung lưu image tar sau khi smoke và scan đạt, kèm checksum và identity; **chưa có run kiểm thay đổi này**. Artifact chỉ tồn tại 7 ngày và có thể phát sinh chi phí lưu trữ GitHub tùy gói. Container smoke được dọn sau chạy; không publish image, gọi Bedrock hay thay chart. Nếu chạy tay trên máy có Docker Linux và đủ RAM:
 
 ```bash
 docker build --pull --platform linux/amd64 --tag nt548-qdrant-candidate:manual infrastructure/kubernetes/qdrant-candidate
@@ -70,7 +70,17 @@ python3 infrastructure/kubernetes/qdrant-candidate/scan.py \
   --output "$HOME/qdrant-candidate-report.json"
 ```
 
-Report phải là đường dẫn mới ngoài repo; scan trả 1 nếu HIGH/CRITICAL và 2 nếu lỗi/thiếu evidence. Cần build, smoke, scan và restore bundle thật rồi đánh giá RBAC/network trước khi chọn image phát hành; chưa có bằng chứng image candidate hoạt động hoặc được scan. Không đưa image vào chart hoặc ECR chỉ dựa trên preview hay fixture.
+Report phải là đường dẫn mới ngoài repo; scan trả 1 nếu HIGH/CRITICAL và 2 nếu lỗi/thiếu evidence. Run đã đạt chưa chứng minh restore bundle thật hay RBAC/network trên Kubernetes. Image run cũ không được lưu, chưa publish ECR và chưa được chart sử dụng.
+
+Để kiểm archive KB do Phú phát hành mà không giải nén hoặc chạy server, đối chiếu SHA-256 với nguồn Release tin cậy rồi chạy (đường dẫn/SHA bên dưới là ví dụ cụ thể cho release `kb-handoff` ngày 22/11):
+
+```bash
+python3 infrastructure/kubernetes/qdrant-candidate/inspect_bundle.py \
+  --archive /duong-dan/nt548-kb-ec48164d5b2508de0aad.zip \
+  --sha256 03545348fdd3c6ea68f03559e526dd3035dbc834aeaba9610b3928d26fabff5c
+```
+
+Script đối chiếu hash archive, danh sách ba file, hash/kích thước và identity từ descriptor/manifest, đồng thời ghi nhận version Qdrant trong descriptor. Đây **không phải** xác nhận runtime recipe hay restore; phải dùng công cụ của Phú để verify vectors và payload sau restore. Checksum chỉ chứng minh file khớp giá trị được đưa vào, cần kiểm nguồn của giá trị ấy.
 
 Quyết định này thay hướng Ansible cấp Secret trực tiếp ngày 03/11 làm đích lâu dài. [Playbook 72](../../../infrastructure/kubernetes/README.md#22-bootstrap-secret-provider-cho-rag) vẫn là công cụ cũ có source/fixture; không tự chạy lại hoặc chuyển owner. Vault, Sealed Secrets, SOPS, Doppler và CSI không được thêm song song vào phạm vi này. ESO tạo Secret tại cluster, đúng mô hình [Argo CD khuyến nghị](https://argo-cd.readthedocs.io/en/stable/operator-manual/secret-management/).
 

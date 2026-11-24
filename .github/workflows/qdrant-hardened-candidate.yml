@@ -7,6 +7,7 @@ on:
       - infrastructure/kubernetes/ansible/scripts/scan_qdrant_image.py
       - infrastructure/kubernetes/tests/test_qdrant_candidate_scan.py
       - infrastructure/kubernetes/tests/test_qdrant_candidate_smoke.py
+      - infrastructure/kubernetes/tests/test_inspect_qdrant_bundle.py
       - .github/workflows/qdrant-hardened-candidate.yml
   workflow_dispatch:
 
@@ -47,6 +48,26 @@ jobs:
           python3 infrastructure/kubernetes/qdrant-candidate/scan.py \
             --trivy "$RUNNER_TEMP/trivy" --image nt548-qdrant-candidate:ci \
             --cache-dir "$RUNNER_TEMP/trivy-candidate-cache" --output "$RUNNER_TEMP/qdrant-hardened-report.json"
+      - name: Save the tested image and its identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          image_id=$(docker image inspect --format '{{.Id}}' nt548-qdrant-candidate:ci)
+          python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["Metadata"]["ImageID"] == sys.argv[2]' "$RUNNER_TEMP/qdrant-hardened-report.json" "$image_id"
+          docker image save --output "$RUNNER_TEMP/qdrant-candidate.tar" "$image_id"
+          (cd "$RUNNER_TEMP" && sha256sum qdrant-candidate.tar > qdrant-candidate.tar.sha256)
+          printf 'commit=%s\nimage_id=%s\nrun_id=%s\n' "$GITHUB_SHA" "$image_id" "$GITHUB_RUN_ID" > "$RUNNER_TEMP/qdrant-candidate-identity.txt"
+      - name: Retain tested candidate for review
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: qdrant-tested-image
+          path: |
+            ${{ runner.temp }}/qdrant-candidate.tar
+            ${{ runner.temp }}/qdrant-candidate.tar.sha256
+            ${{ runner.temp }}/qdrant-candidate-identity.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
       - name: Retain candidate vulnerability report
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
