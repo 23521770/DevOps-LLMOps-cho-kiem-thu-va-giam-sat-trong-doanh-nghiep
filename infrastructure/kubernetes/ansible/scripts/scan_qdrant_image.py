@@ -27,7 +27,10 @@ def image_reference(contract):
 def validate_report(report, reference):
     if report.get('SchemaVersion') != 2 or report.get('ArtifactType') != 'container_image':
         raise ValueError('Không phải báo cáo image Trivy schema 2')
-    if report.get('ArtifactName') not in (reference, reference.split('@', 1)[1]):
+    accepted_names = {reference}
+    if '@' in reference:
+        accepted_names.add(reference.split('@', 1)[1])
+    if report.get('ArtifactName') not in accepted_names:
         raise ValueError('Báo cáo không khớp digest yêu cầu')
     meta = report.get('Metadata', {})
     image = meta.get('ImageConfig', {})

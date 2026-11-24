@@ -1,0 +1,57 @@
+name: Qdrant hardened candidate experiment
+
+on:
+  pull_request:
+    paths:
+      - infrastructure/kubernetes/qdrant-candidate/**
+      - infrastructure/kubernetes/ansible/scripts/scan_qdrant_image.py
+      - infrastructure/kubernetes/tests/test_qdrant_candidate_scan.py
+      - infrastructure/kubernetes/tests/test_qdrant_candidate_smoke.py
+      - .github/workflows/qdrant-hardened-candidate.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - name: Build local candidate without publishing
+        id: build_candidate
+        shell: bash
+        run: |
+          docker build --pull --platform linux/amd64 --tag nt548-qdrant-candidate:ci \
+            infrastructure/kubernetes/qdrant-candidate
+      - name: Smoke API on synthetic data
+        shell: bash
+        run: bash infrastructure/kubernetes/qdrant-candidate/smoke.sh nt548-qdrant-candidate:ci
+      - name: Install verified Trivy
+        id: install_trivy
+        if: ${{ !cancelled() && steps.build_candidate.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/trivy-candidate.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 --max-time 180 \
+            https://github.com/aquasecurity/trivy/releases/download/v0.76.2/trivy_0.76.2_Linux-64bit.tar.gz -o "$archive"
+          printf '%s  %s\n' bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf "$archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP" trivy
+      - name: Scan exact local candidate image ID
+        if: ${{ !cancelled() && steps.build_candidate.outcome == 'success' && steps.install_trivy.outcome == 'success' }}
+        shell: bash
+        run: |
+          python3 infrastructure/kubernetes/qdrant-candidate/scan.py \
+            --trivy "$RUNNER_TEMP/trivy" --image nt548-qdrant-candidate:ci \
+            --cache-dir "$RUNNER_TEMP/trivy-candidate-cache" --output "$RUNNER_TEMP/qdrant-hardened-report.json"
+      - name: Retain candidate vulnerability report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: qdrant-hardened-report
+          path: ${{ runner.temp }}/qdrant-hardened-report.json
+          if-no-files-found: warn
+          retention-days: 7

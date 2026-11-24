@@ -55,6 +55,23 @@ Workflow `qdrant-image-scan.yml` gọi `scan_qdrant_image.py` trên GitHub Actio
 
 Workflow được bổ sung bản khảo sát `1.20.2` với digest riêng: quét hai image liên tiếp dùng cùng cache vulnerability DB, đối chiếu SHA của DB giữa hai lần; nếu DB thay đổi hoặc scan lỗi thì dừng. Gate hiện tại vẫn chặn theo image `1.19.2`; kết quả `1.20.2` chỉ để tham khảo và không thay image runtime. Qdrant cho phép snapshot sang minor kế tiếp, nhưng `kb_transfer.py` hiện yêu cầu Qdrant khớp version của bundle; muốn dùng 1.20 cần Phú review contract và thử restore có kiểm chứng. Không sửa metadata bundle để bỏ qua guard.
 
+#### Image Qdrant API-only thử nghiệm
+
+Source [candidate](../../../infrastructure/kubernetes/qdrant-candidate/Dockerfile) thử giữ binary, config, entrypoint và SBOM Rust của Qdrant `1.19.2` từ upstream theo digest, chuyển base sang Wolfi đã pin digest và cài bash/libunwind theo phiên bản. Không copy `/qdrant/static` và tắt static content: **dashboard Qdrant không có**, nhưng frontend ứng dụng RAG là thành phần khác. Đây là lựa chọn cắt chức năng dashboard khỏi candidate để giảm bề mặt tấn công, không xóa SBOM của binary Qdrant để làm đẹp kết quả scan. Không suy 0 CVE chỉ từ việc đổi base.
+
+Workflow `qdrant-hardened-candidate.yml` dự kiến build image local trên runner, smoke API với dữ liệu giả dưới non-root/read-only, xác minh SHA binary/SBOM, rồi quét image ID bằng Trivy và lưu report. Container smoke được dọn sau chạy; không publish image, gọi Bedrock hay thay chart. Nếu chạy tay trên máy có Docker Linux và đủ RAM:
+
+```bash
+docker build --pull --platform linux/amd64 --tag nt548-qdrant-candidate:manual infrastructure/kubernetes/qdrant-candidate
+bash infrastructure/kubernetes/qdrant-candidate/smoke.sh nt548-qdrant-candidate:manual
+python3 infrastructure/kubernetes/qdrant-candidate/scan.py \
+  --trivy "$HOME/.local/share/nt548/qdrant-image-review/trivy" \
+  --image nt548-qdrant-candidate:manual --cache-dir "$HOME/.cache/nt548-qdrant-candidate" \
+  --output "$HOME/qdrant-candidate-report.json"
+```
+
+Report phải là đường dẫn mới ngoài repo; scan trả 1 nếu HIGH/CRITICAL và 2 nếu lỗi/thiếu evidence. Cần build, smoke, scan và restore bundle thật rồi đánh giá RBAC/network trước khi chọn image phát hành; chưa có bằng chứng image candidate hoạt động hoặc được scan. Không đưa image vào chart hoặc ECR chỉ dựa trên preview hay fixture.
+
 Quyết định này thay hướng Ansible cấp Secret trực tiếp ngày 03/11 làm đích lâu dài. [Playbook 72](../../../infrastructure/kubernetes/README.md#22-bootstrap-secret-provider-cho-rag) vẫn là công cụ cũ có source/fixture; không tự chạy lại hoặc chuyển owner. Vault, Sealed Secrets, SOPS, Doppler và CSI không được thêm song song vào phạm vi này. ESO tạo Secret tại cluster, đúng mô hình [Argo CD khuyến nghị](https://argo-cd.readthedocs.io/en/stable/operator-manual/secret-management/).
 
 ### 1. Developer viết gì, giá trị nằm ở đâu?
