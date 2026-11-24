@@ -33,7 +33,23 @@
 
 Overlay dev có nguồn cấu hình công khai tại [`gitops/environments/dev/.env.config`](../../../gitops/environments/dev/.env.config). File này chỉ dùng giá trị không bí mật và mặc định `LLM_PROVIDER=mock`; `.gitignore` chỉ cho phép đúng đường dẫn này, không cho phép các `.env.*` khác. Từ gốc repo chạy `kubectl kustomize gitops/environments/dev` để xem ConfigMap được sinh ra. Render không tạo tài nguyên trong cluster. Deployment, Qdrant, storage và restore KB cần được bổ sung/kiểm trước khi dùng cấu hình này; không đưa credential từ `.env` thật vào file.
 
+Địa chỉ `http://qdrant:6333` dự kiến trỏ tới Service Qdrant cùng namespace `rag-dev`; Service chưa được tạo. Đường dẫn `KB_MANIFEST_PATH` là file do bước restore đã kiểm publish, không phải chỉ cần khai báo biến là có dữ liệu. Endpoint `phoenix.observability.svc.cluster.local:6006` chỉ là tên Service dự kiến, chưa xác minh namespace/tên/cổng hay cài Phoenix; smoke để `OTEL_TRACES_SAMPLER_ARG=0` và không coi trace đã hoạt động. ParentBased sampler vẫn có thể theo quyết định của parent trace. Trước khi bật trace phải chốt Service thật và kiểm kết nối.
+
+Các biến `CORPUS_PATH`, phiên bản BKAI, `USE_PYVI` và Qdrant collection cần khớp image và recipe của bundle. `RELEASE_ID` hiện nhận diện candidate dự kiến, phải cập nhật khi chọn image/digest khác. `SAMPLE_DOC_LIMIT`/`SAMPLE_ARTICLE_LIMIT` là tham số ingest mẫu, không thay dữ liệu đã restore; `QDRANT_LOCAL_PATH` dành cho local mode, không dùng với Qdrant qua Service. Không cấu hình Ollama/OpenAI khi chưa dùng; nếu bật sau phải thiết kế endpoint Service và Secret riêng.
+
 Source chuẩn bị EBS CSI Sydney dùng chart upstream 2.68.1 và values trong Git; StorageClass Kustomize thuộc cùng Application. Xem [runbook identity và preview](../../../infrastructure/terraform/enviroment/ebs-csi-sydney/README.md). CSI node plugin cần host network/đặc quyền; controller dùng identity riêng, không dùng key admin. Đây là source để review, không chứng minh driver, PVC hay EBS đã được tạo.
+
+Qdrant dev dự kiến dùng chart upstream 1.19.2 và [values đã chuẩn bị](../../../gitops/platform/qdrant/values.yaml), một replica, single-node để khớp công cụ restore bundle; PVC gp3 `5Gi` chỉ là mức dự kiến cần kiểm ngân sách và tài nguyên. Source `chart-source.json` ghi checksum chart và digest image đã quan sát; chart hiện render image theo tag, **chưa pin digest runtime**. Chart tạo Service nội bộ, StatefulSet, ConfigMap và ServiceAccount; ClusterIP không tự chặn Pod khác truy cập. Bản preview chưa bật xác thực/TLS Qdrant hoặc NetworkPolicy, cũng chưa tắt automount token ServiceAccount: cần thiết kế và kiểm trước khi triển khai với dữ liệu thật. Chưa có Qdrant Application Argo, chưa Sync hay tạo PVC.
+
+Kiểm offline trên Ubuntu WSL bằng chart đã tải từ upstream và Helm v3 (chỉ render, exit khác 0 khi lỗi):
+
+```bash
+python3 infrastructure/kubernetes/ansible/scripts/preview_qdrant_chart.py \
+  --helm "$HOME/.local/share/nt548/eso-chart-preview/helm" \
+  --chart /mnt/c/Users/MSi/AppData/Local/nt548/qdrant-chart-review/qdrant-1.19.2.tgz
+```
+
+Script kiểm checksum chart, cấu hình single-node, PVC, Service, non-root/read-only và bỏ test hook. Nó không chứng minh chart Argo tải về có checksum đó, image không có CVE, mount EBS hoạt động hay API được bảo vệ. Image scan, pin digest, policy truy cập, bootstrap/Sync và restore/Verify/cleanup còn phải hoàn thiện.
 
 Quyết định này thay hướng Ansible cấp Secret trực tiếp ngày 03/11 làm đích lâu dài. [Playbook 72](../../../infrastructure/kubernetes/README.md#22-bootstrap-secret-provider-cho-rag) vẫn là công cụ cũ có source/fixture; không tự chạy lại hoặc chuyển owner. Vault, Sealed Secrets, SOPS, Doppler và CSI không được thêm song song vào phạm vi này. ESO tạo Secret tại cluster, đúng mô hình [Argo CD khuyến nghị](https://argo-cd.readthedocs.io/en/stable/operator-manual/secret-management/).
 
