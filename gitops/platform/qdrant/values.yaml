@@ -31,6 +31,10 @@ persistence:
   size: 5Gi
 snapshotPersistence:
   enabled: false
+# ServiceAccount do Kustomize quản lý, chart không tạo object trùng.
+serviceAccount:
+  create: false
+  name: qdrant
 resources:
   requests:
     cpu: 250m

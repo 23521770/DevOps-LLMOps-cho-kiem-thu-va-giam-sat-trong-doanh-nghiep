@@ -17,13 +17,49 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def validate_bootstrap(project, app, contract):
+    git = 'git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git'
+    require(project['metadata']['name'] == 'nt548-qdrant-dev' and app['metadata']['name'] == 'qdrant-dev', 'Sai tên bootstrap')
+    require(all(x['metadata'].get('namespace') == 'argocd' and
+                x['metadata'].get('labels', {}).get('app.kubernetes.io/managed-by') == 'nt548-bootstrap' and
+                not x['metadata'].get('finalizers') for x in (project, app)), 'Sai owner bootstrap')
+    p = project['spec']
+    require(set(p['sourceRepos']) == {contract['repository'], git} and p['destinations'] == [
+        {'server': 'https://kubernetes.default.svc', 'namespace': 'rag-dev'}] and
+        p.get('clusterResourceWhitelist') == [], 'Project sai source hoặc destination')
+    require({(x['group'], x['kind']) for x in p['namespaceResourceWhitelist']} == {
+        ('', 'ServiceAccount'), ('', 'ConfigMap'), ('', 'Service'), ('apps', 'StatefulSet'),
+        ('networking.k8s.io', 'NetworkPolicy')}, 'Project cấp quyền ngoài phạm vi')
+    spec = app['spec']
+    require(spec['project'] == 'nt548-qdrant-dev' and spec['destination'] == p['destinations'][0] and
+            'automated' not in spec.get('syncPolicy', {}) and
+            'FailOnSharedResource=true' in spec['syncPolicy']['syncOptions'], 'Sai Application hoặc Sync policy')
+    sources = spec['sources']
+    require(len(sources) == 3 and sources[0] == {
+        'repoURL': contract['repository'], 'chart': 'qdrant', 'targetRevision': contract['chart_version'],
+        'helm': {'releaseName': 'qdrant', 'skipTests': True, 'valueFiles': ['$values/gitops/platform/qdrant/values.yaml']}}
+        and sources[1] == {'repoURL': git, 'targetRevision': 'main', 'path': 'gitops/platform/qdrant/access'}
+        and sources[2] == {'repoURL': git, 'targetRevision': 'main', 'ref': 'values'}, 'Sai nguồn chart hoặc Git')
+
+
 def validate(objects, contract):
     identities = [(x['kind'], x['metadata']['name']) for x in objects]
-    expected = {('ServiceAccount', 'qdrant'), ('ConfigMap', 'qdrant'),
+    expected = {('ServiceAccount', 'qdrant'), ('ConfigMap', 'qdrant'), ('NetworkPolicy', 'qdrant-allow-rag'),
                 ('Service', 'qdrant'), ('Service', 'qdrant-headless'), ('StatefulSet', 'qdrant')}
     require(len(identities) == len(expected) and set(identities) == expected,
             'Object chart khác phạm vi hoặc còn Helm test hooks')
     docs = {identity: obj for identity, obj in zip(identities, objects)}
+    account = docs[('ServiceAccount', 'qdrant')]
+    require(account.get('automountServiceAccountToken') is False and account['metadata'].get('namespace') == 'rag-dev',
+            'ServiceAccount phải tắt mount token và thuộc rag-dev')
+    policy = docs[('NetworkPolicy', 'qdrant-allow-rag')]
+    require(all(x['metadata'].get('annotations', {}).get('argocd.argoproj.io/sync-wave') == '-1'
+                for x in (account, policy)), 'Access cần áp dụng trước workload')
+    require(policy['metadata'].get('namespace') == 'rag-dev' and policy['spec'] == {
+        'podSelector': {'matchLabels': {'app.kubernetes.io/name': 'qdrant', 'app.kubernetes.io/instance': 'qdrant'}},
+        'policyTypes': ['Ingress'], 'ingress': [{'from': [{'podSelector': {'matchLabels': {
+            'app.kubernetes.io/part-of': 'nt548-rag'}}}], 'ports': [{'protocol': 'TCP', 'port': 6333}]}]},
+        'NetworkPolicy Qdrant sai phạm vi')
     service = docs[('Service', 'qdrant')]
     require(service['spec'].get('type') == 'ClusterIP' and
             any(p.get('port') == 6333 for p in service['spec']['ports']), 'Sai Service Qdrant')
@@ -34,6 +70,8 @@ def validate(objects, contract):
             'Sai số replica hoặc Service discovery')
     pod = stateful['spec']['template']['spec']
     require(not pod.get('hostNetwork', False) and not pod.get('initContainers'), 'Không cho phép host network hoặc init root')
+    require(pod.get('serviceAccountName') == 'qdrant' and pod.get('automountServiceAccountToken') is not True,
+            'Sai ServiceAccount hoặc bật mount token ở Pod')
     containers = pod['containers']
     require(len(containers) == 1 and containers[0]['image'] == contract['image_tag'], 'Sai image hoặc sidecar')
     c = containers[0]
@@ -56,6 +94,9 @@ def main():
     parser.add_argument('--chart', required=True, type=Path)
     args = parser.parse_args()
     contract = json.loads((PLATFORM / 'chart-source.json').read_text(encoding='utf-8'))
+    project = yaml.safe_load((ROOT / 'gitops/bootstrap/qdrant-dev-project.yaml').read_text(encoding='utf-8'))
+    app = yaml.safe_load((ROOT / 'gitops/bootstrap/qdrant-dev-application.yaml').read_text(encoding='utf-8'))
+    validate_bootstrap(project, app, contract)
     require(hashlib.sha256(args.chart.read_bytes()).hexdigest() == contract['sha256'], 'Sai checksum chart')
     helm = str(args.helm.resolve())
     version = subprocess.run([helm, 'version', '--short'], text=True, capture_output=True, check=True).stdout.strip()
@@ -66,10 +107,17 @@ def main():
                              '--kube-version', '1.36.5', '--skip-tests', '-f', str(PLATFORM / 'values.yaml')],
                             check=True, capture_output=True, text=True)
     objects = [x for x in yaml.safe_load_all(result.stdout) if x]
+    access = PLATFORM / 'access'
+    kustomization = yaml.safe_load((access / 'kustomization.yaml').read_text(encoding='utf-8'))
+    require(kustomization.get('namespace') == 'rag-dev' and
+            kustomization.get('resources') == ['service-account.yaml', 'network-policy.yaml'],
+            'Kustomization access sai phạm vi')
+    objects.extend(yaml.safe_load((access / name).read_text(encoding='utf-8')) for name in kustomization['resources'])
     count = validate(objects, contract)
     print(json.dumps({'status': 'QDRANT_PREVIEW_OK', 'objects': count, 'helm': version,
                       'chart': contract['chart_version'], 'cluster_changed': False,
-                      'runtime_image_digest_pinned': False, 'image_scan_verified': False}, ensure_ascii=False))
+                      'runtime_image_digest_pinned': False, 'image_scan_verified': False,
+                      'network_policy_runtime_verified': False}, ensure_ascii=False))
 
 
 if __name__ == '__main__':

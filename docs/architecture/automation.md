@@ -12,7 +12,9 @@ Reader ESO Sydney có runner Plan/Apply/Verify riêng trong `infrastructure/terr
 
 EBS CSI Sydney có runner IAM Plan/Apply/Verify, mô phỏng policy, preview chart và playbook Secret/bootstrap Argo trong domain tương ứng; [runbook](../../infrastructure/terraform/enviroment/ebs-csi-sydney/README.md) mô tả inputs và giới hạn. Chưa có route `ops.ps1` cho WSL/plan-dir; preview không Sync và không chứng minh EBS hoạt động. Các wrapper đặc thù phiên thử cần được tích hợp/test trước khi xem là automation dùng chung.
 
-Qdrant dev có `preview_qdrant_chart.py` dùng Helm render offline và kiểm cấu hình single-node/PVC/security context; [hướng dẫn](../engineering/gitops/README.md#env-config-secret) nêu inputs và giới hạn. Chưa có automation bootstrap, Sync, restore hoặc smoke/cleanup trên cluster; không coi preview là triển khai.
+Qdrant dev có `preview_qdrant_chart.py` dùng Helm render offline và kiểm AppProject/Application, single-node/PVC/security context, ServiceAccount và NetworkPolicy; [hướng dẫn](../engineering/gitops/README.md#env-config-secret) nêu inputs và giới hạn. Chưa có automation bootstrap, Sync, restore hoặc smoke/cleanup trên cluster; không coi preview là triển khai.
+
+`scan_qdrant_image.py` và workflow `qdrant-image-scan.yml` chuẩn bị quét image linux/amd64 theo digest bằng Trivy không cần Docker; báo cáo JSON lưu artifact, lỗi/thiếu bằng chứng không trở thành PASS. Source này chưa có run CI. Image runtime chart đang dùng tag nên kết quả scan digest chưa ràng buộc runtime; cần xử lý trước khi Sync.
 
 Trong cùng domain, `smoke_secret_value.py` quản lý riêng phiên bản Secret **giả** để thử ESO: người vận hành WSL xem Plan, tự Apply và Verify; Terraform vẫn sở hữu metadata Secret. Script không nhận key thật và dừng khi nguồn đã có version. Kết quả mock không thay thế kiểm tra trên AWS hoặc đồng bộ ESO.
 
