@@ -118,6 +118,8 @@ def operate(action, payload, run=boot.kubectl, helper_sha='', bootstrap_sha='', 
     boot.require(bundle['source_published'] and payload['sync_source_published'] and not payload['unpublished_sync_paths'], 'CSI source chưa có đầy đủ trên main; không Sync source local.')
     scan_check(payload['scan'], payload['lock'])
     boot.operate('verify', bundle, run=run, helper_sha=bootstrap_sha)
+    secret = metadata(run, {'group': '', 'kind': 'Secret', 'namespace': 'kube-system', 'name': 'ebs-csi-aws-credentials'})
+    boot.require(secret is not None and secret.get('labels', {}).get('app.kubernetes.io/managed-by') == 'nt548-ebs-csi-bootstrap' and bool(secret.get('uid')) and bool(secret.get('resourceVersion')), 'Thiếu Secret CSI hoặc sai owner/UID/resourceVersion.')
     desired = next(x for x in docs if x['kind'] == 'Application')
     app = boot.get_object(run, desired)
     boot.require(app is not None and app['spec'] == desired['spec'] and not app.get('operation'), 'Application thiếu, khác source hoặc đang hoạt động.')
@@ -135,7 +137,8 @@ def operate(action, payload, run=boot.kubectl, helper_sha='', bootstrap_sha='', 
     boot.require({key(x) for x in app.get('status', {}).get('resources', [])} == keys, 'Argo inventory khác render.')
     owners = [owner(metadata(run, item), item) for item in resources]
     source_sha = boot.checksum({'source': bundle['source_sha256'], 'helper': helper_sha, 'resources': resources, 'lock': payload['lock'], 'scan': payload['scan']})
-    state_sha = boot.checksum({'app_uid': app['metadata']['uid'], 'revisions': wanted, 'owners': owners})
+    state_sha = boot.checksum({'app_uid': app['metadata']['uid'], 'revisions': wanted, 'owners': owners,
+                               'csi_secret_uid': secret['uid'], 'csi_secret_resource_version': secret['resourceVersion']})
     report = {'status': 'WOULD_SYNC_CSI', 'source_sha256': source_sha, 'cluster_state_sha256': state_sha,
               'changed': False, 'prune': False, 'force': False, 'pvc_created': False, 'secret_value_read': False}
     if action == 'verify':

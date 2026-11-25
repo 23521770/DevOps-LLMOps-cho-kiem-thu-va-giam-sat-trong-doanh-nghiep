@@ -44,7 +44,10 @@ class SyncTests(unittest.TestCase):
     def run_operation(self, action, payload, app, calls, **kwargs):
         def run(args, payload=None):
             calls.append(args)
-            if 'jsonpath-as-json={.metadata}' in args: return ''
+            if 'jsonpath-as-json={.metadata}' in args:
+                if 'ebs-csi-aws-credentials' in args:
+                    return json.dumps([{'uid': 'secret-uid', 'resourceVersion': '20', 'labels': {'app.kubernetes.io/managed-by': 'nt548-ebs-csi-bootstrap'}}])
+                return ''
             if 'patch' in args: return 'application/platform-ebs-csi'
             raise AssertionError(args)
         with patch.object(boot, 'operate', return_value={'status': 'BOOTSTRAP_VERIFIED'}), patch.object(boot, 'get_object', return_value=app):
@@ -73,7 +76,10 @@ class SyncTests(unittest.TestCase):
         payload, app = fixture(); payload['scan']['scan_time_utc'] = (datetime.now(timezone.utc) - timedelta(days=4)).isoformat()
         with self.assertRaises(ValueError): self.run_operation('plan', payload, app, [])
         payload, app = fixture()
-        with patch.object(boot, 'operate', return_value={}), patch.object(boot, 'get_object', return_value=app), patch.object(sync, 'metadata', return_value={'uid': 'other', 'labels': {}}):
+        def unowned(_, item):
+            if item['kind'] == 'Secret': return {'uid': 'secret', 'resourceVersion': '20', 'labels': {'app.kubernetes.io/managed-by': 'nt548-ebs-csi-bootstrap'}}
+            return {'uid': 'other', 'labels': {}}
+        with patch.object(boot, 'operate', return_value={}), patch.object(boot, 'get_object', return_value=app), patch.object(sync, 'metadata', side_effect=unowned):
             with self.assertRaises(ValueError): sync.operate('plan', payload, run=lambda *a: '', helper_sha='e' * 64, bootstrap_sha='a' * 64)
 
     def test_changed_state_prevents_apply(self):
@@ -82,11 +88,29 @@ class SyncTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.run_operation('apply', payload, app, [], expected_source=plan['source_sha256'], expected_state=plan['cluster_state_sha256'])
 
+    def test_missing_or_changed_csi_secret_blocks_sync(self):
+        payload, app = fixture(); plan = self.run_operation('plan', payload, app, [])
+        with patch.object(boot, 'operate', return_value={}), patch.object(boot, 'get_object', return_value=app), patch.object(sync, 'metadata', return_value=None):
+            with self.assertRaisesRegex(ValueError, 'Secret CSI'):
+                sync.operate('plan', payload, run=lambda *a: '', helper_sha='e' * 64, bootstrap_sha='a' * 64)
+        def changed_secret(_, item):
+            if item['kind'] == 'Secret': return {'uid': 'secret-uid', 'resourceVersion': '21', 'labels': {'app.kubernetes.io/managed-by': 'nt548-ebs-csi-bootstrap'}}
+            return None
+        calls = []
+        with patch.object(boot, 'operate', return_value={}), patch.object(boot, 'get_object', return_value=app), patch.object(sync, 'metadata', side_effect=changed_secret):
+            with self.assertRaisesRegex(ValueError, 'Source/state khác Plan'):
+                sync.operate('apply', payload, run=lambda args: calls.append(args) or '', helper_sha='e' * 64, bootstrap_sha='a' * 64,
+                             expected_source=plan['source_sha256'], expected_state=plan['cluster_state_sha256'])
+        self.assertTrue(all('--dry-run=server' in x for x in calls if 'patch' in x))
+
     def test_uncertain_sync_is_not_retried(self):
         payload, app = fixture(); plan = self.run_operation('plan', payload, app, [])
         writes = []
         def runner(args, payload=None):
-            if 'jsonpath-as-json={.metadata}' in args: return ''
+            if 'jsonpath-as-json={.metadata}' in args:
+                if 'ebs-csi-aws-credentials' in args:
+                    return json.dumps([{'uid': 'secret-uid', 'resourceVersion': '20', 'labels': {'app.kubernetes.io/managed-by': 'nt548-ebs-csi-bootstrap'}}])
+                return ''
             if 'patch' in args:
                 if '--dry-run=server' in args: return 'dry-run'
                 writes.append(args)
