@@ -17,6 +17,7 @@ Trong terminal PowerShell 7 có thể viết ngắn `./ops.ps1 help`. Các ví d
 | Bạn muốn làm gì? | Lệnh từ gốc repo | Chạy ở đâu / tác động |
 |---|---|---|
 | Pilot image RAG Sydney | `python llmops-model-eval-db-design/rag_prototype/scripts/publish_sydney_candidate.py --help` | PowerShell; Plan build/scan từ commit sạch, Apply push ECR, Verify đọc digest; input và giới hạn tại [runbook](../llmops-model-eval-db-design/rag_prototype/README.md#pilot-image-ecr-sydney). Không thay Jenkins CI. |
+| EBS CSI Sydney | `python3 infrastructure/kubernetes/ansible/scripts/scan_ebs_csi_images.py --help` | WSL; quét sáu digest, cùng DB, không đổi cluster; bootstrap/Sync và điều kiện tại [runbook CSI](../infrastructure/terraform/enviroment/ebs-csi-sydney/README.md). |
 | Plan IAM reader ESO dev | `python3 infrastructure/terraform/enviroment/eso-reader-sydney/scripts/manage_reader.py --action plan --aws-cli /usr/local/bin/aws` | Ubuntu WSL; STS và Terraform plan, có S3 lock; xem [hướng dẫn](../infrastructure/terraform/enviroment/eso-reader-sydney/README.md) |
 | Thử giá trị giả cho ESO dev | `python3 infrastructure/terraform/enviroment/eso-reader-sydney/scripts/smoke_secret_value.py --action plan --aws-cli /usr/local/bin/aws` | Ubuntu WSL; Plan chỉ đọc, Apply tạo một version giả trên AWS; xem [hướng dẫn](../infrastructure/terraform/enviroment/eso-reader-sydney/README.md#thử-phiên-bản-secret-giả-cho-eso) |
 | Kiểm công cụ cho Terraform | `pwsh -File ./ops.ps1 check -Scope Bootstrap` | Laptop; chỉ lệnh version |

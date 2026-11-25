@@ -1,0 +1,7 @@
+{
+  "repository": "https://kubernetes-sigs.github.io/aws-ebs-csi-driver",
+  "chart": "aws-ebs-csi-driver",
+  "chart_version": "2.68.1",
+  "app_version": "1.68.1",
+  "sha256": "5c70af27126ec8f207baa15df630032c8cb70e4ccecbe753947f4be39543b732"
+}

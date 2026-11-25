@@ -1,0 +1,35 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: nt548-platform-ebs-csi
+  namespace: argocd
+  labels:
+    app.kubernetes.io/managed-by: nt548-bootstrap
+spec:
+  description: EBS CSI và một StorageClass gp3 cho cụm kubeadm Sydney
+  sourceRepos:
+    - https://kubernetes-sigs.github.io/aws-ebs-csi-driver
+    - git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: kube-system
+  clusterResourceWhitelist:
+    - {group: storage.k8s.io, kind: CSIDriver, name: ebs.csi.aws.com}
+    - {group: storage.k8s.io, kind: StorageClass, name: nt548-ebs-gp3-retain}
+    - {group: rbac.authorization.k8s.io, kind: ClusterRole, name: ebs-external-attacher-role}
+    - {group: rbac.authorization.k8s.io, kind: ClusterRole, name: ebs-csi-node-role}
+    - {group: rbac.authorization.k8s.io, kind: ClusterRole, name: ebs-external-provisioner-role}
+    - {group: rbac.authorization.k8s.io, kind: ClusterRole, name: ebs-external-resizer-role}
+    - {group: rbac.authorization.k8s.io, kind: ClusterRole, name: ebs-external-snapshotter-role}
+    - {group: rbac.authorization.k8s.io, kind: ClusterRoleBinding, name: ebs-csi-attacher-binding}
+    - {group: rbac.authorization.k8s.io, kind: ClusterRoleBinding, name: ebs-csi-node-getter-binding}
+    - {group: rbac.authorization.k8s.io, kind: ClusterRoleBinding, name: ebs-csi-provisioner-binding}
+    - {group: rbac.authorization.k8s.io, kind: ClusterRoleBinding, name: ebs-csi-resizer-binding}
+    - {group: rbac.authorization.k8s.io, kind: ClusterRoleBinding, name: ebs-csi-snapshotter-binding}
+  namespaceResourceWhitelist:
+    - {group: '', kind: ServiceAccount}
+    - {group: apps, kind: Deployment}
+    - {group: apps, kind: DaemonSet}
+    - {group: policy, kind: PodDisruptionBudget}
+    - {group: rbac.authorization.k8s.io, kind: Role}
+    - {group: rbac.authorization.k8s.io, kind: RoleBinding}
