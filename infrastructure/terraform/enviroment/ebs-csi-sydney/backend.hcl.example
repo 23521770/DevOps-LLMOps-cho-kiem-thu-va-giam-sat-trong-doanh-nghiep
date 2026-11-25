@@ -1,0 +1,5 @@
+bucket       = "nt548-g5-tfstate-685623625363-ap2-5e893b42"
+key          = "nt548/ebs-csi/terraform.tfstate"
+region       = "ap-southeast-2"
+encrypt      = true
+use_lockfile = true

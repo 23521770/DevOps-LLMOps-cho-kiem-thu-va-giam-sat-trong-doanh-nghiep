@@ -1,0 +1,30 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-ebs-csi
+  namespace: argocd
+  labels:
+    app.kubernetes.io/managed-by: nt548-bootstrap
+spec:
+  project: nt548-platform-ebs-csi
+  sources:
+    - repoURL: https://kubernetes-sigs.github.io/aws-ebs-csi-driver
+      chart: aws-ebs-csi-driver
+      targetRevision: 2.68.1
+      helm:
+        releaseName: nt548-ebs-csi
+        valueFiles:
+          - $values/gitops/platform/ebs-csi/values.yaml
+    - repoURL: git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
+      targetRevision: main
+      path: gitops/platform/ebs-csi/storage
+    - repoURL: git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    # Đồng bộ thủ công sau Plan/review IAM, bootstrap credential và diff.
+    syncOptions:
+      - FailOnSharedResource=true
