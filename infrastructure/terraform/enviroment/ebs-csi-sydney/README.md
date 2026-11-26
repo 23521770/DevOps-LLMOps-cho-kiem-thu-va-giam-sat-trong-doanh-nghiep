@@ -44,7 +44,35 @@ Preview kiểm đúng sáu image của controller, node và sidecar theo `images
 
 Không Sync khi chưa có identity đã kiểm, bootstrap credential và review RBAC/image/tài nguyên. Một PVC thử nghiệm cần Plan chi phí/cleanup, test ghi/đọc sau thay Pod, xác nhận tag/attach và xóa theo quy trình có kiểm soát; một lần render không chứng minh CSI hoạt động.
 
-Playbook `80-bootstrap-ebs-csi-application.yml` chỉ Plan/Apply/Verify hai object AppProject/Application và không Sync; Apply yêu cầu source đã khớp `origin/main` cùng source/state SHA từ Plan. Guard từ chối tiếp quản object CSI có sẵn. `81-sync-ebs-csi.yml` chuẩn bị luồng Plan/Apply/Verify qua Argo, không prune/force và không tạo PVC; yêu cầu source/scan/main khớp, resource inventory và owner đã review. Guard đọc metadata Secret CSI, ràng buộc UID/resourceVersion với Plan; phải chạy 79 Verify riêng để kiểm nội dung/key và DryRun, guard này không đọc giá trị Secret. Runner mới chỉ được kiểm fixture, chưa chạy Sync/Verify thật. **Chưa có runner thử PVC/cleanup**; bổ sung và kiểm thử trước khi thực thi Sync như kế hoạch ban đầu. CSI ready không thay bài thử EBS/PVC.
+Playbook `80-bootstrap-ebs-csi-application.yml` chỉ Plan/Apply/Verify hai object AppProject/Application và không Sync; Apply yêu cầu source đã khớp `origin/main` cùng source/state SHA từ Plan. Guard từ chối tiếp quản object CSI có sẵn. `81-sync-ebs-csi.yml` điều phối Plan/Apply/Verify qua Argo, không prune/force và không tạo PVC; yêu cầu source/scan/main khớp, resource inventory và owner đã review. Guard đọc metadata Secret CSI, ràng buộc UID/resourceVersion với Plan; phải chạy 79 Verify riêng để kiểm nội dung/key và DryRun, guard này không đọc giá trị Secret. CSI ready không thay bài thử EBS/PVC.
+
+Ngày 26/11, Argo đã Sync CSI và báo Healthy. Verify bằng guard bản đang ở `main` bị chặn vì tracking-id của object cấp cluster mang namespace đích `kube-system`. Source sửa guard đang review, chưa publish/chạy lại Verify chính thức. Kiểm chỉ đọc riêng đối chiếu 19 object, tracking, controller 1/1, node 2/2 và StorageClass đạt; xem checklist để phân biệt kết quả này với bài thử PVC/EBS thật.
+
+Ngày 26/11, runner thử PVC/cleanup `manage_ebs_smoke.py` đang review: tạo namespace riêng, PVC 1 GiB và Pod thử không root; đối chiếu EC2 theo private IP vì node hiện không có `providerID`; ghi, thay Pod và đọc lại; cleanup đối chiếu PVC/PV/EBS, tag và UID, đợi detach, sau đó verify ổ đã xóa. **Mới kiểm fixture; chưa chạy bài thử thật, chưa nghiệm thu CSI.** Nếu một bước thất bại hoặc timeout, tài nguyên có thể còn và tính phí: đối soát thủ công receipt trong Linux home và AWS/Kubernetes trước khi chạy lại, không xóa volume khác hoặc force.
+
+### Bài thử PVC/EBS (WSL, sau khi CSI Verify đạt)
+
+Runner chỉ nhận đúng account/region/EC2 Sydney đã cấu hình trong source. Trước khi chạy, đối chiếu lại tài khoản, IP, host key, CSI Synced/Healthy, StorageClass và AWS credential; thông tin cũ có thể thay đổi. Bài thử tạo **một volume gp3 1 GiB có phí** với reclaim `Retain`. Không dùng với dữ liệu thật. Ở Ubuntu WSL, tại checkout source đã review, đặt các biến sau theo môi trường hiện tại; `SSH_AUTH_SOCK` phải trỏ agent đã nạp key và file CA dùng để xác thực AWS:
+
+```bash
+export AWS_CA_BUNDLE=/mnt/c/Users/MSi/AppData/Local/nt548-aws-ca-bundle.pem
+export SSH_AUTH_SOCK="$HOME/.local/share/nt548/<agent-socket-da-nap-key>"
+run_id="$(python3 -c 'import secrets; print(secrets.token_hex(6))')"
+dir="$HOME/.local/share/nt548/ebs-smoke/nt548-ebs-smoke-$run_id"
+tool=infrastructure/kubernetes/ansible/scripts/manage_ebs_smoke.py
+```
+
+Các lệnh dưới dùng cùng `run_id` và `dir`. Thay địa chỉ control plane, đường dẫn known_hosts đã xác minh và đường dẫn AWS CLI cho đúng máy; không dùng known_hosts chưa xác minh. Plan chỉ đọc AWS/Kubernetes và lưu receipt ngoài Git:
+
+```bash
+python3 "$tool" --action plan --run-id "$run_id" --artifact-dir "$dir" \
+  --control-ip '<IP-control-plane-hien-tai>' --known-hosts "$HOME/<known_hosts-da-xac-minh>" \
+  --aws-cli '/mnt/c/Program Files/Amazon/AWSCLIV2/aws.exe' --aws-profile nt548-new
+```
+
+Sau khi review Plan, người vận hành chạy lại lệnh với `--action apply --expected-plan-sha <plan_sha256>` thay cho `--action plan`. Apply tạo namespace/PVC/Pod, ghi dữ liệu giả, thay Pod rồi đọc lại. `PERSISTENCE_OK` là kết quả bài thử, chưa phải backup hoặc khả năng phục hồi khi mất node. Receipt và dấu đã chạy nằm ngoài repo; không chạy lại sau lỗi khi chưa đối soát.
+
+Để dọn, đổi action thành `cleanup-plan`, review chính xác ID volume và phạm vi xóa; sau đó người vận hành mới chạy `cleanup --expected-plan-sha <plan_sha256-cua-cleanup>`. Cleanup xóa Pod/PVC/PV thử và đúng EBS volume, **không xóa namespace**; `DELETE_REQUESTED` chưa chứng minh xóa xong. Chạy `cleanup-verify` riêng để kiểm AWS và K8s; chỉ `CLEANUP_VERIFIED` xác nhận ổ thử không còn. Nếu dừng giữa chừng hoặc bị lỗi, không tự chạy lại: đối soát các file `*-started.json`, UID và trạng thái thật, xử lý tài nguyên sót theo review. Không dùng script để dọn volume không thuộc bài thử.
 
 Quét lại từ máy quản trị với DB Trivy đã cập nhật trong vòng 72 giờ; output phải là thư mục Linux mới ngoài Git:
 

@@ -1,0 +1,43 @@
+# Cấu hình dự kiến cho Qdrant dev; chưa Sync hoặc tạo EBS.
+fullnameOverride: qdrant
+replicaCount: 1
+# Không dùng script bootstrap peer của chart vì bundle yêu cầu single-node.
+args: ["./entrypoint.sh"]
+image:
+  repository: 685623625363.dkr.ecr.ap-southeast-2.amazonaws.com/nt548-g5-rag-api
+  # Candidate Qdrant 1.19.2 đã kiểm; digest mới là định danh image.
+  tag: qdrant-v1.19.2-ci45417104338@sha256:7d30104e621203800aa6aedcb3e1b30c34917b80e58fa05a4174bfdb23a8eba7
+  # Candidate đã chạy UID 1000; không thêm hậu tố vào sau digest.
+  useUnprivilegedImage: false
+  pullPolicy: IfNotPresent
+updateVolumeFsOwnership: false
+config:
+  cluster:
+    # Công cụ restore bundle của Phú yêu cầu Qdrant single-node.
+    enabled: false
+service:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 6333
+      targetPort: 6333
+      protocol: TCP
+      checksEnabled: true
+ingress:
+  enabled: false
+persistence:
+  storageClassName: nt548-ebs-gp3-retain
+  accessModes: [ReadWriteOnce]
+  size: 5Gi
+snapshotPersistence:
+  enabled: false
+# ServiceAccount do Kustomize quản lý, chart không tạo object trùng.
+serviceAccount:
+  create: false
+  name: qdrant
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    memory: 2Gi
