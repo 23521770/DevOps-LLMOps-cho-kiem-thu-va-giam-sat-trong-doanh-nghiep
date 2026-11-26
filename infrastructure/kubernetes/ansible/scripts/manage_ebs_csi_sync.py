@@ -90,8 +90,12 @@ def owner(meta, item):
         return None
     tracking = meta.get('annotations', {}).get('argocd.argoproj.io/tracking-id')
     token = APP + ':' + item['group'] + '/' + item['kind'] + ':' + item['namespace'] + '/' + item['name']
+    # Argo có thể ghi namespace đích trong tracking ID của object cấp cluster.
+    tokens = {token}
+    if not item['namespace'] and not meta.get('namespace'):
+        tokens.add(APP + ':' + item['group'] + '/' + item['kind'] + ':kube-system/' + item['name'])
     labels = meta.get('labels', {})
-    boot.require(tracking == token if tracking else labels.get('argocd.argoproj.io/instance') == APP, 'Resource đã có owner khác hoặc thiếu tracking: ' + item['kind'] + '/' + item['name'])
+    boot.require(tracking in tokens if tracking else labels.get('argocd.argoproj.io/instance') == APP, 'Resource đã có owner khác hoặc thiếu tracking: ' + item['kind'] + '/' + item['name'])
     boot.require(bool(meta.get('uid')) and bool(meta.get('resourceVersion')), 'Resource thiếu UID/resourceVersion.')
     return {'uid': meta['uid'], 'resource_version': meta['resourceVersion'], 'tracking': tracking, 'instance': labels.get('argocd.argoproj.io/instance')}
 

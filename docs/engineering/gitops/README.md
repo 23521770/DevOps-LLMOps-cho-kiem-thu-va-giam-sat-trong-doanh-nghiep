@@ -26,6 +26,30 @@
 
 Để học và kiểm trước khi Sync, dùng `kubectl kustomize <thư-mục>` với nguồn Kustomize hoặc render chart Helm theo phiên bản đã pin; render thành công **chưa chứng minh đã cài**. Xem [Kustomize của Kubernetes](https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/), [Argo CD Kustomize](https://argo-cd.readthedocs.io/en/stable/user-guide/kustomize/) và [Argo CD Helm](https://argo-cd.readthedocs.io/en/stable/user-guide/helm/).
 
+### Chuẩn bị Qdrant dev trên Sydney
+
+Nguồn đề xuất ở `gitops/platform/qdrant/`: Helm chart 1.20.1 cùng image Qdrant **1.19.2** đã build riêng và pin digest từ ECR Sydney; phiên bản chart và ứng dụng là hai thứ khác nhau. Chart mới xử lý tag có digest khi chọn readiness probe. Candidate không có dashboard; bản smoke trước chỉ dùng dữ liệu giả. Chart tạo StatefulSet một replica với PVC 5 GiB `nt548-ebs-gp3-retain`; khi tạo ổ sẽ phát sinh phí và Retain giữ ổ sau xóa claim. NetworkPolicy chỉ cho Pod cùng namespace mang nhãn `app.kubernetes.io/part-of=nt548-rag` vào cổng 6333; không thay thế authentication/TLS, và hiệu lực cần kiểm trên CNI thật.
+
+Tại Ubuntu WSL, dùng Helm 3, PyYAML và chart từ repository upstream đã đối chiếu SHA trong `chart-source.json` để render:
+
+```bash
+python3 infrastructure/kubernetes/ansible/scripts/prepare_qdrant_chart.py
+python3 infrastructure/kubernetes/ansible/scripts/preview_qdrant_chart.py \
+  --helm "$HOME/.local/share/nt548/eso-chart-preview/helm" \
+  --chart "$HOME/.local/share/nt548/qdrant-chart-1201/qdrant-1.20.1.tgz"
+```
+
+`QDRANT_PREVIEW_OK` chỉ xác nhận render và guard source; không chứng minh scan hiện tại, kéo image, policy hoặc restore bundle. `82-bootstrap-qdrant-application.yml` tách Plan/Apply/Verify cho AppProject/Application, chỉ Apply khi source đã có trong main và hash Plan còn khớp; không Sync hoặc tạo PVC. Automation Sync và bài kiểm sau Sync **chưa hoàn thành**, chưa chạy trực tiếp Helm/kubectl để cài workload. Trạng thái ở [checklist](../../evidence/README.md).
+
+Plan bootstrap trong phiên Ansible WSL đã chuẩn bị inventory và host key:
+
+```bash
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/82-bootstrap-qdrant-application.yml \
+  -e qdrant_bootstrap_action=plan
+```
+
+Playbook tự chuẩn bị chart đã pin trong Linux home và không ghi đè file có hash khác. Plan in source/state SHA và trạng thái source trên main. Chỉ sau khi review/publish source và lập Plan mới mới truyền `qdrant_bootstrap_action=apply`, `qdrant_expected_source_sha` và `qdrant_expected_state_sha` của chính Plan; tiếp đó chạy `verify` riêng. Nếu báo partial hoặc timeout, đối soát object trước, không xóa/force/Sync lại. Apply bootstrap không chứng minh Qdrant chạy.
+
 <a id="env-config-secret"></a>
 ## Từ `.env` local tới ConfigMap và Secret trên cluster
 

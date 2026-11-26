@@ -1,0 +1,10 @@
+{
+  "repository": "https://qdrant.github.io/qdrant-helm",
+  "chart": "qdrant",
+  "chart_version": "1.20.1",
+  "app_version": "v1.20.1",
+  "runtime_qdrant_version": "v1.19.2",
+  "sha256": "48a49a9bd254010334d814707e26f72bdb2f2bcb2dd80d40f07dd18fefba7943",
+  "image_tag": "685623625363.dkr.ecr.ap-southeast-2.amazonaws.com/nt548-g5-rag-api:qdrant-v1.19.2-ci45417104338@sha256:7d30104e621203800aa6aedcb3e1b30c34917b80e58fa05a4174bfdb23a8eba7",
+  "observed_index_digest": "sha256:7d30104e621203800aa6aedcb3e1b30c34917b80e58fa05a4174bfdb23a8eba7"
+}

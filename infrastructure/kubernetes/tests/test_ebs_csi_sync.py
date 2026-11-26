@@ -41,6 +41,18 @@ def fixture():
 
 
 class SyncTests(unittest.TestCase):
+    def test_cluster_tracking_accepts_destination_namespace_but_not_other_owner(self):
+        item = {'group': 'rbac.authorization.k8s.io', 'kind': 'ClusterRole', 'namespace': '', 'name': 'ebs-external-attacher-role'}
+        meta = {'uid': 'uid', 'resourceVersion': '1', 'annotations': {'argocd.argoproj.io/tracking-id': 'platform-ebs-csi:rbac.authorization.k8s.io/ClusterRole:kube-system/ebs-external-attacher-role'}}
+        self.assertEqual(sync.owner(meta, item)['uid'], 'uid')
+        meta['annotations']['argocd.argoproj.io/tracking-id'] = 'other:rbac.authorization.k8s.io/ClusterRole:kube-system/ebs-external-attacher-role'
+        with self.assertRaises(ValueError): sync.owner(meta, item)
+        meta['annotations']['argocd.argoproj.io/tracking-id'] = 'platform-ebs-csi:rbac.authorization.k8s.io/ClusterRole:foreign/ebs-external-attacher-role'
+        with self.assertRaises(ValueError): sync.owner(meta, item)
+        meta['namespace'] = 'foreign'
+        meta['annotations']['argocd.argoproj.io/tracking-id'] = 'platform-ebs-csi:rbac.authorization.k8s.io/ClusterRole:kube-system/ebs-external-attacher-role'
+        with self.assertRaises(ValueError): sync.owner(meta, item)
+
     def run_operation(self, action, payload, app, calls, **kwargs):
         def run(args, payload=None):
             calls.append(args)
