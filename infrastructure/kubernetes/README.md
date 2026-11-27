@@ -1268,3 +1268,47 @@ Lỗi trả exit 1, xem thông báo metadata; không bật dump Secret. Chạy l
   -m unittest infrastructure.kubernetes.tests.test_eso_bootstrap -v
 ansible-playbook infrastructure/kubernetes/ansible/playbooks/75-bootstrap-eso-applications.yml --syntax-check
 ```
+
+## Kiểm bundle KB trước khi restore
+
+Người vận hành nhận archive và checksum SHA-256 qua kênh release tin cậy. Từ gốc repo chạy trên Windows hoặc WSL (thay hai đường dẫn cho đúng máy):
+
+```bash
+python3 infrastructure/kubernetes/ansible/scripts/inspect_kb_handoff.py \
+  --archive /duong-dan-ngoai-repo/bundle.zip \
+  --sha256 SHA256_CUA_RELEASE \
+  --corpus llmops-model-eval-db-design/datasets_raw/bidding_knowledge_corpus.jsonl
+```
+
+Script chỉ đọc archive, giới hạn snapshot 1 GiB, kiểm ba tên file, checksum, identity, số tài liệu và hash corpus. `BUNDLE_INTEGRITY_OK` là exit 0; file lỗi hoặc không khớp là exit 2, sửa nguyên nhân rồi chạy lại. Không giải nén, không sửa cluster, không gọi model. Checksum phải được đối chiếu độc lập với release; lấy checksum do chính file không xác thực nguồn.
+
+Kết quả **chưa** kiểm image RAG thật, version/packages thực tế trong image, nội dung vectors đã restore hay NetworkPolicy. Source Job GitOps đã chuẩn bị theo [bàn giao của Phú](../../llmops-model-eval-db-design/rag_prototype/GUIDE_HANDOFF.md), nhưng **chưa deploy/kiểm trên cluster**. Cần review/merge source, scan image mới và kiểm CNI trước khi Sync. Không tự upload snapshot vào collection đang phục vụ; xác nhận không có writer hoặc restore chạy đồng thời. Đọc trạng thái thực tế sau lỗi, không tự retry hay xóa EBS.
+
+### Đưa Job vào Argo CD
+
+Chạy từ WSL đã nạp SSH key, đúng inventory, host key và Ansible venv theo preflight thông thường. Playbook `84-manage-kb-restore.yml` có hai component riêng: `bootstrap` tạo AppProject/Application, `sync` yêu cầu Argo tạo ConfigMap và Job. Cả hai đều có `plan`, `apply`, `verify`; Apply yêu cầu source khớp `origin/main` và hai SHA từ **Plan mới nhất**. Sync yêu cầu report Trivy đúng digest, không HIGH/CRITICAL và dưới 72 giờ; mặc định `kb_local_kubectl` trỏ tới Docker Desktop `kubectl.exe`, có thể truyền đường dẫn tuyệt đối khác.
+
+```bash
+# Plan bootstrap chỉ đọc + server dry-run; in operations và source/state SHA.
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/84-manage-kb-restore.yml \
+  -e kb_gitops_component=bootstrap -e kb_gitops_action=plan
+
+# Sau review, sao chép SHA từ Plan vào biến KB_SOURCE_SHA và KB_STATE_SHA.
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/84-manage-kb-restore.yml \
+  -e kb_gitops_component=bootstrap -e kb_gitops_action=apply \
+  -e "kb_expected_source_sha=$KB_SOURCE_SHA" -e "kb_expected_state_sha=$KB_STATE_SHA"
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/84-manage-kb-restore.yml \
+  -e kb_gitops_component=bootstrap -e kb_gitops_action=verify
+```
+
+Sau bootstrap Verify, chạy lại cùng ba action với `kb_gitops_component=sync` và thêm `-e "kb_trivy_report=$KB_TRIVY_REPORT"` ở cả ba lệnh; `KB_TRIVY_REPORT` là đường dẫn tuyệt đối WSL tới report ngoài Git. Dùng **SHA của Plan Sync**, không dùng SHA Plan bootstrap. Sync tạo Job đợi bundle, không restore ngay. Verify chỉ xác nhận Job đang đợi; `KB_JOB_WAITING_VERIFIED` không phải restore thành công. Nếu `PARTIAL_APPLY_REVIEW_REQUIRED` hoặc `SYNC_REQUEST_UNCERTAIN`, dừng và đối soát; không tự retry, prune hay force. Job template bất biến, thay version cần kế hoạch và review mới.
+
+Khi Job đã được Argo Sync và Pod đang chờ, người vận hành chạy `stage_kb_bundle.py` từ WSL. Các tham số đều bắt buộc: `--host` là IPv4 control-plane hiện tại, `--known-hosts` là file tuyệt đối đã xác minh host key, `--archive` là archive release ngoài Git, `--corpus` là corpus source, `--trivy-report` là report quét image pin digest ở ngoài Git, và `--receipt` là đường dẫn tuyệt đối mới ngoài Git. SSH agent phải nạp key; file `receipt` không chứa credential. Mỗi lệnh bên dưới thêm cùng các tham số vừa nêu:
+
+```bash
+python3 infrastructure/kubernetes/ansible/scripts/stage_kb_bundle.py --action plan [các tham số]
+python3 infrastructure/kubernetes/ansible/scripts/stage_kb_bundle.py --action apply [các tham số]
+python3 infrastructure/kubernetes/ansible/scripts/stage_kb_bundle.py --action verify [các tham số]
+```
+
+Đây là **mẫu mô tả**, `[các tham số]` không phải tham số thật. Plan kiểm bundle, report Trivy đúng image có đủ kết quả Wolfi/Python, không HIGH/CRITICAL và dưới 72 giờ, UID cluster, owner Argo, revision, Job/Pod/image và ghi receipt mới; không ghi Qdrant. Chỉ Apply sau khi review Plan: script kiểm lại report và state rồi stream archive qua SSH vào Pod, kiểm checksum trước khi publish nguyên tử; Job tự bắt đầu restore, có ghi Qdrant. Verify đọc trạng thái Job và đối chiếu hash manifest; exit 0 khi action đạt, lỗi exit 2. Nếu kết nối mất hoặc có file upload dở, kết quả có thể chưa rõ: dừng và đối soát Job/Qdrant, không chạy Apply lặp. Job một lần không tự retry; thay Job/template cần source và kế hoạch mới. Manifest nằm tạm trong Pod, chưa được cấp cho API; chỉ sau Verify mới chuẩn bị ConfigMap runtime từ đúng manifest đã kiểm.
