@@ -39,7 +39,7 @@ python3 infrastructure/kubernetes/ansible/scripts/preview_qdrant_chart.py \
   --chart "$HOME/.local/share/nt548/qdrant-chart-1201/qdrant-1.20.1.tgz"
 ```
 
-`QDRANT_PREVIEW_OK` chỉ xác nhận render và guard source; không chứng minh scan hiện tại, kéo image, policy hoặc restore bundle. `82-bootstrap-qdrant-application.yml` tách Plan/Apply/Verify cho AppProject/Application, chỉ Apply khi source đã có trong main và hash Plan còn khớp; không Sync hoặc tạo PVC. Automation Sync và bài kiểm sau Sync **chưa hoàn thành**, chưa chạy trực tiếp Helm/kubectl để cài workload. Trạng thái ở [checklist](../../evidence/README.md).
+`QDRANT_PREVIEW_OK` chỉ xác nhận render và guard source; không chứng minh scan hiện tại, kéo image, policy hoặc restore bundle. `82-bootstrap-qdrant-application.yml` tách Plan/Apply/Verify cho AppProject/Application, chỉ Apply khi source đã có trong main và hash Plan còn khớp; không Sync hoặc tạo PVC. `83-sync-qdrant.yml` chuẩn bị Plan/Apply/Verify qua Argo, không prune/force; **đang review và chưa kiểm Sync thật**. Không chạy trực tiếp Helm/kubectl để cài workload. Trạng thái ở [checklist](../../evidence/README.md).
 
 Plan bootstrap trong phiên Ansible WSL đã chuẩn bị inventory và host key:
 
@@ -49,6 +49,15 @@ ansible-playbook infrastructure/kubernetes/ansible/playbooks/82-bootstrap-qdrant
 ```
 
 Playbook tự chuẩn bị chart đã pin trong Linux home và không ghi đè file có hash khác. Plan in source/state SHA và trạng thái source trên main. Chỉ sau khi review/publish source và lập Plan mới mới truyền `qdrant_bootstrap_action=apply`, `qdrant_expected_source_sha` và `qdrant_expected_state_sha` của chính Plan; tiếp đó chạy `verify` riêng. Nếu báo partial hoặc timeout, đối soát object trước, không xóa/force/Sync lại. Apply bootstrap không chứng minh Qdrant chạy.
+
+Sau khi bootstrap Verify và source Sync đã có trên main, người vận hành chạy Plan trên WSL với `AWS_CA_BUNDLE` và profile `nt548-new` đã cấu hình:
+
+```bash
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/83-sync-qdrant.yml \
+  -e qdrant_sync_action=plan
+```
+
+Plan kiểm chart, digest ECR, ECR Basic Scan và report Trivy gần đây: đối chiếu image config của report với manifest ECR theo digest, chặn HIGH/CRITICAL; các bản scan chỉ phản ánh dữ liệu tại thời điểm quét. Đường dẫn report mặc định nằm ngoài Git, có thể truyền `qdrant_trivy_report` để chọn report khác đã kiểm. Review hash Plan, scope và phí PVC gp3 5 GiB `Retain`. Apply riêng dùng `qdrant_sync_action=apply`, `qdrant_sync_expected_source_sha` và `qdrant_sync_expected_state_sha` từ Plan; người vận hành thực hiện bước tạo EBS. `verify` chỉ kiểm Argo, StatefulSet và PVC Bound, chưa restore KB hoặc kiểm RAG. Nếu Sync không chắc chắn, đối soát operation/PVC/EBS, không retry mù; không tự xóa ổ Retain.
 
 <a id="env-config-secret"></a>
 ## Từ `.env` local tới ConfigMap và Secret trên cluster
