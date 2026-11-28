@@ -105,6 +105,28 @@ docker run -d --name chat-portal `
 * Trên Kubernetes không cần truyền biến trên nếu Service backend tên `rag-api`
   và mở cổng `8000`; đây là giá trị mặc định của image.
 
+### Thử frontend local với RAG dev trên cluster
+
+Owner: Phúc. Cách này chỉ dành cho demo nội bộ: **frontend chạy trên laptop**, còn RAG API và Qdrant chạy trên Kubernetes. Không tạo frontend Deployment, LoadBalancer hay Service công khai. Cần ba EC2/cluster đang chạy, RAG API `Ready`, SSH key đã nạp trong WSL và host key control plane đã được xác minh. Public IP và đường dẫn known-hosts có thể đổi theo phiên; dùng giá trị đã đối soát, không lấy IP cũ trong tài liệu.
+
+Trong Ubuntu WSL, từ gốc repo, giữ terminal này mở:
+
+```bash
+bash infrastructure/kubernetes/scripts/rag/open-api-tunnel.sh <PUBLIC_IP_CONTROL_PLANE> <KNOWN_HOSTS_FILE>
+```
+
+Thay hai chỗ trong `<>` bằng giá trị thật. Script kiểm UID cluster Sydney, Service `rag-dev/rag-api`, SSH host key và mở tunnel `127.0.0.1:18000` tới Service; không sửa cluster. `Ctrl+C` đóng tunnel. Cổng 18000 đang dùng, sai host/key hoặc Service sẽ dừng; exit khác 0 nghĩa là chưa mở được. Khi EC2 đổi public IP hoặc SSH agent mất key, đối soát lại phiên rồi chạy lại, không tắt kiểm host key.
+
+Trong PowerShell, từ `frontend/` đã cài `npm ci`:
+
+```powershell
+npm run dev -- --host 127.0.0.1 --strictPort
+```
+
+Mở `http://127.0.0.1:5173/`; giữ terminal Vite mở, `Ctrl+C` dừng. Cờ `--host` chỉ cho máy local truy cập. Từ gốc repo, `pwsh -NoProfile -File ./frontend/scripts/Test-ClusterDemo.ps1` kiểm readiness/version `dev` + `mock`, rồi gửi một câu hỏi thử qua proxy và kiểm snapshot/sources. `FRONTEND_CLUSTER_SMOKE_OK` là exit 0; lỗi trả exit 1. Script không in câu trả lời và không chủ động chọn Bedrock. Bộ test giao diện/nguồn cùng smoke mock không chứng minh chất lượng câu trả lời pháp lý hay quyền truy cập production.
+
+Kiểm guard không cần cloud: trong WSL chạy `python3 -m unittest discover -s infrastructure/kubernetes/tests -p test_open_rag_api_tunnel.py -v`; trên PowerShell chạy `pwsh -NoProfile -File ./frontend/tests/Test-ClusterDemo.ps1`. Test dùng SSH/API giả, kiểm từ chối sai cluster/service và chặn gửi câu hỏi khi provider hoặc snapshot không khớp.
+
 ### Kiểm tra trước khi tạo image
 
 ```powershell
