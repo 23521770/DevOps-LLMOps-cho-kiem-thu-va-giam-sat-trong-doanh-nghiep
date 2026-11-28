@@ -1282,7 +1282,7 @@ python3 infrastructure/kubernetes/ansible/scripts/inspect_kb_handoff.py \
 
 Script chỉ đọc archive, giới hạn snapshot 1 GiB, kiểm ba tên file, checksum, identity, số tài liệu và hash corpus. `BUNDLE_INTEGRITY_OK` là exit 0; file lỗi hoặc không khớp là exit 2, sửa nguyên nhân rồi chạy lại. Không giải nén, không sửa cluster, không gọi model. Checksum phải được đối chiếu độc lập với release; lấy checksum do chính file không xác thực nguồn.
 
-Kết quả **chưa** kiểm image RAG thật, version/packages thực tế trong image, nội dung vectors đã restore hay NetworkPolicy. Source Job GitOps đã chuẩn bị theo [bàn giao của Phú](../../llmops-model-eval-db-design/rag_prototype/GUIDE_HANDOFF.md), nhưng **chưa deploy/kiểm trên cluster**. Cần review/merge source, scan image mới và kiểm CNI trước khi Sync. Không tự upload snapshot vào collection đang phục vụ; xác nhận không có writer hoặc restore chạy đồng thời. Đọc trạng thái thực tế sau lỗi, không tự retry hay xóa EBS.
+Kết quả preflight **chưa** kiểm image RAG thật, version/packages thực tế trong image, nội dung vectors đã restore hay NetworkPolicy. Source Job theo [bàn giao của Phú](../../llmops-model-eval-db-design/rag_prototype/GUIDE_HANDOFF.md); kết quả các lần chạy thật nằm tại [checklist](../../docs/evidence/README.md). Không tự upload snapshot vào collection đang phục vụ; xác nhận không có writer hoặc restore chạy đồng thời. Đọc trạng thái thực tế sau lỗi, không tự retry hay xóa EBS.
 
 ### Đưa Job vào Argo CD
 
@@ -1329,4 +1329,29 @@ python3 infrastructure/kubernetes/ansible/scripts/stage_kb_bundle.py --action ap
 python3 infrastructure/kubernetes/ansible/scripts/stage_kb_bundle.py --action verify [các tham số]
 ```
 
-Đây là **mẫu mô tả**, `[các tham số]` không phải tham số thật. Plan kiểm bundle, report Trivy đúng image có đủ kết quả Wolfi/Python, không HIGH/CRITICAL và dưới 72 giờ, UID cluster, owner Argo, revision, Job/Pod/image và ghi receipt mới; không ghi Qdrant. Chỉ Apply sau khi review Plan: script kiểm lại report và state rồi stream archive qua SSH vào Pod, kiểm checksum trước khi publish nguyên tử; Job tự bắt đầu restore, có ghi Qdrant. Verify đọc trạng thái Job và đối chiếu hash manifest; exit 0 khi action đạt, lỗi exit 2. Nếu kết nối mất hoặc có file upload dở, kết quả có thể chưa rõ: dừng và đối soát Job/Qdrant, không chạy Apply lặp. Job một lần không tự retry; thay Job/template cần source và kế hoạch mới. Manifest nằm tạm trong Pod, chưa được cấp cho API; chỉ sau Verify mới chuẩn bị ConfigMap runtime từ đúng manifest đã kiểm.
+Đây là **mẫu mô tả**, `[các tham số]` không phải tham số thật. Plan kiểm bundle, report Trivy đúng image có đủ kết quả Wolfi/Python, không HIGH/CRITICAL và dưới 72 giờ, UID cluster, owner Argo, revision, Job/Pod/image và ghi receipt mới; không ghi Qdrant. Chỉ Apply sau khi review Plan: script kiểm lại report và state rồi stream archive qua SSH vào Pod, kiểm checksum trước khi publish nguyên tử; Job tự bắt đầu restore, có ghi Qdrant. Verify đọc trạng thái Job và đối chiếu hash manifest; exit 0 khi action đạt, lỗi exit 2. Nếu kết nối mất hoặc có file upload dở, kết quả có thể chưa rõ: dừng và đối soát Job/Qdrant, không chạy Apply lặp. Job một lần không tự retry; thay Job/template cần source và kế hoạch mới. Chỉ sau Verify mới chuẩn bị ConfigMap runtime từ đúng manifest đã kiểm.
+
+## RAG API dev qua Argo CD
+
+Owner: Phúc vận hành, Phú review cấu hình ứng dụng. `gitops/apps/rag/base` và `gitops/environments/dev` là source Kustomize; `gitops/bootstrap/rag-api-dev-*` giới hạn Argo quản lý hai ConfigMap, Deployment và Service trong `rag-dev`. Service là ClusterIP, không mở trực tiếp internet. ConfigMap chứa cấu hình không bí mật và manifest KB đã Verify; không chứa bundle, model hoặc API key. Image RAG được pin digest, kết nối `http://qdrant:6333`; nhãn Pod phù hợp NetworkPolicy hiện có.
+
+Lần đầu chỉ dùng `LLM_PROVIDER=mock` và embedding BKAI thật đúng revision của KB. Không mount Secret hay gọi Bedrock. Pod cần tải model và ghi cache vào `emptyDir`; mạng/tài nguyên thực tế cần kiểm khi chạy, cache mất khi Pod bị thay thế. Một replica với chiến lược `Recreate` có thể gián đoạn khi cập nhật. Các probe không phải bằng chứng chất lượng câu trả lời. Muốn dùng Bedrock thật phải có bước riêng kiểm credential ESO, cấu hình, thông báo Phú và chi phí.
+
+Trong WSL từ gốc checkout, dùng Ansible venv, inventory/host key và SSH agent đã xác minh. `preview_rag_api.py --kubectl <đường-dẫn-kubectl>` render cục bộ với LF, kiểm source, không đổi cluster. `prepare_rag_runtime_manifest.py --archive <zip> --corpus <jsonl> --receipt <receipt.json> --verify-log <verify.log>` chỉ ghi manifest công khai khớp bundle và Verify restore; inputs receipt/log nằm ngoài Git, file khác nội dung không bị ghi đè. Hai lệnh trả exit 0 khi đạt, exit 2 khi lỗi. Chạy lại được nếu file đã khớp.
+
+Playbook có hai component `bootstrap` và `sync`, mỗi component tách `plan`, `apply`, `verify`. Plan là chỉ đọc và server dry-run; Apply chỉ chấp nhận source đã ở `main` và hai hash từ Plan mới, không tự Sync, prune hay force:
+
+```bash
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/85-manage-rag-api.yml \
+  -e rag_api_component=bootstrap -e rag_api_action=plan
+# Sau review, lấy hai SHA từ chính Plan trên và đặt RAG_SOURCE_SHA, RAG_STATE_SHA.
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/85-manage-rag-api.yml \
+  -e rag_api_component=bootstrap -e rag_api_action=apply \
+  -e "rag_expected_source_sha=$RAG_SOURCE_SHA" -e "rag_expected_state_sha=$RAG_STATE_SHA"
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/85-manage-rag-api.yml \
+  -e rag_api_component=bootstrap -e rag_api_action=verify
+```
+
+Sau bootstrap Verify, dùng `rag_api_component=sync` và ba action tương tự, với **hai SHA từ Plan Sync mới**. Cả ba action Sync cần report Trivy còn mới dưới 72 giờ: `-e "rag_trivy_report=$RAG_TRIVY_REPORT" -e "rag_oci_proof=$RAG_OCI_PROOF" -e "rag_trivy_db_metadata=$RAG_TRIVY_DB_METADATA"`, các biến là đường dẫn tuyệt đối WSL ngoài Git tới report/proof/metadata. Gate kiểm image, chuỗi digest, DB và không HIGH/CRITICAL. Verify chỉ kiểm Argo, ConfigMap và Deployment Ready; chưa gọi API. Khi timeout hay báo `PARTIAL_APPLY_REVIEW_REQUIRED` / `SYNC_REQUEST_UNCERTAIN`, đối soát trạng thái trước khi thao tác lại.
+
+Sau Sync/Verify, `python3 infrastructure/kubernetes/ansible/scripts/smoke_rag_api.py --host <public-ip-control-plane> --known-hosts <file-known-hosts>` dùng SSH agent, kiểm owner/image/provider rồi gọi readiness, version và `/ask` mock trong Pod. `RAG_API_SMOKE_OK` kiểm snapshot và có kết quả truy xuất, không in câu trả lời; chưa kiểm truy cập qua Service hay Bedrock thật. Lỗi trả exit 2 và không tự sửa cụm. Fixture tests chạy `PYTHONPATH=infrastructure/kubernetes/tests python3 -m unittest test_preview_rag_api test_rag_runtime_manifest test_rag_api_gitops test_smoke_rag_api`.
