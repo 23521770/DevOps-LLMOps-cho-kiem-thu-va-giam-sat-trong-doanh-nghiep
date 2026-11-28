@@ -8,7 +8,7 @@
 - Ưu tiên journey hỏi đáp /ask; ingestion có kiểm soát, queue/worker chỉ thêm khi cần. Một khối logic không bắt buộc là một microservice.
 - Tách process health, khả năng phục vụ request, chất lượng câu trả lời và GitOps sync; một tín hiệu đạt không thay các tín hiệu còn lại.
 - Terraform quản lý AWS; Ansible bootstrap OS/cluster; Argo CD nhận desired state workload sau handoff. Rollback qua Git về bộ image/config/KB tương thích, không chỉ đổi image.
-- Quy tắc chọn Helm/Kustomize và ngoại lệ bootstrap được chốt ở [bảng bên dưới](#helm-kustomize-decision); đường dẫn RAG `base`/ba overlay vẫn là thiết kế, chưa có workload RAG trong GitOps.
+- Quy tắc chọn Helm/Kustomize và ngoại lệ bootstrap được chốt ở [bảng bên dưới](#helm-kustomize-decision); RAG dev có source chuẩn bị review, staging/production vẫn là thiết kế. Trạng thái vận hành xem checklist.
 - Ba app env dùng chung cluster ba EC2; labels, RBAC/data/network/quota và approval phải được kiểm. Lỗi node/CNI/etcd ảnh hưởng cả cluster, cần maintenance drill riêng.
 - Phúc định nghĩa health/SLO/recovery và nghiệm thu end-to-end; Phú tích hợp health trong app; Kiệt cung cấp metrics/alert datasource. SLO là mục tiêu đề xuất cho đến khi nhóm chốt và có phép đo.
 
@@ -17,7 +17,7 @@
 
 | Phần của đồ án | Nguồn manifest đã chọn | Ai đưa vào cluster | Trạng thái source |
 |---|---|---|---|
-| RAG do nhóm viết | **Kustomize**: YAML chung ở `gitops/apps/rag/base/`, khác biệt dev/staging/production ở `gitops/environments/{dev,staging,production}/` | Argo CD đọc từng overlay sau review; cùng một image digest được promote qua ba môi trường | Đường dẫn đích, **chưa tạo** |
+| RAG do nhóm viết | **Kustomize**: YAML chung ở `gitops/apps/rag/base/`, khác biệt dev/staging/production ở `gitops/environments/{dev,staging,production}/` | Argo CD đọc từng overlay sau review; cùng một image digest được promote qua ba môi trường | Có source dev chuẩn bị review; staging/production chưa tạo |
 | Namespace, PV/PVC và YAML platform do nhóm tự viết | **Kustomize** gom các object thành một nguồn có thể render/kiểm riêng | Argo CD sau bootstrap | Namespace và storage Jenkins đã có; các object khác chỉ thêm khi cần |
 | Add-on bên thứ ba có chart phù hợp | **Helm chart pin phiên bản** và `values.yaml` trong Git; hiện là Jenkins và Metrics Server | Argo CD render chart và đồng bộ; không chạy `helm install/upgrade` song song | Hai Application và values đã có |
 | Calico, cài đặt ban đầu của Argo CD | **Manifest pin phiên bản + Ansible bootstrap** theo playbook hiện có | Ansible trong giai đoạn dựng cluster | Đã có playbook; không chuyển sang Helm chỉ để đồng nhất tên công cụ |
@@ -30,9 +30,9 @@
 
 #### Job restore KB đang chuẩn bị
 
-Source **chưa deploy** ở `gitops/apps/rag/kb-restore/dev/`: `job.yaml` khai báo Job một lần dùng image RAG pin digest; `kustomization.yaml` sinh ConfigMap chứa `runner.py`. Job có label được NetworkPolicy Qdrant cho phép, không mount token ServiceAccount hoặc Secret, dùng mock LLM, không tự retry và chỉ nhận archive khớp checksum release. Runner kiểm archive bằng CLI trong image, yêu cầu Qdrant rỗng, restore rồi kiểm dữ liệu trước khi xuất hash manifest. Bundle lớn nằm ngoài Git, truyền vào `emptyDir` tạm sau khi có Plan; không lưu credential vào YAML.
+Source ở `gitops/apps/rag/kb-restore/dev/`: `job.yaml` khai báo Job một lần dùng image RAG pin digest; `kustomization.yaml` sinh ConfigMap chứa `runner.py`. Job có label được NetworkPolicy Qdrant cho phép, không mount token ServiceAccount hoặc Secret, dùng mock LLM, không tự retry và chỉ nhận archive khớp checksum release. Runner kiểm archive bằng CLI trong image, yêu cầu Qdrant rỗng, restore rồi kiểm dữ liệu trước khi xuất hash manifest. Bundle lớn nằm ngoài Git, truyền vào `emptyDir` tạm sau khi có Plan; không lưu credential vào YAML.
 
-`gitops/bootstrap/rag-kb-restore-dev-{project,application}.yaml` mô tả owner Argo riêng: chỉ được quản lý ConfigMap và Job trong `rag-dev`, Sync thủ công. Playbook `84-manage-kb-restore.yml` tách Plan/Apply/Verify cho bootstrap và Sync, không chuyển bundle. Source Job đã merge và bootstrap đã Verify; **Job chưa Sync**. Quy trình và giới hạn ở [README Kubernetes](../../../infrastructure/kubernetes/README.md#kiểm-bundle-kb-trước-khi-restore). Job không khóa writer cạnh tranh: cần xác nhận cửa sổ vận hành không có writer/restore đồng thời trước Apply. Cần kiểm scan còn mới, CNI/ECR/Job thực tế, rồi mới nghiệm thu.
+`gitops/bootstrap/rag-kb-restore-dev-{project,application}.yaml` mô tả owner Argo riêng: chỉ được quản lý ConfigMap và Job trong `rag-dev`, Sync thủ công. Playbook `84-manage-kb-restore.yml` tách Plan/Apply/Verify cho bootstrap và Sync, không chuyển bundle. Quy trình và giới hạn ở [README Kubernetes](../../../infrastructure/kubernetes/README.md#kiểm-bundle-kb-trước-khi-restore). Job không khóa writer cạnh tranh: cần xác nhận cửa sổ vận hành không có writer/restore đồng thời trước Apply. Trạng thái thực tế xem [checklist](../../evidence/README.md).
 
 Khi Trivy quét image đã cache qua containerd, report có thể ghi **config digest**, còn YAML ghim **index digest**. Gate nhận report này chỉ khi hash manifest OCI chứng minh đúng chuỗi index → linux/amd64 manifest → config, đúng image/kiến trúc, có metadata DB mới và không HIGH/CRITICAL; không thay digest trong report. Render Kustomize dùng bản sao chuẩn LF ngoài Git để tên ConfigMap không thay đổi do Windows checkout CRLF. Trạng thái chạy thực tế xem checklist, không suy từ source.
 
@@ -47,7 +47,7 @@ python3 infrastructure/kubernetes/ansible/scripts/preview_qdrant_chart.py \
   --chart "$HOME/.local/share/nt548/qdrant-chart-1201/qdrant-1.20.1.tgz"
 ```
 
-`QDRANT_PREVIEW_OK` chỉ xác nhận render và guard source; không chứng minh scan hiện tại, kéo image, policy hoặc restore bundle. `82-bootstrap-qdrant-application.yml` tách Plan/Apply/Verify cho AppProject/Application, chỉ Apply khi source đã có trong main và hash Plan còn khớp; không Sync hoặc tạo PVC. `83-sync-qdrant.yml` chuẩn bị Plan/Apply/Verify qua Argo, không prune/force; **đang review và chưa kiểm Sync thật**. Không chạy trực tiếp Helm/kubectl để cài workload. Trạng thái ở [checklist](../../evidence/README.md).
+`QDRANT_PREVIEW_OK` chỉ xác nhận render và guard source; không chứng minh scan hiện tại, kéo image, policy hoặc restore bundle. `82-bootstrap-qdrant-application.yml` tách Plan/Apply/Verify cho AppProject/Application, chỉ Apply khi source đã có trong main và hash Plan còn khớp; không Sync hoặc tạo PVC. `83-sync-qdrant.yml` tách Plan/Apply/Verify qua Argo, không prune/force. Không chạy trực tiếp Helm/kubectl để cài workload. Trạng thái ở [checklist](../../evidence/README.md).
 
 Plan bootstrap trong phiên Ansible WSL đã chuẩn bị inventory và host key:
 
@@ -70,7 +70,9 @@ Plan kiểm chart, digest ECR, ECR Basic Scan và report Trivy gần đây: đ�
 <a id="env-config-secret"></a>
 ## Từ `.env` local tới ConfigMap và Secret trên cluster
 
-**Quyết định thiết kế 15/11/2026:** ConfigMap dùng **Kustomize `configMapGenerator` có hậu tố hash**; Secret đích dùng **AWS Secrets Manager → External Secrets Operator (ESO) → Kubernetes Secret**, kết hợp Reloader để Pod dùng biến môi trường nhận giá trị mới. Bắt đầu với `rag-dev`, chưa nhân sang staging/production khi chưa kiểm quyền và đổi key. Đây là **thiết kế đích, chưa triển khai**; trạng thái thực chỉ ghi tại [SEC-02 trong checklist](../../evidence/README.md).
+**Quyết định thiết kế 15/11/2026:** ConfigMap dùng **Kustomize `configMapGenerator` có hậu tố hash**; Secret đích dùng **AWS Secrets Manager → External Secrets Operator (ESO) → Kubernetes Secret**, dự kiến kết hợp Reloader để Pod dùng biến môi trường nhận giá trị mới. Bắt đầu với `rag-dev`, chưa nhân sang staging/production khi chưa kiểm quyền và đổi key. Trạng thái từng thành phần và giới hạn kiểm thử xem [SEC-02 trong checklist](../../evidence/README.md).
+
+Overlay RAG dev hiện chuẩn bị hai ConfigMap sinh từ `.env.config` không bí mật và manifest KB đã kiểm. Deployment tham chiếu ConfigMap theo tên Kustomize tạo; đổi nội dung làm đổi tên và Pod template, tạo Pod mới. Bản kiểm thử đầu đặt `LLM_PROVIDER=mock`, **không nạp Secret**. Chuyển sang Bedrock thật cần cấu hình, xác thực và kiểm soát chi phí riêng; không suy ra từ ESO thử với giá trị giả. Xem [runbook RAG API](../../../infrastructure/kubernetes/README.md#rag-api-dev-qua-argo-cd).
 
 Quyết định này thay hướng Ansible cấp Secret trực tiếp ngày 03/11 làm đích lâu dài. [Playbook 72](../../../infrastructure/kubernetes/README.md#22-bootstrap-secret-provider-cho-rag) vẫn là công cụ cũ có source/fixture; không tự chạy lại hoặc chuyển owner. Vault, Sealed Secrets, SOPS, Doppler và CSI không được thêm song song vào phạm vi này. ESO tạo Secret tại cluster, đúng mô hình [Argo CD khuyến nghị](https://argo-cd.readthedocs.io/en/stable/operator-manual/secret-management/).
 
