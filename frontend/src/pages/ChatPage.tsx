@@ -385,7 +385,7 @@ export const ChatPage: React.FC = () => {
                     </div>
                     <div className="flex items-center gap-2 text-xs text-blue-600 font-medium">
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Đang tìm kiếm căn cứ pháp lý trong Qdrant và gọi AWS Bedrock Claude...</span>
+                      <span>Đang tìm kiếm căn cứ pháp lý và xử lý câu hỏi...</span>
                     </div>
                   </div>
                 </div>
