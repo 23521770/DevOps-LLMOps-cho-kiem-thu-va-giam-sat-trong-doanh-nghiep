@@ -32,7 +32,7 @@ def smoke(run):
     require(meta.get('annotations', {}).get('argocd.argoproj.io/tracking-id') == 'rag-api-dev:apps/Deployment:rag-dev/rag-api', 'Deployment sai owner.')
     require(deploy.get('status', {}).get('readyReplicas') == 1 and len(spec.get('containers', [])) == 1 and spec['containers'][0].get('image') == stage.IMAGE, 'Deployment chưa ready hoặc sai image.')
     envfrom = spec['containers'][0].get('envFrom', [])
-    require(len(envfrom) == 1 and set(envfrom[0]) == {'configMapRef'} and not spec['containers'][0].get('env'), 'Deployment có nguồn env khác dự kiến.')
+    require(len(envfrom) == 1 and set(envfrom[0]) == {'configMapRef'} and spec['containers'][0].get('env') == [{'name': 'USER', 'value': 'rag-api'}, {'name': 'TORCHINDUCTOR_CACHE_DIR', 'value': '/cache/torchinductor'}], 'Deployment có nguồn env khác dự kiến.')
     name = envfrom[0]['configMapRef']['name']
     require(re.fullmatch(r'rag-config-[a-z0-9]{10}', name) is not None, 'Sai ConfigMap.')
     cm = json.loads(run(['-n', 'rag-dev', 'get', 'configmap', name, '-o', 'json']))

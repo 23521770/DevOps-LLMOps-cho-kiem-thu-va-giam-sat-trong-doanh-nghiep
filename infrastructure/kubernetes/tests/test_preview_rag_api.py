@@ -1,8 +1,11 @@
 """Fixture contract RAG dev; không cần cluster hoặc tải model."""
 import copy
+import getpass
+import os
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 import yaml
 ROOT = Path(__file__).resolve().parents[3]
@@ -38,6 +41,14 @@ class PreviewTests(unittest.TestCase):
         objects, files = fixture(); objects[0]['data']['LLM_PROVIDER'] = 'bedrock'
         with self.assertRaises(ValueError): m.validate(objects, files)
 
+    def test_nonroot_username_works_without_passwd_entry(self):
+        objects, files = fixture()
+        env = objects[3]['spec']['template']['spec']['containers'][0]['env']
+        values = {item['name']: item['value'] for item in env}
+        with patch.dict(os.environ, values, clear=True), patch('pwd.getpwuid', side_effect=KeyError('uid absent')):
+            self.assertEqual(getpass.getuser(), 'rag-api')
+        self.assertEqual(values['TORCHINDUCTOR_CACHE_DIR'], '/cache/torchinductor')
+        m.validate(objects, files)
     def test_wrong_manifest_or_reference_rejected(self):
         objects, files = fixture(); objects[1]['data']['kb-full.json'] = '{}'
         with self.assertRaises(ValueError): m.validate(objects, files)

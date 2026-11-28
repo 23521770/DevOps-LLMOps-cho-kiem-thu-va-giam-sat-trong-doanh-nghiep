@@ -15,7 +15,7 @@ class Fake:
         self.calls.append(args)
         if args[:3] == ['get', 'namespace', 'kube-system']: x = {'metadata': {'uid': m.stage.NAMESPACE_UID}}
         elif 'application' in args: x = {'status': {'sync': {'status': 'Synced'}, 'health': {'status': 'Healthy'}}}
-        elif 'deployment' in args: x = {'metadata': {'uid': 'dep', 'annotations': {'argocd.argoproj.io/tracking-id': 'rag-api-dev:apps/Deployment:rag-dev/rag-api'}}, 'status': {'readyReplicas': 1}, 'spec': {'template': {'spec': {'containers': [{'image': m.stage.IMAGE, 'envFrom': [{'configMapRef': {'name': 'rag-config-123456789a'}}]}]}}}}
+        elif 'deployment' in args: x = {'metadata': {'uid': 'dep', 'annotations': {'argocd.argoproj.io/tracking-id': 'rag-api-dev:apps/Deployment:rag-dev/rag-api'}}, 'status': {'readyReplicas': 1}, 'spec': {'template': {'spec': {'containers': [{'image': m.stage.IMAGE, 'envFrom': [{'configMapRef': {'name': 'rag-config-123456789a'}}], 'env': [{'name': 'USER', 'value': 'rag-api'}, {'name': 'TORCHINDUCTOR_CACHE_DIR', 'value': '/cache/torchinductor'}]}]}}}}
         elif 'configmap' in args: x = {'data': {'LLM_PROVIDER': self.provider, 'USE_MOCK_EMBEDDING': 'false'}}
         elif 'pods' in args: x = {'items': [{'metadata': {'name': 'rag-pod', 'ownerReferences': [{'kind': 'ReplicaSet', 'name': 'rs', 'uid': 'rs-uid', 'controller': True}]}, 'status': {'phase': 'Running', 'containerStatuses': [{'ready': True}]}, 'spec': {'containers': [{'image': m.stage.IMAGE}]}}]}
         elif 'replicaset' in args: x = {'metadata': {'uid': 'rs-uid', 'ownerReferences': [{'kind': 'Deployment', 'uid': 'dep', 'controller': True}]}}

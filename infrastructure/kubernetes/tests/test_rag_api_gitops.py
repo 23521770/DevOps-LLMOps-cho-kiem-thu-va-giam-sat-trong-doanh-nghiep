@@ -65,6 +65,17 @@ def bootstrap(runner, bundle):
     return p
 
 
+def existing_workloads(runner, bundle):
+    for obj in bundle['resources']:
+        live = copy.deepcopy(obj)
+        group, kind, _, name = m.key(obj)
+        live['metadata'].update(uid='uid-' + name, resourceVersion='1', annotations={'argocd.argoproj.io/tracking-id': f'{m.APP}:{group}/{kind}:rag-dev/{name}'})
+        if kind == 'Deployment':
+            live['metadata']['generation'] = 1
+            live['status'] = {'observedGeneration': 1, 'readyReplicas': 1, 'updatedReplicas': 1}
+        runner.workloads[(kind + ('.' + group if group else ''), name)] = live
+
+
 class GitOpsTests(unittest.TestCase):
     def test_bootstrap_plan_apply_verify(self):
         runner, bundle = Fake(), fixture(); p = bootstrap(runner, bundle)
@@ -111,20 +122,35 @@ class GitOpsTests(unittest.TestCase):
     def test_verify_requires_owned_ready_workloads_and_exact_config(self):
         runner, bundle = Fake(), fixture(); bootstrap(runner, bundle)
         runner.objects[m.APP]['status'].update(sync={'revision': bundle['revision'], 'status': 'Synced'}, health={'status': 'Healthy'})
-        for obj in bundle['resources']:
-            live = copy.deepcopy(obj)
-            group, kind, _, name = m.key(obj)
-            live['metadata'].update(uid='uid-' + name, resourceVersion='1', annotations={'argocd.argoproj.io/tracking-id': f'{m.APP}:{group}/{kind}:rag-dev/{name}'})
-            if kind == 'Deployment':
-                live['metadata']['generation'] = 1
-                live['status'] = {'observedGeneration': 1, 'readyReplicas': 1, 'updatedReplicas': 1}
-            runner.workloads[(kind + ('.' + group if group else ''), name)] = live
+        existing_workloads(runner, bundle)
         result = call('sync', 'verify', bundle, runner)
         self.assertEqual(result['status'], 'RAG_API_DEPLOYMENT_VERIFIED')
         self.assertFalse(result['retrieval_tested'])
         config = next(o for o in runner.workloads.values() if o['kind'] == 'ConfigMap')
         config['data']['unexpected'] = 'changed'
         with self.assertRaises(ValueError): call('sync', 'verify', bundle, runner)
+
+    def test_existing_owned_workload_updates_only_deployment(self):
+        runner, bundle = Fake(), fixture(); bootstrap(runner, bundle); existing_workloads(runner, bundle)
+        runner.workloads[('Deployment.apps', 'rag-api')]['spec']['template']['spec']['containers'][0].pop('env')
+        p = call('sync', 'plan', bundle, runner)
+        self.assertEqual(p['mode'], 'UPDATE_DEPLOYMENT')
+        self.assertEqual(p['sync_resources'], [{'group': 'apps', 'kind': 'Deployment', 'namespace': 'rag-dev', 'name': 'rag-api'}])
+        result = call('sync', 'apply', bundle, runner, expected_source=p['source_sha256'], expected_state=p['cluster_state_sha256'])
+        self.assertEqual(result['status'], 'RAG_API_SYNC_REQUESTED')
+        patch_args = next(a for a, _ in runner.calls if 'patch' in a and '--dry-run=server' not in a)
+        operation = json.loads(patch_args[patch_args.index('-p') + 1])[1]['value']
+        self.assertFalse(operation['sync']['prune'])
+        self.assertEqual(operation['sync']['resources'], p['sync_resources'])
+
+    def test_existing_workload_drift_or_partial_is_rejected(self):
+        runner, bundle = Fake(), fixture(); bootstrap(runner, bundle); existing_workloads(runner, bundle)
+        config = next(o for o in runner.workloads.values() if o['kind'] == 'ConfigMap')
+        config['data']['extra'] = 'changed'
+        with self.assertRaises(ValueError): call('sync', 'plan', bundle, runner)
+        runner, bundle = Fake(), fixture(); bootstrap(runner, bundle); existing_workloads(runner, bundle)
+        del runner.workloads[('Service', 'rag-api')]
+        with self.assertRaises(ValueError): call('sync', 'plan', bundle, runner)
     def test_uncertain_sync_never_retries(self):
         runner, bundle = Fake(), fixture(); bootstrap(runner, bundle); p = call('sync', 'plan', bundle, runner)
         def timeout(args, payload=None):
