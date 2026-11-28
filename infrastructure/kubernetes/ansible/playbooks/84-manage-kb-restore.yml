@@ -14,10 +14,13 @@
     kb_expected_state_sha: ''
     kb_local_kubectl: '/mnt/c/Program Files/Docker/Docker/resources/bin/kubectl.exe'
     kb_trivy_report: ''
+    kb_oci_proof: ''
+    kb_trivy_db_metadata: ''
     kb_helper: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/manage_kb_restore_gitops.py', rstrip=False) }}"
     kb_common: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/manage_ebs_csi_bootstrap.py', rstrip=False) }}"
     kb_stage: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/stage_kb_bundle.py', rstrip=False) }}"
     kb_inspect: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/inspect_kb_handoff.py', rstrip=False) }}"
+    kb_oci: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/rag_image_proof.py', rstrip=False) }}"
   tasks:
     - name: Chặn sai component, action, thiếu hash hoặc check mode
       ansible.builtin.assert:
@@ -33,7 +36,7 @@
 
     - name: Chuẩn bị source và nếu Sync thì render Job cùng kiểm report Trivy
       ansible.builtin.command:
-        argv: "{{ [ansible_playbook_python, playbook_dir + '/../scripts/manage_kb_restore_gitops.py', '--prepare', '--component', kb_gitops_component] + (['--kubectl', kb_local_kubectl, '--trivy-report', kb_trivy_report] if kb_gitops_component == 'sync' else []) }}"
+        argv: "{{ [ansible_playbook_python, playbook_dir + '/../scripts/manage_kb_restore_gitops.py', '--prepare', '--component', kb_gitops_component] + (['--kubectl', kb_local_kubectl, '--trivy-report', kb_trivy_report] if kb_gitops_component == 'sync' else []) + (['--oci-proof', kb_oci_proof] if kb_gitops_component == 'sync' and kb_oci_proof | length > 0 else []) + (['--trivy-db-metadata', kb_trivy_db_metadata] if kb_gitops_component == 'sync' and kb_trivy_db_metadata | length > 0 else []) }}"
       delegate_to: localhost
       become: false
       register: kb_bundle
@@ -54,14 +57,14 @@
           - -c
           - |
             import hashlib, sys, types
-            sources = {{ {'common': kb_common, 'inspect': kb_inspect, 'stage': kb_stage, 'helper': kb_helper} | to_json }}
-            for name, key in [('manage_ebs_csi_bootstrap', 'common'), ('inspect_kb_handoff', 'inspect'), ('stage_kb_bundle', 'stage')]:
+            sources = {{ {'common': kb_common, 'inspect': kb_inspect, 'oci': kb_oci, 'stage': kb_stage, 'helper': kb_helper} | to_json }}
+            for name, key in [('manage_ebs_csi_bootstrap', 'common'), ('inspect_kb_handoff', 'inspect'), ('rag_image_proof', 'oci'), ('stage_kb_bundle', 'stage')]:
                 module = types.ModuleType(name)
                 module.__file__ = '/tmp/nt548/a/b/c/d/' + name + '.py'
                 exec(sources[key], module.__dict__)
                 sys.modules[name] = module
             sha = lambda x: hashlib.sha256(x.replace('\r\n', '\n').encode()).hexdigest()
-            exec(sources['helper'], {'__name__': '__main__', '_common_sha': sha(sources['common']), '_stage_sha': sha(sources['stage']), '_kb_sha': sha(sources['helper'])})
+            exec(sources['helper'], {'__name__': '__main__', '_common_sha': sha(sources['common']), '_stage_sha': sha(sources['stage']), '_oci_sha': sha(sources['oci']), '_kb_sha': sha(sources['helper'])})
           - --component
           - '{{ kb_gitops_component }}'
           - --action

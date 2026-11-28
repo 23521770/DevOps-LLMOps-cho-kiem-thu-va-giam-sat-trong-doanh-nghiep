@@ -1301,9 +1301,27 @@ ansible-playbook infrastructure/kubernetes/ansible/playbooks/84-manage-kb-restor
   -e kb_gitops_component=bootstrap -e kb_gitops_action=verify
 ```
 
-Sau bootstrap Verify, chạy lại cùng ba action với `kb_gitops_component=sync` và thêm `-e "kb_trivy_report=$KB_TRIVY_REPORT"` ở cả ba lệnh; `KB_TRIVY_REPORT` là đường dẫn tuyệt đối WSL tới report ngoài Git. Dùng **SHA của Plan Sync**, không dùng SHA Plan bootstrap. Sync tạo Job đợi bundle, không restore ngay. Verify chỉ xác nhận Job đang đợi; `KB_JOB_WAITING_VERIFIED` không phải restore thành công. Nếu `PARTIAL_APPLY_REVIEW_REQUIRED` hoặc `SYNC_REQUEST_UNCERTAIN`, dừng và đối soát; không tự retry, prune hay force. Job template bất biến, thay version cần kế hoạch và review mới.
+Sau bootstrap Verify, chạy lại cùng ba action với `kb_gitops_component=sync` và thêm `-e "kb_trivy_report=$KB_TRIVY_REPORT"` ở cả ba lệnh; `KB_TRIVY_REPORT` là đường dẫn tuyệt đối WSL tới report ngoài Git. Nếu report được quét từ containerd và ghi config digest, thêm `-e "kb_oci_proof=$KB_OCI_PROOF" -e "kb_trivy_db_metadata=$KB_TRIVY_DB_METADATA"`: proof là hai manifest OCI gốc được kiểm hash, metadata cho biết DB quét còn mới. Không sửa `ImageID` trong report. Dùng **SHA của Plan Sync**, không dùng SHA Plan bootstrap. Sync tạo Job đợi bundle, không restore ngay. Verify chỉ xác nhận Job đang đợi; `KB_JOB_WAITING_VERIFIED` không phải restore thành công. Nếu `PARTIAL_APPLY_REVIEW_REQUIRED` hoặc `SYNC_REQUEST_UNCERTAIN`, dừng và đối soát; không tự retry, prune hay force. Job template bất biến, thay version cần kế hoạch và review mới.
 
-Khi Job đã được Argo Sync và Pod đang chờ, người vận hành chạy `stage_kb_bundle.py` từ WSL. Các tham số đều bắt buộc: `--host` là IPv4 control-plane hiện tại, `--known-hosts` là file tuyệt đối đã xác minh host key, `--archive` là archive release ngoài Git, `--corpus` là corpus source, `--trivy-report` là report quét image pin digest ở ngoài Git, và `--receipt` là đường dẫn tuyệt đối mới ngoài Git. SSH agent phải nạp key; file `receipt` không chứa credential. Mỗi lệnh bên dưới thêm cùng các tham số vừa nêu:
+### Quét image RAG bằng worker 1
+
+Nếu Docker/laptop thiếu RAM, script `scan_rag_worker.py` dùng image linux/amd64 đã cache trên worker 1. Người vận hành cần SSH agent và known-hosts đã xác minh, AWS CLI profile đúng account Sydney, file CA được tin cậy và binary Trivy 0.76.2 đúng checksum. Script kiểm account, IP/ID/tag worker, chuỗi digest ECR, RAM/disk và image cache trước khi quét; scan chạy trong systemd scope giới hạn CPU 100% và RAM 3 GiB, không triển khai workload. Report, metadata DB và proof là file ngoài Git; không chứa credential. DB và report phải mới dưới 72 giờ để qua gate.
+
+Trong WSL từ gốc repo, đặt `WORKER1_IP`, `KNOWN_HOSTS`, `TRIVY_BIN` và `SCAN_DIR` là các đường dẫn/IP đã kiểm. `SCAN_DIR` phải là thư mục tuyệt đối **chưa tồn tại**, nằm ngoài repo; truyền AWS CLI Windows như ví dụ:
+
+```bash
+common=(--host "$WORKER1_IP" --known-hosts "$KNOWN_HOSTS" \
+  --aws-cli '/mnt/c/Program Files/Amazon/AWSCLIV2/aws.exe' --aws-profile nt548-new \
+  --trivy "$TRIVY_BIN")
+python3 infrastructure/kubernetes/ansible/scripts/scan_rag_worker.py --action plan "${common[@]}"
+python3 infrastructure/kubernetes/ansible/scripts/scan_rag_worker.py --action scan "${common[@]}" --output-dir "$SCAN_DIR"
+python3 infrastructure/kubernetes/ansible/scripts/scan_rag_worker.py --action proof "${common[@]}" --proof-output "$SCAN_DIR/oci-proof.json"
+python3 infrastructure/kubernetes/ansible/scripts/scan_rag_worker.py --action cleanup "${common[@]}" --output-dir "$SCAN_DIR"
+```
+
+`plan` chỉ đọc; `scan` ghi cache/binary vào một thư mục tạm root-only mới trên worker và lưu report local. Exit 0 là không có HIGH/CRITICAL, 1 là có finding, 2 là lỗi. `proof` lưu manifest gốc từ ECR sau đối chiếu hash; `cleanup` chỉ xóa đúng thư mục tạm do đợt scan này tạo sau khi kiểm report, owner, tên và không còn tiến trình scanner. Nếu kết nối mất hoặc `cleanup` lỗi, giữ nguyên trạng và đối soát trước khi chạy lại. Sau đó dùng `trivy-report.json`, `trivy-db-metadata.json` và `oci-proof.json` cùng nhau cho Plan Sync.
+
+Khi Job đã được Argo Sync và Pod đang chờ, người vận hành chạy `stage_kb_bundle.py` từ WSL. Các tham số đều bắt buộc: `--host` là IPv4 control-plane hiện tại, `--known-hosts` là file tuyệt đối đã xác minh host key, `--archive` là archive release ngoài Git, `--corpus` là corpus source, `--trivy-report` là report quét image pin digest ở ngoài Git, và `--receipt` là đường dẫn tuyệt đối mới ngoài Git. Với report ghi config digest, thêm `--oci-proof` và `--trivy-db-metadata` như trên. SSH agent phải nạp key; file `receipt` không chứa credential. Mỗi lệnh bên dưới thêm cùng các tham số vừa nêu:
 
 ```bash
 python3 infrastructure/kubernetes/ansible/scripts/stage_kb_bundle.py --action plan [các tham số]

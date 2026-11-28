@@ -2,9 +2,13 @@
 import copy
 from datetime import datetime, timezone
 import json
+import hashlib
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
+from types import SimpleNamespace
+import tempfile
 
 import yaml
 ROOT = Path(__file__).resolve().parents[3]
@@ -20,9 +24,9 @@ def fixture(published=True):
     job['spec']['template']['spec']['volumes'][0]['configMap']['name'] = cm_name
     cm = {'apiVersion': 'v1', 'kind': 'ConfigMap', 'metadata': {'name': cm_name, 'namespace': 'rag-dev'}, 'data': {'runner.py': files['gitops/apps/rag/kb-restore/dev/runner.py']}}
     return {'docs': docs, 'revision': 'a' * 40, 'published': published, 'missing': [] if published else ['local'],
-            'helper_sha': 'c' * 64, 'common_sha': 'd' * 64, 'stage_sha': 'e' * 64,
+            'helper_sha': 'c' * 64, 'common_sha': 'd' * 64, 'stage_sha': 'e' * 64, 'oci_sha': '1' * 64,
             'source_sha': m.common.checksum({'files': files, 'helper': 'c' * 64}), 'files': files,
-            'resources': [cm, job], 'scan': {'sha256': 'f' * 64, 'created_at': datetime.now(timezone.utc).isoformat(), 'image': m.stage.IMAGE_DIGEST}}
+            'resources': [cm, job], 'scan': {'sha256': 'f' * 64, 'created_at': datetime.now(timezone.utc).isoformat(), 'image': m.stage.IMAGE_DIGEST, 'report_image': m.stage.IMAGE_DIGEST, 'artifact': m.stage.IMAGE_DIGEST, 'proof': None, 'proof_sha': None}}
 
 
 class Fake:
@@ -55,7 +59,7 @@ class Fake:
 
 
 def call(comp, action, bundle, runner, **kwargs):
-    return m.operate(comp, action, bundle, run=runner, helper_sha='c' * 64, common_sha='d' * 64, stage_sha='e' * 64, **kwargs)
+    return m.operate(comp, action, bundle, run=runner, helper_sha='c' * 64, common_sha='d' * 64, stage_sha='e' * 64, oci_sha='1' * 64, **kwargs)
 
 
 def bootstrap(runner, bundle):
@@ -149,9 +153,39 @@ class GitOpsTests(unittest.TestCase):
         runner.foreign = True
         with self.assertRaises((ValueError, json.JSONDecodeError)): call('sync', 'plan', bundle, runner)
 
+    def test_sync_binds_config_digest_to_proof(self):
+        runner, bundle = Fake(), fixture(); bootstrap(runner, bundle)
+        proof = json.dumps({'fixture': True})
+        db_metadata = json.dumps({'UpdatedAt': datetime.now(timezone.utc).isoformat()})
+        bundle['scan'].update(report_image=m.stage.oci.CONFIG, artifact=m.stage.oci.REPOSITORY + '@' + m.stage.oci.CHILD,
+                              proof=proof, proof_sha=hashlib.sha256(proof.encode()).hexdigest(),
+                              db_metadata=db_metadata, db_sha=hashlib.sha256(db_metadata.encode()).hexdigest())
+        with patch.object(m.stage.oci, 'verify', return_value=True) as checked:
+            self.assertEqual(call('sync', 'plan', bundle, runner)['status'], 'WOULD_SYNC_KB_JOB')
+            checked.assert_called_once()
+            bundle['scan']['proof'] += ' '
+            with self.assertRaises(ValueError): call('sync', 'plan', bundle, runner)
+
     def test_source_tamper_rejected(self):
         bundle = fixture(); bundle['files'][m.BOOT[0]] += '\n# modified'
         with self.assertRaises(ValueError): call('bootstrap', 'plan', bundle, Fake())
+
+    def test_render_uses_normalized_source_in_temporary_directory(self):
+        bundle = fixture()
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / 'repo'; repo.mkdir()
+            def render(args, **kwargs):
+                folder = Path(args[-1])
+                self.assertEqual(folder.parent, repo.parent)
+                self.assertNotEqual(folder, repo)
+                for name in ('kustomization.yaml', 'job.yaml', 'runner.py'):
+                    content = (folder / name).read_bytes()
+                    self.assertNotIn(b'\r\n', content)
+                    self.assertEqual(content, bundle['files']['gitops/apps/rag/kb-restore/dev/' + name].encode())
+                return SimpleNamespace(stdout='fixture')
+            with patch.object(m.subprocess, 'run', side_effect=render):
+                self.assertEqual(m.render_kustomize(repo, Path('/usr/bin/kubectl'), bundle['files']), 'fixture')
+            self.assertEqual(list(repo.parent.glob('.nt548-kb-render-*')), [])
 
 
 if __name__ == '__main__': unittest.main()

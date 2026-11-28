@@ -12,6 +12,7 @@ import sys
 import zipfile
 
 import inspect_kb_handoff as preflight
+import rag_image_proof as oci
 
 NAMESPACE_UID = "c1c0d4ed-b339-4705-acbc-cbc2993a07c6"
 JOB = "rag-kb-restore-ec48164d5b2508de0aad"
@@ -138,19 +139,54 @@ def source_hash():
     names = ("gitops/apps/rag/kb-restore/dev/job.yaml", "gitops/apps/rag/kb-restore/dev/kustomization.yaml",
              "gitops/apps/rag/kb-restore/dev/runner.py", "gitops/bootstrap/rag-kb-restore-dev-application.yaml",
              "gitops/bootstrap/rag-kb-restore-dev-project.yaml", "infrastructure/kubernetes/ansible/scripts/inspect_kb_handoff.py",
-             "infrastructure/kubernetes/ansible/scripts/stage_kb_bundle.py")
+             "infrastructure/kubernetes/ansible/scripts/stage_kb_bundle.py", "infrastructure/kubernetes/ansible/scripts/rag_image_proof.py")
     payload = {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest() for name in names}
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
 
-def check_scan(path, fresh=True):
+def load_proof(path):
+    if not path.is_absolute() or path.is_symlink() or not path.is_file() or path.resolve().is_relative_to(ROOT) or path.stat().st_size > 1024 * 1024:
+        raise ValueError("OCI proof phải là file tuyệt đối ngoài repo, tối đa 1 MiB")
+    raw = path.read_bytes()
+    proof = json.loads(raw)
+    oci.verify(proof)
+    return proof, hashlib.sha256(raw).hexdigest()
+
+
+def load_db_metadata(path, fresh=True):
+    if not path.is_absolute() or path.is_symlink() or not path.is_file() or path.resolve().is_relative_to(ROOT) or path.stat().st_size > 1024 * 1024:
+        raise ValueError("Metadata DB phải là file tuyệt đối ngoài repo, tối đa 1 MiB")
+    raw = path.read_bytes()
+    metadata = json.loads(raw)
+    updated = datetime.fromisoformat(metadata['UpdatedAt'].replace('Z', '+00:00'))
+    age = (datetime.now(timezone.utc) - updated).total_seconds()
+    if fresh and not 0 <= age < 72 * 3600:
+        raise ValueError("DB lỗ hổng quá 72 giờ hoặc thời gian sai")
+    return metadata, hashlib.sha256(raw).hexdigest()
+
+
+def check_scan(path, fresh=True, proof_path=None, db_metadata_path=None):
+    if IMAGE_DIGEST != oci.INDEX:
+        raise ValueError("OCI proof khác digest của Job")
     if not path.is_absolute() or path.is_symlink() or not path.is_file() or path.resolve().is_relative_to(ROOT) or path.stat().st_size > 50 * 1024 * 1024:
         raise ValueError("Trivy report phải là file tuyệt đối ngoài repo, tối đa 50 MiB")
     raw = path.read_bytes()
     report = json.loads(raw)
     results = report.get("Results")
-    if report.get("ArtifactType") != "container_image" or report.get("Metadata", {}).get("ImageID") != IMAGE_DIGEST or not isinstance(results, list):
+    metadata = report.get("Metadata", {})
+    image_id = metadata.get("ImageID")
+    if report.get("SchemaVersion") != 2 or report.get("ArtifactType") != "container_image" or not isinstance(results, list):
         raise ValueError("Trivy report sai image hoặc schema")
+    if image_id == oci.CONFIG:
+        if proof_path is None: raise ValueError("Report config digest cần OCI proof của index/child")
+        if db_metadata_path is None: raise ValueError("Report worker cần metadata DB lỗ hổng")
+        load_proof(proof_path)
+        load_db_metadata(db_metadata_path, fresh=fresh)
+        config = metadata.get("ImageConfig", {})
+        if report.get("ArtifactName") != oci.REPOSITORY + '@' + oci.CHILD or config.get("os") != "linux" or config.get("architecture") != "amd64":
+            raise ValueError("Report không khớp child image linux/amd64")
+    elif image_id != IMAGE_DIGEST:
+        raise ValueError("Trivy report sai digest image")
     if not {("os-pkgs", "wolfi"), ("lang-pkgs", "python-pkg")}.issubset({(v.get("Class"), v.get("Type")) for v in results}):
         raise ValueError("Trivy chưa có kết quả Wolfi và Python")
     if any(v.get("Severity") in ("HIGH", "CRITICAL") for item in results for v in (item.get("Vulnerabilities") or [])):
@@ -170,17 +206,21 @@ def main():
     p.add_argument("--archive", required=True, type=Path)
     p.add_argument("--corpus", required=True, type=Path)
     p.add_argument("--trivy-report", required=True, type=Path)
+    p.add_argument("--oci-proof", type=Path, help="Proof index/child cần cho report config digest")
+    p.add_argument("--trivy-db-metadata", type=Path, help="Metadata DB cần cho report config digest")
     p.add_argument("--receipt", required=True, type=Path)
     a = p.parse_args()
     try:
         receipt = receipt_path(a.receipt)
         bundle = preflight.inspect(a.archive, ARCHIVE_SHA, a.corpus)
         if bundle["snapshot_id"] != SNAPSHOT: raise ValueError("Sai snapshot")
-        scan_hash = check_scan(a.trivy_report, fresh=a.action != "verify")
+        scan_hash = check_scan(a.trivy_report, fresh=a.action != "verify", proof_path=a.oci_proof, db_metadata_path=a.trivy_db_metadata)
+        proof_hash = load_proof(a.oci_proof)[1] if a.oci_proof else None
+        db_hash = load_db_metadata(a.trivy_db_metadata, fresh=a.action != "verify")[1] if a.trivy_db_metadata else None
         transport = Transport(a.host, a.known_hosts)
         state = cluster_state(transport.run, finished=a.action == "verify")
         expected = {"state": state, "archive_sha256": ARCHIVE_SHA, "manifest_sha256": canonical_manifest(a.archive),
-                    "trivy_sha256": scan_hash, "source_sha256": source_hash(), "control_ip": a.host,
+                    "trivy_sha256": scan_hash, "oci_proof_sha256": proof_hash, "db_metadata_sha256": db_hash, "source_sha256": source_hash(), "control_ip": a.host,
                     "known_hosts_sha256": hashlib.sha256(a.known_hosts.read_bytes()).hexdigest()}
         if a.action == "plan":
             with receipt.open("x", encoding="utf-8") as f:
