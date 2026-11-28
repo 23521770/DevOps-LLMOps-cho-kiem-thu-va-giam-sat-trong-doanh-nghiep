@@ -84,7 +84,8 @@ def validate(objects, files):
             pod['automountServiceAccountToken'] is False and pod['securityContext'] == {'runAsNonRoot': True, 'runAsUser': 1000,
                 'runAsGroup': 1000, 'fsGroup': 1000, 'seccompProfile': {'type': 'RuntimeDefault'}} and
             container['securityContext'] == {'allowPrivilegeEscalation': False, 'readOnlyRootFilesystem': True, 'capabilities': {'drop': ['ALL']}} and
-            not container.get('env') and container.get('envFrom') == [{'configMapRef': {'name': config['metadata']['name']}}] and
+            container.get('env') == [{'name': 'USER', 'value': 'rag-api'}, {'name': 'TORCHINDUCTOR_CACHE_DIR', 'value': '/cache/torchinductor'}] and
+            container.get('envFrom') == [{'configMapRef': {'name': config['metadata']['name']}}] and
             not container.get('command') and not container.get('args') and
             desired['spec']['template']['metadata']['labels'].get('app.kubernetes.io/part-of') == 'nt548-rag', 'Sai image, hardening hoặc NetworkPolicy label.')
     return {'snapshot_id': manifest['snapshot_id'], 'documents': manifest['documents'], 'chunks': manifest['chunks'],

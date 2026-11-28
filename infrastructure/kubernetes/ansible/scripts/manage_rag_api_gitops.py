@@ -193,10 +193,27 @@ def sync(action, bundle, docs, states, kb, run, expected_source, expected_state)
             if desired_obj['kind'] == 'ConfigMap': common.require(actual.get('data') == desired_obj.get('data'), 'ConfigMap khác source.')
         deployment = next(x for x in objects if x['kind'] == 'Deployment')
         status = deployment.get('status', {})
-        common.require(status.get('observedGeneration', 0) >= deployment['metadata']['generation'] and status.get('readyReplicas') == 1 and status.get('updatedReplicas') == 1 and deployment['spec']['template']['spec']['containers'][0]['image'] == stage.IMAGE, 'Deployment chưa Ready/đúng image.')
+        container = deployment['spec']['template']['spec']['containers'][0]
+        common.require(status.get('observedGeneration', 0) >= deployment['metadata']['generation'] and status.get('readyReplicas') == 1 and status.get('updatedReplicas') == 1 and container['image'] == stage.IMAGE and container.get('env') == [{'name': 'USER', 'value': 'rag-api'}, {'name': 'TORCHINDUCTOR_CACHE_DIR', 'value': '/cache/torchinductor'}], 'Deployment chưa Ready/đúng image/cấu hình.')
         return dict(out, status='RAG_API_DEPLOYMENT_VERIFIED', readiness_http_tested=False, retrieval_tested=False)
-    common.require(all(x is None for x in objects), 'Object RAG đã có; đối soát trước, không tự ghi đè.')
-    operation = {'initiatedBy': {'username': 'nt548-operator', 'automated': False}, 'sync': {'prune': False, 'resources': desired, 'syncOptions': docs[1]['spec']['syncPolicy']['syncOptions'], 'syncStrategy': {'apply': {}}, 'revision': bundle['revision']}}
+    if all(x is None for x in objects):
+        selected = desired
+        mode = 'CREATE_ALL'
+    else:
+        common.require(all(objects), 'Workload chỉ tồn tại một phần; đối soát trước.')
+        for want, current in zip(resources, objects):
+            if want['kind'] == 'ConfigMap':
+                common.require(current.get('data') == want.get('data'), 'ConfigMap khác source; đối soát trước.')
+            elif want['kind'] == 'Service':
+                common.require(current.get('spec', {}).get('selector') == want['spec']['selector'] and current['spec'].get('ports') == want['spec']['ports'] and current['spec'].get('type', 'ClusterIP') == 'ClusterIP', 'Service khác source; đối soát trước.')
+        current_deployment = next(x for x in objects if x['kind'] == 'Deployment')
+        current_container = current_deployment['spec']['template']['spec']['containers']
+        common.require(len(current_container) == 1 and current_container[0].get('image') == stage.IMAGE, 'Deployment hiện tại sai image; đối soát trước.')
+        selected = [x for x in desired if x['group'] == 'apps' and x['kind'] == 'Deployment' and x['name'] == 'rag-api']
+        common.require(len(selected) == 1, 'Thiếu Deployment mong muốn.')
+        mode = 'UPDATE_DEPLOYMENT'
+    out.update(mode=mode, sync_resources=selected)
+    operation = {'initiatedBy': {'username': 'nt548-operator', 'automated': False}, 'sync': {'prune': False, 'resources': selected, 'syncOptions': docs[1]['spec']['syncPolicy']['syncOptions'], 'syncStrategy': {'apply': {}}, 'revision': bundle['revision']}}
     patch = [{'op': 'test', 'path': '/metadata/resourceVersion', 'value': app['metadata']['resourceVersion']}, {'op': 'add', 'path': '/operation', 'value': operation}]
     args = ['-n', 'argocd', 'patch', 'application', APP, '--type=json', '-p', json.dumps(patch), '-o', 'name']
     run(args + ['--dry-run=server'])

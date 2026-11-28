@@ -37,6 +37,10 @@ spec:
           envFrom:
             - configMapRef:
                 name: rag-config
+          # Image chạy UID số không có passwd entry; thư viện cần username/cache ghi được.
+          env:
+            - {name: USER, value: rag-api}
+            - {name: TORCHINDUCTOR_CACHE_DIR, value: /cache/torchinductor}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
