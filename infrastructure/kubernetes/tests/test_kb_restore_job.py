@@ -145,7 +145,7 @@ class SourceTests(unittest.TestCase):
     def test_scan_must_match_image_be_fresh_and_clean(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "scan.json"
-            report = {"ArtifactType": "container_image", "Metadata": {"ImageID": stage.IMAGE_DIGEST},
+            report = {"SchemaVersion": 2, "ArtifactType": "container_image", "Metadata": {"ImageID": stage.IMAGE_DIGEST},
                       "CreatedAt": datetime.now(timezone.utc).isoformat(), "Results": [
                           {"Class": "os-pkgs", "Type": "wolfi"}, {"Class": "lang-pkgs", "Type": "python-pkg"}]}
             path.write_text(json.dumps(report))

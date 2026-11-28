@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 
 import yaml
 import manage_ebs_csi_bootstrap as common
@@ -17,7 +18,7 @@ import stage_kb_bundle as stage
 BOOT = ('gitops/bootstrap/rag-kb-restore-dev-project.yaml', 'gitops/bootstrap/rag-kb-restore-dev-application.yaml')
 FILES = BOOT + ('gitops/apps/rag/kb-restore/dev/kustomization.yaml', 'gitops/apps/rag/kb-restore/dev/job.yaml',
     'gitops/apps/rag/kb-restore/dev/runner.py', 'infrastructure/kubernetes/ansible/scripts/inspect_kb_handoff.py',
-    'infrastructure/kubernetes/ansible/scripts/stage_kb_bundle.py', 'infrastructure/kubernetes/ansible/scripts/manage_ebs_csi_bootstrap.py',
+    'infrastructure/kubernetes/ansible/scripts/stage_kb_bundle.py', 'infrastructure/kubernetes/ansible/scripts/rag_image_proof.py', 'infrastructure/kubernetes/ansible/scripts/manage_ebs_csi_bootstrap.py',
     'infrastructure/kubernetes/ansible/scripts/manage_kb_restore_gitops.py', 'infrastructure/kubernetes/ansible/playbooks/84-manage-kb-restore.yml')
 PROJECT = 'nt548-rag-kb-restore-dev'
 APP = stage.APP
@@ -29,13 +30,13 @@ def digest(source):
     return hashlib.sha256(source.replace('\r\n', '\n').encode()).hexdigest()
 
 
-def prepare(root, helper_sha, common_sha, stage_sha, component, kubectl_path=None, report=None):
+def prepare(root, helper_sha, common_sha, stage_sha, oci_sha, component, kubectl_path=None, report=None, proof_path=None, db_metadata_path=None):
     files = {}
     for name in FILES:
         path = root / name
         common.require(path.is_file() and not path.is_symlink(), 'Thiếu source: ' + name)
         files[name] = path.read_text(encoding='utf-8').replace('\r\n', '\n')
-    common.require(digest(files[FILES[-2]]) == helper_sha and digest(files[FILES[-3]]) == common_sha and digest(files[FILES[6]]) == stage_sha, 'Helper khác source.')
+    common.require(digest(files['infrastructure/kubernetes/ansible/scripts/manage_kb_restore_gitops.py']) == helper_sha and digest(files['infrastructure/kubernetes/ansible/scripts/manage_ebs_csi_bootstrap.py']) == common_sha and digest(files['infrastructure/kubernetes/ansible/scripts/stage_kb_bundle.py']) == stage_sha and digest(files['infrastructure/kubernetes/ansible/scripts/rag_image_proof.py']) == oci_sha, 'Helper khác source.')
     git = common.git_reader(root)
     common.require(git('remote', 'get-url', 'origin').strip() in (common.REPO, common.HTTPS_REPO), 'Sai repo.')
     remote = git('ls-remote', 'origin', 'refs/heads/main').split()
@@ -45,25 +46,42 @@ def prepare(root, helper_sha, common_sha, stage_sha, component, kubectl_path=Non
     missing = [n for n in FILES if git('show', revision + ':' + n, allow_missing=True) != files[n]]
     payload = {'docs': [yaml.safe_load(files[n]) for n in BOOT], 'revision': revision,
                'published': not missing, 'missing': missing, 'helper_sha': helper_sha, 'common_sha': common_sha,
-               'stage_sha': stage_sha, 'source_sha': common.checksum({'files': files, 'helper': helper_sha}),
+               'stage_sha': stage_sha, 'oci_sha': oci_sha, 'source_sha': common.checksum({'files': files, 'helper': helper_sha}),
                'resources': [], 'scan': None, 'files': files}
     if component == 'sync':
         common.require(kubectl_path and report, 'Sync cần kubectl render và Trivy report.')
-        report_sha = stage.check_scan(report)
+        report_sha = stage.check_scan(report, proof_path=proof_path, db_metadata_path=db_metadata_path)
         scan = json.loads(report.read_text(encoding='utf-8'))
-        render_path = str(root / 'gitops/apps/rag/kb-restore/dev')
-        if str(kubectl_path).lower().endswith('.exe') and render_path.startswith('/mnt/'):
-            render_path = subprocess.check_output(['wslpath', '-w', render_path], text=True).strip()
-        rendered = subprocess.run([str(kubectl_path), 'kustomize', render_path], capture_output=True, text=True, check=True, timeout=90).stdout
+        _, proof_sha = stage.load_proof(proof_path) if proof_path else (None, None)
+        proof_raw = proof_path.read_text(encoding='utf-8') if proof_path else None
+        _, db_sha = stage.load_db_metadata(db_metadata_path) if db_metadata_path else (None, None)
+        db_raw = db_metadata_path.read_text(encoding='utf-8') if db_metadata_path else None
+        rendered = render_kustomize(root, kubectl_path, files)
         payload['resources'] = [o for o in yaml.safe_load_all(rendered) if o]
-        payload['scan'] = {'sha256': report_sha, 'created_at': scan['CreatedAt'], 'image': stage.IMAGE_DIGEST}
+        payload['scan'] = {'sha256': report_sha, 'created_at': scan['CreatedAt'], 'image': stage.IMAGE_DIGEST,
+                           'report_image': scan['Metadata']['ImageID'], 'artifact': scan['ArtifactName'], 'proof': proof_raw, 'proof_sha': proof_sha,
+                           'db_metadata': db_raw, 'db_sha': db_sha}
         validate_render(payload['resources'], files['gitops/apps/rag/kb-restore/dev/runner.py'], yaml.safe_load(files['gitops/apps/rag/kb-restore/dev/job.yaml']))
     return payload
 
 
+def render_kustomize(root, kubectl_path, files):
+    # Git Windows có thể checkout CRLF. Argo đọc Git blob LF trên Linux; render
+    # từ bản sao LF ngoài Git để ConfigMap hash và nội dung giống đúng Argo.
+    prefix = 'gitops/apps/rag/kb-restore/dev/'
+    with tempfile.TemporaryDirectory(prefix='.nt548-kb-render-', dir=root.parent) as directory:
+        folder = Path(directory)
+        for name in ('kustomization.yaml', 'job.yaml', 'runner.py'):
+            (folder / name).write_bytes(files[prefix + name].encode('utf-8'))
+        render_path = str(folder)
+        if str(kubectl_path).lower().endswith('.exe') and render_path.startswith('/mnt/'):
+            render_path = subprocess.check_output(['wslpath', '-w', render_path], text=True).strip()
+        return subprocess.run([str(kubectl_path), 'kustomize', render_path], capture_output=True, text=True, check=True, timeout=90).stdout
+
+
 def validate(bundle):
-    common.require(set(bundle) == {'docs', 'revision', 'published', 'missing', 'helper_sha', 'common_sha', 'stage_sha', 'source_sha', 'resources', 'scan', 'files'}, 'Payload sai schema.')
-    common.require(re.fullmatch(r'[a-f0-9]{40}', bundle['revision']) and all(re.fullmatch(r'[a-f0-9]{64}', bundle[x] or '') for x in ('helper_sha', 'common_sha', 'stage_sha', 'source_sha')), 'Sai hash source.')
+    common.require(set(bundle) == {'docs', 'revision', 'published', 'missing', 'helper_sha', 'common_sha', 'stage_sha', 'oci_sha', 'source_sha', 'resources', 'scan', 'files'}, 'Payload sai schema.')
+    common.require(re.fullmatch(r'[a-f0-9]{40}', bundle['revision']) and all(re.fullmatch(r'[a-f0-9]{64}', bundle[x] or '') for x in ('helper_sha', 'common_sha', 'stage_sha', 'oci_sha', 'source_sha')), 'Sai hash source.')
     common.require(type(bundle['published']) is bool and bundle['published'] == (bundle['missing'] == []), 'Trạng thái publish sai.')
     files = bundle['files']
     common.require(set(files) == set(FILES) and common.checksum({'files': files, 'helper': bundle['helper_sha']}) == bundle['source_sha'], 'Payload source bị thay đổi.')
@@ -98,10 +116,10 @@ def key(obj):
     return (obj['apiVersion'].split('/')[0] if '/' in obj['apiVersion'] else '', obj['kind'], obj['metadata'].get('namespace', ''), obj['metadata']['name'])
 
 
-def operate(component, action, bundle, run=common.kubectl, helper_sha='', common_sha='', stage_sha='', expected_source='', expected_state=''):
+def operate(component, action, bundle, run=common.kubectl, helper_sha='', common_sha='', stage_sha='', oci_sha='', expected_source='', expected_state=''):
     common.require(component in ('bootstrap', 'sync') and action in ('plan', 'apply', 'verify'), 'Sai component/action.')
     docs = validate(bundle)
-    common.require((bundle['helper_sha'], bundle['common_sha'], bundle['stage_sha']) == (helper_sha, common_sha, stage_sha), 'Helper khác source.')
+    common.require((bundle['helper_sha'], bundle['common_sha'], bundle['stage_sha'], bundle['oci_sha']) == (helper_sha, common_sha, stage_sha, oci_sha), 'Helper khác source.')
     if action != 'plan' or component == 'sync': common.require(bundle['published'], 'Source chưa khớp main.')
     common.require(run(['get', '--raw=/readyz']).strip() == 'ok', 'API chưa ready.')
     ns = json.loads(run(['get', 'namespace', 'kube-system', '-o', 'json']))
@@ -147,8 +165,21 @@ def operate(component, action, bundle, run=common.kubectl, helper_sha='', common
 
 def sync(action, bundle, docs, states, run, expected_source, expected_state):
     common.require(all(actual is not None and actual['spec'] == want['spec'] for want, actual in zip(docs, states)), 'Bootstrap chưa Verify.')
+    common.require(stage.IMAGE_DIGEST == stage.oci.INDEX, 'OCI proof khác digest của Job.')
     scan = bundle['scan']
     common.require(isinstance(scan, dict) and scan.get('image') == stage.IMAGE_DIGEST and re.fullmatch(r'[a-f0-9]{64}', scan.get('sha256', '')), 'Thiếu scan image.')
+    if scan.get('report_image') == stage.oci.CONFIG:
+        common.require(scan.get('artifact') == stage.oci.REPOSITORY + '@' + stage.oci.CHILD and re.fullmatch(r'[a-f0-9]{64}', scan.get('proof_sha') or ''), 'Thiếu proof cho report config digest.')
+        raw = scan.get('proof')
+        common.require(isinstance(raw, str) and hashlib.sha256(raw.encode('utf-8')).hexdigest() == scan['proof_sha'], 'OCI proof khác hash.')
+        stage.oci.verify(json.loads(raw))
+        db_raw = scan.get('db_metadata')
+        common.require(isinstance(db_raw, str) and hashlib.sha256(db_raw.encode('utf-8')).hexdigest() == scan.get('db_sha'), 'Metadata DB khác hash.')
+        updated = datetime.fromisoformat(json.loads(db_raw)['UpdatedAt'].replace('Z', '+00:00'))
+        db_age = (datetime.now(timezone.utc) - updated).total_seconds()
+        common.require(0 <= db_age < 72 * 3600, 'DB lỗ hổng quá 72 giờ.')
+    else:
+        common.require(scan.get('report_image') == stage.IMAGE_DIGEST, 'Report sai image digest.')
     age = (datetime.now(timezone.utc) - datetime.fromisoformat(scan['created_at'].replace('Z', '+00:00'))).total_seconds()
     common.require(0 <= age < 72 * 3600, 'Scan quá 72 giờ.')
     resources = bundle['resources']
@@ -197,16 +228,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--prepare', action='store_true'); parser.add_argument('--component', choices=('bootstrap', 'sync'), required=True)
     parser.add_argument('--action', choices=('plan', 'apply', 'verify'), default='plan')
-    parser.add_argument('--kubectl', type=Path); parser.add_argument('--trivy-report', type=Path)
+    parser.add_argument('--kubectl', type=Path); parser.add_argument('--trivy-report', type=Path); parser.add_argument('--oci-proof', type=Path); parser.add_argument('--trivy-db-metadata', type=Path)
     parser.add_argument('--expected-source-sha', default=''); parser.add_argument('--expected-state-sha', default='')
     a = parser.parse_args()
     sha = globals().get('_kb_sha') or digest(Path(__file__).read_text(encoding='utf-8'))
     common_sha = globals().get('_common_sha') or digest(Path(common.__file__).read_text(encoding='utf-8'))
     stage_sha = globals().get('_stage_sha') or digest(Path(stage.__file__).read_text(encoding='utf-8'))
-    if a.prepare: result = prepare(Path(__file__).resolve().parents[4], sha, common_sha, stage_sha, a.component, a.kubectl, a.trivy_report)
+    oci_sha = globals().get('_oci_sha') or digest(Path(stage.oci.__file__).read_text(encoding='utf-8'))
+    if a.prepare: result = prepare(Path(__file__).resolve().parents[4], sha, common_sha, stage_sha, oci_sha, a.component, a.kubectl, a.trivy_report, a.oci_proof, a.trivy_db_metadata)
     else:
         common.require(os.geteuid() == 0, 'Cần root trên control-plane qua Ansible.')
-        result = operate(a.component, a.action, json.load(sys.stdin), helper_sha=sha, common_sha=common_sha, stage_sha=stage_sha, expected_source=a.expected_source_sha, expected_state=a.expected_state_sha)
+        result = operate(a.component, a.action, json.load(sys.stdin), helper_sha=sha, common_sha=common_sha, stage_sha=stage_sha, oci_sha=oci_sha, expected_source=a.expected_source_sha, expected_state=a.expected_state_sha)
     print(json.dumps(result, ensure_ascii=False))
     return int(result.get('status') in ('PARTIAL_APPLY_REVIEW_REQUIRED', 'SYNC_REQUEST_UNCERTAIN'))
 
