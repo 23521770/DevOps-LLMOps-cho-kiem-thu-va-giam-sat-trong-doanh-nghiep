@@ -1,0 +1,80 @@
+---
+# Chỉ bootstrap Argo Application/Project; không Sync frontend.
+- import_playbook: 00-preflight.yml
+
+- name: Plan, Apply hoặc Verify bootstrap frontend dev
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  vars:
+    frontend_action: plan
+    frontend_expected_source_sha: ''
+    frontend_expected_state_sha: ''
+    frontend_helper: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/bootstrap_frontend_gitops.py', rstrip=False) }}"
+    frontend_common: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/manage_ebs_csi_bootstrap.py', rstrip=False) }}"
+  tasks:
+    - name: Chặn sai action hoặc thiếu hash của Plan
+      ansible.builtin.assert:
+        that:
+          - not ansible_check_mode
+          - groups['control_plane'] | length == 1
+          - frontend_action in ['plan', 'apply', 'verify']
+          - frontend_action != 'apply' or frontend_expected_source_sha is match('^[a-f0-9]{64}$')
+          - frontend_action != 'apply' or frontend_expected_state_sha is match('^[a-f0-9]{64}$')
+        quiet: true
+
+    - name: Chuẩn bị và đối chiếu source với main
+      ansible.builtin.command:
+        argv:
+          - '{{ ansible_playbook_python }}'
+          - '{{ playbook_dir }}/../scripts/bootstrap_frontend_gitops.py'
+          - --prepare
+      delegate_to: localhost
+      become: false
+      register: frontend_bundle
+      changed_when: false
+      failed_when: false
+      no_log: true
+
+    - name: Dừng nếu chuẩn bị source lỗi
+      ansible.builtin.assert:
+        that: frontend_bundle.rc == 0
+        fail_msg: "{{ (frontend_bundle.stdout | default('{}', true) | from_json).message | default('Không chuẩn bị được source frontend.') }}"
+        quiet: true
+
+    - name: Điều phối bootstrap theo action riêng
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - |
+            import hashlib, sys, types
+            sources = {{ {'common': frontend_common, 'helper': frontend_helper} | to_json }}
+            module = types.ModuleType('manage_ebs_csi_bootstrap')
+            module.__file__ = '/tmp/nt548/manage_ebs_csi_bootstrap.py'
+            exec(sources['common'], module.__dict__)
+            sys.modules[module.__name__] = module
+            sha = lambda x: hashlib.sha256(x.replace('\r\n', '\n').encode()).hexdigest()
+            exec(sources['helper'], {'__name__': '__main__', '_common_sha': sha(sources['common']), '_helper_sha': sha(sources['helper'])})
+          - --action
+          - '{{ frontend_action }}'
+          - --expected-source-sha
+          - '{{ frontend_expected_source_sha }}'
+          - --expected-state-sha
+          - '{{ frontend_expected_state_sha }}'
+        stdin: '{{ frontend_bundle.stdout }}'
+      register: frontend_result
+      changed_when: "(frontend_result.stdout | default('{}', true) | from_json).changed | default(false)"
+      failed_when: false
+      no_log: true
+
+    - name: Báo Plan hoặc kết quả bootstrap
+      ansible.builtin.debug:
+        msg: '{{ frontend_result.stdout | default("{}", true) | from_json }}'
+
+    - name: Dừng khi lỗi hoặc kết quả không chắc chắn
+      ansible.builtin.assert:
+        that: frontend_result.rc == 0
+        fail_msg: 'Đối soát Argo trước khi thử lại; không force hoặc tự rollback.'
+        quiet: true
