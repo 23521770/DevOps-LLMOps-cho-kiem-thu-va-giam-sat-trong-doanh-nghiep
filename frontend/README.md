@@ -127,6 +127,58 @@ Mở `http://127.0.0.1:5173/`; giữ terminal Vite mở, `Ctrl+C` dừng. Cờ `
 
 Kiểm guard không cần cloud: trong WSL chạy `python3 -m unittest discover -s infrastructure/kubernetes/tests -p test_open_rag_api_tunnel.py -v`; trên PowerShell chạy `pwsh -NoProfile -File ./frontend/tests/Test-ClusterDemo.ps1`. Test dùng SSH/API giả, kiểm từ chối sai cluster/service và chặn gửi câu hỏi khi provider hoặc snapshot không khớp.
 
+### Chuẩn bị frontend trong Kubernetes dev
+
+Owner: Phúc. Source đang review ở `gitops/apps/frontend/dev/`: Kustomize render ConfigMap Nginx có hash, Deployment một replica và Service ClusterIP. Nginx chạy UID 101, cổng 8080, root filesystem chỉ đọc; `/api/` chuyển tới `rag-api.rag-dev.svc.cluster.local:8000`. ConfigMap đổi nội dung làm đổi tên và Pod template. Frontend không nhận credential Bedrock; đăng nhập trên giao diện hiện chỉ phục vụ demo.
+
+Hai manifest `gitops/bootstrap/rag-frontend-dev-{project,application}.yaml` dự kiến giao ba object cho một Application Argo riêng, Sync thủ công. Không thêm frontend vào Application RAG API hiện có. Playbook `86-bootstrap-frontend.yml` tách Plan/Apply/Verify cho hai object Argo; `87-sync-frontend.yml` chuẩn bị ba object workload qua Argo với Plan/Apply/Verify riêng. Trạng thái triển khai và bằng chứng được ghi tại [checklist](../docs/evidence/README.md). Service ClusterIP không mở internet; cách truy cập demo sau deploy phải kiểm riêng.
+
+Kiểm image và báo cáo Trivy đã tạo trước đó bằng Python tại gốc repo trên Windows:
+
+```powershell
+python frontend/scripts/verify_frontend_candidate.py --evidence-dir "$env:LOCALAPPDATA\nt548\frontend-candidate-336e19d"
+```
+
+Script chỉ đọc archive và report ngoài Git, đối chiếu digest và revision, từ chối scan/DB quá 72 giờ hoặc có HIGH/CRITICAL. `FRONTEND_CANDIDATE_VERIFIED` chỉ xác nhận bằng chứng tại thời điểm kiểm, không khẳng định tình trạng ECR hoặc triển khai. Nếu quá hạn cần quét lại, không tự bỏ qua gate. Suite giả lập: `python -m unittest discover -s frontend/tests -p test_frontend_image_proof.py -v`.
+
+Trong WSL đã chuẩn bị inventory, host keys và SSH agent, chạy Plan bootstrap:
+
+```bash
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/86-bootstrap-frontend.yml -e frontend_action=plan
+```
+
+Plan chỉ kiểm và dùng server dry-run. Chỉ sau khi source review và có trên `main`, chạy lại Plan, đọc `source_sha256` và `cluster_state_sha256`; Apply riêng với `-e frontend_action=apply -e frontend_expected_source_sha=<SHA_SOURCE> -e frontend_expected_state_sha=<SHA_STATE>`, rồi Verify riêng với `-e frontend_action=verify`. Không sao chép SHA cũ. `FRONTEND_BOOTSTRAP_VERIFIED` chỉ xác nhận Project/Application, chưa Sync hay chạy Pod. Nếu lỗi hoặc `PARTIAL_APPLY_REVIEW_REQUIRED`, đối chiếu object trước khi lập Plan mới, không force/rollback. Bộ guard mock: `python -m unittest discover -s infrastructure/kubernetes/tests -p test_bootstrap_frontend_gitops.py -v`.
+
+Sau bootstrap Verify và khi Argo đã compare đúng main, Sync frontend lần đầu dùng playbook 87. Bằng chứng archive/report/DB phải nằm ngoài Git, dưới 72 giờ và đúng digest; script đối chiếu AWS account, region và image ECR bằng profile chỉ đọc. Ví dụ trong WSL đã nạp SSH agent, inventory và host keys:
+
+```bash
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/87-sync-frontend.yml \
+  -e frontend_sync_action=plan \
+  -e 'frontend_evidence_dir=/mnt/c/Users/MSi/AppData/Local/nt548/frontend-candidate-336e19d' \
+  -e 'frontend_ca_bundle=C:/Users/MSi/AppData/Local/nt548-aws-ca-bundle.pem'
+```
+
+Các đường dẫn là ví dụ cho máy Phúc; thay theo máy thực. `FRONTEND` Plan kiểm image, nguồn Git, owner, RAG, cluster và dùng dry-run; không deploy. Apply riêng với `frontend_sync_action=apply` cùng `frontend_expected_source_sha` và `frontend_expected_state_sha` của Plan mới; Verify riêng với `frontend_sync_action=verify`, giữ hai tham số evidence/CA. `FRONTEND_DEPLOYMENT_VERIFIED` chỉ kiểm Argo, object, image và readiness; chưa kiểm HTTP. Không force/prune; lần đầu chỉ tạo đủ ba object, nếu thấy một phần/đã có object thì dừng đối soát. Nếu `FRONTEND_SYNC_UNCERTAIN`, không tự retry. Khi report quá hạn phải scan lại, không tự bỏ gate. Test offline: `python -m unittest discover -s infrastructure/kubernetes/tests -p test_sync_frontend_dev.py -v`.
+
+Sau Verify, thử proxy từ frontend tới RAG dev **mock** bằng `python3 infrastructure/kubernetes/ansible/scripts/smoke_frontend_dev.py --host <PUBLIC_IP_CONTROL_PLANE> --known-hosts <FILE_HOST_KEYS_DA_XAC_MINH>`. Script dùng SSH pin host key, xác nhận cluster, Argo, RAG mock và owner/Pod trước khi gửi câu hỏi; chỉ xuất số contexts/sources và snapshot, không in response/secret. `FRONTEND_PROXY_SMOKE_OK` không chứng minh truy cập từ ngoài cluster hoặc chất lượng câu trả lời pháp lý; provider có thể đổi giữa các lần kiểm, nên không chạy song song rollout/đổi provider. Test fixture: `python -m unittest discover -s infrastructure/kubernetes/tests -p test_smoke_frontend_dev.py -v`.
+
+Để mở giao diện từ laptop sau khi Service frontend đã Verify, dùng phiên WSL có key EC2 và known-hosts đã xác minh:
+
+```bash
+bash infrastructure/kubernetes/scripts/rag/open-api-tunnel.sh <PUBLIC_IP_CONTROL_PLANE> <KNOWN_HOSTS_FILE> frontend
+```
+
+Giữ terminal mở rồi vào `http://127.0.0.1:18080/` trên laptop; `Ctrl+C` đóng tunnel. Script kiểm cluster UID, Service ClusterIP, selector/cổng và owner Argo, chỉ bind localhost; không tạo Ingress hay mở internet. Không truyền `frontend` thì hành vi API cũ vẫn giữ cổng 18000. Fixture kiểm hai chế độ và chặn sai owner: `python3 -m unittest discover -s infrastructure/kubernetes/tests -p test_open_rag_api_tunnel.py -v`. Đường tunnel demo không cung cấp cơ chế đăng nhập thật.
+
+Kiểm render và chạy thử proxy với backend giả ngay tại laptop (không gọi Bedrock/AWS):
+
+```powershell
+kubectl kustomize gitops/apps/frontend/dev
+python frontend/scripts/smoke_kubernetes_frontend.py
+```
+
+Chạy tại gốc repo, cần Docker Desktop và image local `nt548-frontend:review-336e19d` khớp digest đã review. Script tạo network cùng hai container tạm, thử health, HTML và chuyển `/api/ask` thành `/ask`, sau đó dọn; exit 0 và `FRONTEND_LOCAL_SMOKE_OK` là đạt. Lỗi trả khác 0; kiểm Docker/image rồi chạy lại. Nếu bị đóng cưỡng bức có thể còn container/network tên `nt548-fe-*`, `nt548-backend-*` hoặc `nt548-fe-test-*` của lần thử; đối chiếu trước khi dọn. Test này không kiểm Kubernetes, DNS cluster, Argo hoặc backend thật. DNS của Service RAG phải hoạt động lúc Nginx khởi động; kiểm lại trên cụm khi triển khai.
+
 ### Kiểm tra trước khi tạo image
 
 ```powershell

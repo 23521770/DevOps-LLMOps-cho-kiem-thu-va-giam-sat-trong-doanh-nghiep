@@ -209,6 +209,8 @@ Bộ test chạy checker trong PowerShell con với command discovery/CLI mô ph
 
 ## 4. Khi thêm script mới
 
+Frontend dev: `python frontend/scripts/smoke_kubernetes_frontend.py` kiểm HTML, health và proxy qua Docker local với backend giả; `frontend/scripts/verify_frontend_candidate.py` kiểm archive và scan local. Bootstrap Argo qua `86-bootstrap-frontend.yml`, Sync lần đầu qua `87-sync-frontend.yml`, mỗi phần tách Plan/Apply/Verify; `smoke_frontend_dev.py` kiểm proxy nội bộ với RAG mock. Tunnel `open-api-tunnel.sh ... frontend` mở cổng localhost 18080. Owner, input, cleanup và giới hạn ở [README frontend](../frontend/README.md#chuẩn-bị-frontend-trong-kubernetes-dev).
+
 Đọc [quy ước và ranh giới quản lý](../docs/architecture/automation.md), đặt file đúng domain và thêm một dòng vào bảng mục 2. README cạnh script cần ghi owner, điều kiện chạy, inputs, tác động, câu lệnh mẫu, kết quả thành công, xử lý lỗi/chạy lại và bằng chứng kiểm tra.
 
 Chỉ thêm entrypoint thực sự dùng được. Cluster/GitOps/evaluation chưa có script tích hợp thì giữ trong roadmap của tài liệu kiến trúc; chưa tạo thư mục/file placeholder để thể hiện hoàn thành. Cập nhật yêu cầu checker khi baseline của phần đó được chốt, cùng thay đổi ở code/config nguồn.
