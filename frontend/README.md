@@ -131,7 +131,7 @@ Kiểm guard không cần cloud: trong WSL chạy `python3 -m unittest discover 
 
 Owner: Phúc. Source đang review ở `gitops/apps/frontend/dev/`: Kustomize render ConfigMap Nginx có hash, Deployment một replica và Service ClusterIP. Nginx chạy UID 101, cổng 8080, root filesystem chỉ đọc; `/api/` chuyển tới `rag-api.rag-dev.svc.cluster.local:8000`. ConfigMap đổi nội dung làm đổi tên và Pod template. Frontend không nhận credential Bedrock; đăng nhập trên giao diện hiện chỉ phục vụ demo.
 
-Hai manifest `gitops/bootstrap/rag-frontend-dev-{project,application}.yaml` dự kiến giao ba object cho một Application Argo riêng, Sync thủ công. Không thêm frontend vào Application RAG API hiện có. Playbook `86-bootstrap-frontend.yml` tách Plan/Apply/Verify cho hai object Argo; `87-sync-frontend.yml` chuẩn bị ba object workload qua Argo với Plan/Apply/Verify riêng. Source chưa publish, bootstrap hoặc chạy workload. Service ClusterIP không mở internet; cách truy cập demo sau deploy phải kiểm riêng.
+Hai manifest `gitops/bootstrap/rag-frontend-dev-{project,application}.yaml` dự kiến giao ba object cho một Application Argo riêng, Sync thủ công. Không thêm frontend vào Application RAG API hiện có. Playbook `86-bootstrap-frontend.yml` tách Plan/Apply/Verify cho hai object Argo; `87-sync-frontend.yml` chuẩn bị ba object workload qua Argo với Plan/Apply/Verify riêng. Trạng thái triển khai và bằng chứng được ghi tại [checklist](../docs/evidence/README.md). Service ClusterIP không mở internet; cách truy cập demo sau deploy phải kiểm riêng.
 
 Kiểm image và báo cáo Trivy đã tạo trước đó bằng Python tại gốc repo trên Windows:
 
