@@ -85,7 +85,8 @@ resource "aws_instance" "agent" {
   vpc_security_group_ids      = [aws_security_group.agent.id]
   key_name                    = data.aws_key_pair.admin.key_name
 
-  # Không cấp instance profile cho job pilot: chưa có quyền publish ECR.
+  # Quyền push là lựa chọn tường minh; mặc định không cấp cho agent.
+  iam_instance_profile                 = var.enable_ecr_push ? aws_iam_instance_profile.ecr_push[0].name : null
   instance_initiated_shutdown_behavior = "stop"
   monitoring                           = false
   metadata_options {

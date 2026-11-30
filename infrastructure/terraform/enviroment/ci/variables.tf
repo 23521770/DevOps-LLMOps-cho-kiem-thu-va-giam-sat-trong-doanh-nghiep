@@ -15,6 +15,12 @@ variable "owner" {
   type = string
 }
 
+variable "enable_ecr_push" {
+  description = "Cấp quyền push repository ECR dùng chung cho CI agent; chỉ bật sau review ranh giới job."
+  type        = bool
+  default     = false
+}
+
 variable "shared_state_bucket" {
   description = "Bucket state đã tạo ở bootstrap; chỉ đọc state shared."
   type        = string

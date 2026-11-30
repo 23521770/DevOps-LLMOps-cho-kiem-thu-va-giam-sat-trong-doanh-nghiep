@@ -29,7 +29,26 @@ if ($operation -eq 'plan' -and $argsList -match '^-out=') {
     exit 2
 }
 if ($operation -eq 'show') {
-    if ($env:NT548_CI_ROTATE_PLAN -eq '1') {
+    if ($env:NT548_CI_ECR_PLAN -eq '1') {
+        $trust = @{ Version='2012-10-17'; Statement=@(@{ Effect='Allow'; Action='sts:AssumeRole'; Principal=@{ Service='ec2.amazonaws.com' } }) } | ConvertTo-Json -Depth 10 -Compress
+        $actions = @('ecr:BatchCheckLayerAvailability','ecr:BatchGetImage','ecr:CompleteLayerUpload','ecr:DescribeImages','ecr:InitiateLayerUpload','ecr:PutImage','ecr:UploadLayerPart')
+        if ($env:NT548_CI_BAD_PLAN -eq '1') { $actions += 'ecr:BatchDeleteImage' }
+        $policy = @{ Version='2012-10-17'; Statement=@(
+            @{ Sid='RegistryLogin'; Effect='Allow'; Action=@('ecr:GetAuthorizationToken'); Resource=@('*') },
+            @{ Sid='PushOneSharedRepository'; Effect='Allow'; Action=$actions; Resource=@('arn:aws:ecr:ap-southeast-2:685623625363:repository/nt548-g5-rag-api') }
+        ) } | ConvertTo-Json -Depth 10 -Compress
+        $before = @{ id='i-083a5ca8475996e20'; iam_instance_profile=$null; instance_type='c7i-flex.large' }
+        $after = @{ id='i-083a5ca8475996e20'; iam_instance_profile='nt548-g5-ci-ecr-push'; instance_type='c7i-flex.large' }
+        if ($env:NT548_CI_BAD_PLAN -eq '2') { $after.instance_type='t3.large' }
+        $changes = @(
+            @{ mode='managed'; address='aws_iam_role.ecr_push[0]'; change=@{ actions=@('create'); after=@{ name='nt548-g5-ci-ecr-push'; assume_role_policy=$trust } } },
+            @{ mode='managed'; address='aws_iam_role_policy.ecr_push[0]'; change=@{ actions=@('create'); after=@{ name='push-one-shared-ecr-repository'; policy=$policy } } },
+            @{ mode='managed'; address='aws_iam_instance_profile.ecr_push[0]'; change=@{ actions=@('create'); after=@{ name='nt548-g5-ci-ecr-push' } } },
+            @{ mode='managed'; address='aws_instance.agent'; change=@{ actions=@('update'); before=$before; after=$after } }
+        )
+        @{ resource_changes=$changes; variables=@{ aws_region=@{ value='ap-southeast-2' }; aws_account_id=@{ value='685623625363' }; enable_ecr_push=@{ value=$true } } } | ConvertTo-Json -Depth 12 -Compress
+    }
+    elseif ($env:NT548_CI_ROTATE_PLAN -eq '1') {
         $common = @{ security_group_id='sg-0123456789abcdef0'; ip_protocol='tcp'; from_port=22; to_port=22; description='SSH from approved admin CIDR' }
         $old = $common.Clone(); $old.cidr_ipv4 = '198.51.100.10/32'
         $new = $common.Clone(); $new.cidr_ipv4 = '198.51.100.11/32'
@@ -83,16 +102,32 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Apply xoay /32 hợp lệ không đạt.' }
     & $shell -NoProfile -File $entry -RootPath $root -Action Verify -RotateAdminCidr 2>&1 | Out-String | Out-Null
     if ($LASTEXITCODE -ne 1) { throw 'Verify nhận nhầm cờ RotateAdminCidr.' }
+    $env:NT548_CI_ROTATE_PLAN = '0'
+    $env:NT548_CI_ECR_PLAN = '1'
+    foreach ($bad in @('1', '2')) {
+        $env:NT548_CI_BAD_PLAN = $bad
+        & $shell -NoProfile -File $entry -RootPath $root -Action Plan -EnableEcrPush 2>&1 | Out-String | Out-Null
+        if ($LASTEXITCODE -ne 1) { throw "Plan ECR sai $bad không bị chặn." }
+    }
+    $env:NT548_CI_BAD_PLAN = '0'
+    $ecrOutput = & $shell -NoProfile -File $entry -RootPath $root -Action Plan -EnableEcrPush 2>&1 | Out-String
+    if ($LASTEXITCODE -ne 0) { throw "Plan ECR hợp lệ không đạt: $ecrOutput" }
+    if ((Invoke-Case 'Apply') -ne 1) { throw 'Apply ECR thiếu cờ vẫn chạy.' }
+    & $shell -NoProfile -File $entry -RootPath $root -Action Apply -EnableEcrPush 2>&1 | Out-String | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Apply ECR theo saved plan không đạt.' }
+    & $shell -NoProfile -File $entry -RootPath $root -Action Verify -EnableEcrPush 2>&1 | Out-String | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Verify ECR không đạt.' }
+    $env:NT548_CI_ECR_PLAN = '0'
     $outputJson = & $shell -NoProfile -File $entry -RootPath $root -Action Outputs
     if ($LASTEXITCODE -ne 0 -or (($outputJson -join "`n" | ConvertFrom-Json).agent.value.instance_id) -ne 'i-fixture') {
         throw 'Outputs không in JSON của Terraform.'
     }
     $calls = @(Get-Content $env:NT548_CI_FIXTURE_LOG)
-    if ((@($calls | Where-Object { $_ -eq 'apply' })).Count -ne 2) { throw 'Terraform Apply đã được gọi sai số lần.' }
-    Write-Host '[PASS] CI Plan/Apply guard, xoay SSH /32, thay source, chống replay và Outputs với CLI giả.'
+    if ((@($calls | Where-Object { $_ -eq 'apply' })).Count -ne 3) { throw 'Terraform Apply đã được gọi sai số lần.' }
+    Write-Host '[PASS] CI Plan/Apply guard, SSH /32, ECR, thay source, chống replay và Outputs với CLI giả.'
     exit 0
 }
 finally {
     $env:PATH = $previousPath
-    Remove-Item Env:NT548_CI_FIXTURE_LOG,Env:NT548_CI_FIXTURE_ROOT,Env:NT548_CI_BAD_PLAN,Env:NT548_CI_ROTATE_PLAN -ErrorAction SilentlyContinue
+    Remove-Item Env:NT548_CI_FIXTURE_LOG,Env:NT548_CI_FIXTURE_ROOT,Env:NT548_CI_BAD_PLAN,Env:NT548_CI_ROTATE_PLAN,Env:NT548_CI_ECR_PLAN -ErrorAction SilentlyContinue
 }
