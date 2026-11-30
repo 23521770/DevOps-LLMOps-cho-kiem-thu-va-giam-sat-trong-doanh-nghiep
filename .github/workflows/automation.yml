@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - ops.ps1
+      - Jenkinsfile
+      - ci/**
+      - frontend/**
       - scripts/**
       - infrastructure/**
       - gitops/**
@@ -13,6 +16,9 @@ on:
     branches: [main]
     paths:
       - ops.ps1
+      - Jenkinsfile
+      - ci/**
+      - frontend/**
       - scripts/**
       - infrastructure/**
       - gitops/**
@@ -96,6 +102,10 @@ jobs:
           "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s infrastructure/terraform/enviroment/secrets/tests -v
           "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s infrastructure/terraform/enviroment/eso-reader-sydney/tests -v
           "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s infrastructure/terraform/enviroment/ebs-csi-sydney/tests -v
+          "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s infrastructure/jenkins/tests -p 'test_image_tools.py' -v
+          "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s infrastructure/jenkins/tests -p 'test_image_smoke.py' -v
+          "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s ci/tests -p 'test_build_scan_frontend.py' -v
+          "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s frontend/tests -p 'test_ci_image_runtime.py' -v
 
       - name: Preview pinned ESO chart and GitOps scope without cluster access
         run: |

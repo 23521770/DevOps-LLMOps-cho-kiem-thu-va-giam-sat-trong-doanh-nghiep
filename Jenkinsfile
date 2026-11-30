@@ -1,10 +1,11 @@
 // Job dùng "Pipeline script from SCM" để cung cấp biến scm.
-// Giai đoạn này kiểm root và RAG prototype bằng fixture/mock; không dùng AWS/model secrets hay deploy.
+// Kiểm source và build/scan frontend; không dùng AWS/model secrets hay deploy.
 pipeline {
   agent { label 'ci-linux' }
 
   options {
-    timeout(time: 10, unit: 'MINUTES')
+    // Bao gồm cold build + scan; từng stage image vẫn có timeout riêng.
+    timeout(time: 45, unit: 'MINUTES')
     skipDefaultCheckout()
   }
 
@@ -48,7 +49,7 @@ pipeline {
     stage('Frontend checks') {
       steps {
         // Cài đúng package-lock rồi kiểm cả source và dependency phát triển.
-        // Chưa build/push image ở stage này; Jenkins không deploy Kubernetes.
+        // Stage này kiểm source, image được build ở stage riêng bên dưới.
         dir('frontend') {
           sh '''
             node --version
@@ -61,6 +62,26 @@ pipeline {
             npm audit --audit-level=high
           '''
         }
+      }
+    }
+
+    stage('Frontend image build and scan') {
+      options {
+        // Runner giới hạn build 20 phút và scan 11 phút; thêm thời gian dọn.
+        timeout(time: 35, unit: 'MINUTES')
+      }
+      steps {
+        // Chỉ tạo archive/reports trên agent; runner trả khác 0 khi scan FAIL/ERROR.
+        sh '''
+          set -eu
+          commit="$(git rev-parse --verify 'HEAD^{commit}')"
+          python3 ci/build-scan-frontend.py \
+            --action run \
+            --repo "$PWD" \
+            --expected-commit "$commit" \
+            --buildctl /opt/jenkins/tools/buildkit-0.35.0/bin/buildctl \
+            --trivy /opt/jenkins/tools/trivy-0.76.2/trivy
+        '''
       }
     }
   }

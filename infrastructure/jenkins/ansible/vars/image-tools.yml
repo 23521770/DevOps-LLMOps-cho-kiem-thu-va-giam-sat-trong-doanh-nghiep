@@ -1,0 +1,6 @@
+---
+# Nguồn: release upstream, đối chiếu SHA-256 ngày 15/11/2026.
+buildkit_version: 0.35.0
+buildkit_sha256: 37b3befbed28fb72a44d72bf42362c268610386c42feafa27cb45ee0b531369c
+trivy_version: 0.76.2
+trivy_sha256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf

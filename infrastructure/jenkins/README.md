@@ -198,3 +198,65 @@ Dùng [calculator offline](../terraform/scripts/README.md) để nhập từng g
 Ngày 28/10, cả năm Issue đã gán theo tài khoản GitHub được đối chiếu trong repo private: Vân `23521770` (tên hiển thị `haiTrieuHackathon`), Lân `LanTran0901`, Phú `giaphu39`, Phúc `phandinhphuc1234`, Kiệt `Kietchickengang` (tên hiển thị `hero2kk5`). Tên hiển thị không phải lúc nào cũng là username để gán Issue.
 
 GitHub Actions hiện có tiếp tục giữ required checks tới khi Jenkins có parity và đúng status SHA. Không dùng Jenkins để apply Kubernetes trực tiếp; phát hành đi qua PR GitOps → Argo CD.
+
+## 9. Chuẩn bị builder và scanner trên agent Sydney
+
+**Owner:** Phúc; Lân/Vân review. [Playbook 20](ansible/playbooks/20-image-tools.yml) quản lý riêng BuildKit rootless 0.35.0 và Trivy 0.76.2 trên `ci-linux-1` Sydney. Đây là bước chuẩn bị công cụ, chưa phải Jenkins stage build/scan/push. Trạng thái và bằng chứng chỉ lấy từ [checklist](../../docs/evidence/README.md), không suy ra từ source này.
+
+Plan chỉ đọc cấu hình agent, AppArmor và các đường dẫn; kiểm account `685623625363`, region `ap-southeast-2`, instance `i-083a5ca8475996e20` qua IMDSv2, giữ token trong tác vụ `no_log`. Dùng inventory ngoài Git chứa IP public mới, host key đã xác minh và SSH key đã nạp trong WSL. Không tái sử dụng inventory của account cũ. Trên WSL, từ gốc checkout có source đã review:
+
+```bash
+export ANSIBLE_CONFIG="$PWD/infrastructure/jenkins/ansible/ansible.cfg"
+ansible-playbook -i "$CI_INVENTORY" infrastructure/jenkins/ansible/playbooks/20-image-tools.yml -e ci_image_tools_action=plan
+```
+
+`CI_INVENTORY` là đường dẫn tuyệt đối tới inventory thật ngoài Git. Plan thành công có `WOULD_ENSURE`, `changed=0`; đọc lại cả recap và ghi log ngoài Git. Apply được yêu cầu riêng sau khi review source và Plan, kiểm agent idle và chạy lại Plan nếu code, máy hoặc cấu hình thay đổi. Playbook kiểm lại guard khi Apply, nhưng **không có receipt ràng buộc hash** với Plan trước; người vận hành phải đối chiếu cùng source và đầu vào.
+
+```bash
+ansible-playbook -i "$CI_INVENTORY" infrastructure/jenkins/ansible/playbooks/20-image-tools.yml -e ci_image_tools_action=apply
+ansible-playbook -i "$CI_INVENTORY" infrastructure/jenkins/ansible/playbooks/20-image-tools.yml -e ci_image_tools_action=verify
+```
+
+Apply cài `uidmap`, `rootlesskit`, `slirp4netns` qua APT, archive BuildKit/Trivy pin checksum, user và service builder riêng; không thay service Jenkins, không tạo IAM hoặc đẩy ECR. Verify kiểm version, socket, worker và UID mapping thật; chưa chứng minh build Dockerfile hoặc quét image. Dừng khi checksum/host/ownership sai; khi Apply lỗi hoặc dở dang phải đối soát trước khi chạy lại, không force/xóa tùy tiện. BuildKit rootless giảm quyền nhưng Jenkins job được phép dùng socket vẫn có thể khởi chạy build; cần phân lập job không tin cậy với credential release. Cold build RAG cần đo RAM/disk/thời gian thực, chưa suy ra từ Plan. Không dùng AWS/model secrets trong build context.
+
+Kiểm cục bộ trong WSL có venv Ansible: `python -m unittest discover -s infrastructure/jenkins/tests -p test_image_tools.py -v`. Fixture không cài tool thật hay gọi AWS. Nguồn release: [BuildKit 0.35.0](https://github.com/moby/buildkit/releases/tag/v0.35.0), [Trivy 0.76.2](https://github.com/aquasecurity/trivy/releases/tag/v0.76.2).
+
+### 9.1. Smoke build và quét image thử
+
+Sau Verify mục 9, [playbook 21](ansible/playbooks/21-smoke-image-tools.yml) kiểm đúng EC2 bằng IMDSv2, BusyBox static, service và quyền Jenkins tới BuildKit. Plan chỉ đọc; phải review và chạy riêng `run` khi agent idle. `CI_INVENTORY` vẫn là inventory đã xác minh, nằm ngoài Git:
+
+```bash
+ansible-playbook -i "$CI_INVENTORY" infrastructure/jenkins/ansible/playbooks/21-smoke-image-tools.yml -e ci_image_smoke_action=plan
+ansible-playbook -i "$CI_INVENTORY" infrastructure/jenkins/ansible/playbooks/21-smoke-image-tools.yml -e ci_image_smoke_action=run
+```
+
+Run tạo Dockerfile `scratch` và một BusyBox static để kiểm lệnh `RUN`, xuất archive rồi quét đúng archive bằng Trivy; lần đầu có thể tải database lỗ hổng. Script giữ log/report trong `/var/lib/jenkins-agent/image-tool-smokes/`, dọn source tạm và không push image, không gọi model. Đối chiếu hash source/đầu vào với Plan và chạy lại Plan nếu thay đổi; playbook chưa tự ràng buộc receipt. Exit khác 0 cần đọc artifact an toàn, không tự chạy lại khi trạng thái chưa rõ.
+
+Đây chỉ là thử builder và scanner. Image `scratch` không có package database nên kết quả sạch **không chứng minh khả năng phát hiện CVE** và không phải gate bảo mật cho RAG/frontend; cần quét image ứng dụng thực và chứng minh case bị chặn riêng. Fixture: `python -m unittest discover -s infrastructure/jenkins/tests -p test_image_smoke.py -v`.
+
+### 9.2. Build và quét image frontend thật
+
+**Owner:** Vân/Phúc; Phú review hành vi ứng dụng. Job `ci-root-tests` cần hoàn thành trên commit đã chọn, agent Online/idle, đúng inventory và công cụ mục 9. [Playbook 22](ansible/playbooks/22-build-scan-frontend.yml) chạy [runner](../../ci/build-scan-frontend.py) bằng user Jenkins. Runner dựng context từ blob Git **HEAD** đúng commit 40 ký tự, từ chối `.env`, dependency/build output được track, symlink/submodule và base image không pin digest. Không đọc working tree hoặc đóng gói credential. Plan chỉ đọc và yêu cầu tối thiểu 10 GiB disk trống.
+
+```bash
+export FRONTEND_COMMIT='<SHA_DAY_DU_DA_REVIEW>'
+ansible-playbook -i "$CI_INVENTORY" infrastructure/jenkins/ansible/playbooks/22-build-scan-frontend.yml \
+  -e ci_frontend_image_action=plan -e "ci_frontend_image_commit=$FRONTEND_COMMIT"
+```
+
+Plan đạt có status `PLAN`, `changed=0` và đúng SHA. Trước Run, đối chiếu lại source playbook/runner/vars, commit, agent idle và Plan; nếu thay đổi phải Plan lại. Playbook chưa tự ràng buộc receipt Plan vào Run. Chỉ sau khi review và chủ động duyệt:
+
+```bash
+ansible-playbook -i "$CI_INVENTORY" infrastructure/jenkins/ansible/playbooks/22-build-scan-frontend.yml \
+  -e ci_frontend_image_action=run -e "ci_frontend_image_commit=$FRONTEND_COMMIT"
+```
+
+Run lấy Node/Nginx base đã pin và dependency từ registry, build archive bằng BuildKit, rồi Trivy quét chính archive. Báo cáo cần có OS/package inventory, ImageID khớp config và archive hash không đổi; lỗi scanner/scan rỗng là ERROR, finding HIGH/CRITICAL là FAIL. Artifact nằm trong `/var/lib/jenkins-agent/frontend-image-reviews/` và context tạm được dọn. Runner không push ECR, gọi Bedrock hoặc deploy; archive/config digest không phải registry manifest digest. Không coi PASS là chứng minh chất lượng app hay runtime Kubernetes. Job không tin cậy cần cách ly với credential release.
+
+Fixture local: `python -m unittest discover -s ci/tests -p test_build_scan_frontend.py -v`. Kết quả thật, commit và giới hạn ghi tại [checklist](../../docs/evidence/README.md). Chưa dùng runner này làm Jenkins stage cho đến khi build/scan thực và luồng artifact được kiểm chứng.
+
+### 9.3. Stage frontend image trong Jenkinsfile
+
+Source [Jenkinsfile](../../Jenkinsfile) bổ sung stage `Frontend image build and scan` sau Gitleaks và frontend checks: dùng đúng SHA checkout, gọi runner mục 9.2, scanner FAIL/ERROR làm build thất bại. Timeout stage 35 phút bao phủ giới hạn build 20 phút và scan 11 phút; timeout toàn pipeline 45 phút. Chỉ build/scan archive ở agent, chưa push ECR, cập nhật GitOps hay gọi model. Archive/report hiện nằm trên agent, **chưa được Jenkins archive**; cần cơ chế retention/bàn giao artifact trước release tự động.
+
+Job `ci-root-tests` hiện chạy `main`; source pipeline hoặc runner có thể bị thay đổi trong PR nên không tự chứng minh được enforcement chống PR sửa gate. Chỉ cho code tin cậy dùng chung agent/builder; tách identity/credential publish khỏi kiểm thử code không tin cậy trước khi bổ sung ECR. Check syntax qua Jenkins validator và fixture local không thay cho một build Jenkins thật sau khi source được review và merge; xem [checklist](../../docs/evidence/README.md).
