@@ -2,6 +2,7 @@
 """Build frontend từ Git HEAD rồi quét archive, không publish hoặc deploy."""
 import argparse
 from collections import Counter
+from datetime import datetime, timezone
 import fcntl
 import hashlib
 import json
@@ -80,18 +81,29 @@ def image_identity(path):
     return 'sha256:' + hashlib.sha256(content).hexdigest()
 
 
-def scan_summary(report_path, image_id):
+def scan_summary(report_path, image_id, database_path):
     report = json.loads(report_path.read_text(encoding='utf-8'))
+    database = json.loads(database_path.read_text(encoding='utf-8'))
     require(report.get('SchemaVersion') == 2 and report.get('ArtifactType') == 'container_image'
             and report.get('Metadata', {}).get('ImageID') == image_id, 'Report không thuộc image vừa build.')
+    require(database.get('Version') == '0.76.2', 'Sai version Trivy.')
+    scanned = datetime.fromisoformat(report['CreatedAt'].replace('Z', '+00:00'))
+    updated = datetime.fromisoformat(database['VulnerabilityDB']['UpdatedAt'].replace('Z', '+00:00'))
+    require(scanned.tzinfo is not None and updated.tzinfo is not None, 'Timestamp scan/DB thiếu timezone.')
+    now = datetime.now(timezone.utc)
+    require(0 <= (now - scanned).total_seconds() < 72 * 3600 and
+            0 <= (now - updated).total_seconds() < 72 * 3600 and updated <= scanned,
+            'Timestamp scan/DB không hợp lệ hoặc quá 72 giờ.')
     family = report.get('Metadata', {}).get('OS', {}).get('Family')
     rows = report.get('Results')
-    require(bool(family) and isinstance(rows, list), 'Report thiếu hệ điều hành hoặc Results.')
-    packages = sum(len(row.get('Packages') or []) for row in rows if row.get('Class') == 'os-pkgs')
+    require(family == 'alpine' and isinstance(rows, list), 'Report thiếu hệ điều hành Alpine hoặc Results.')
+    packages = sum(len(row.get('Packages') or []) for row in rows
+                   if row.get('Class') == 'os-pkgs' and row.get('Type') == 'alpine')
     require(packages > 0, 'Report không có inventory OS; không coi scan rỗng là PASS.')
     findings = [v for row in rows for v in row.get('Vulnerabilities') or []
                 if v.get('Severity') in {'HIGH', 'CRITICAL'}]
     return {'os_family': family, 'os_packages': packages, 'high_critical': len(findings),
+            'scanned_at': report['CreatedAt'], 'db_updated_at': database['VulnerabilityDB']['UpdatedAt'],
             'severity_counts': dict(Counter(v['Severity'] for v in findings)),
             'findings': [{k: v.get(k, '') for k in
                           ('VulnerabilityID', 'PkgName', 'InstalledVersion', 'FixedVersion', 'Severity')}
@@ -170,7 +182,11 @@ def execute(args):
                          '--timeout', '10m', '--no-progress']
             rc = command(args_scan, run_dir / 'scan.log', run_dir, env, 660)
             require(rc in (0, 1), 'Scanner lỗi vận hành; xem scan.log.')
-            findings = scan_summary(report, image_id)
+            database = run_dir / 'trivy-db-version.json'
+            args_db = [args.trivy, '--config', '', '--cache-dir', str(workspace / '.cache/trivy'),
+                       '--version', '--format', 'json']
+            require(command(args_db, database, run_dir, env, 30) == 0, 'Không đọc được metadata Trivy DB.')
+            findings = scan_summary(report, image_id, database)
             require(checksum(archive) == before, 'Archive đổi trong lúc scan.')
             require((rc == 0) == (findings['high_critical'] == 0), 'Exit code không khớp report.')
             summary.update(status='PASS' if not findings['high_critical'] else 'FAIL',
