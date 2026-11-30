@@ -1,0 +1,29 @@
+[Unit]
+Description=NT548 rootless BuildKit, tach khoi Jenkins agent
+Wants=network-online.target
+After=network-online.target apparmor.service
+
+[Service]
+Type=simple
+User=nt548-builder
+Group=jenkins
+Environment=HOME=/var/lib/nt548-buildkit
+Environment=XDG_RUNTIME_DIR=/run/nt548-buildkit
+Environment=PATH=/opt/jenkins/tools/buildkit-{{ buildkit_version }}/bin:/usr/sbin:/usr/bin:/sbin:/bin
+WorkingDirectory=/var/lib/nt548-buildkit
+RuntimeDirectory=nt548-buildkit
+RuntimeDirectoryMode=0710
+UMask=0007
+# newuidmap/newgidmap can setuid, chi trong service builder rieng.
+# Khong thay NoNewPrivileges/ProtectSystem cua service Jenkins agent.
+ExecStart=/usr/bin/rootlesskit --state-dir=/run/nt548-buildkit/rootlesskit --net=slirp4netns --copy-up=/etc --disable-host-loopback /opt/jenkins/tools/buildkit-{{ buildkit_version }}/bin/buildkitd --config /etc/nt548-buildkit/buildkitd.toml
+Restart=on-failure
+RestartSec=10
+KillMode=control-group
+TimeoutStopSec=30
+TasksMax=1024
+MemoryMax=2300M
+CPUQuota=150%
+
+[Install]
+WantedBy=multi-user.target

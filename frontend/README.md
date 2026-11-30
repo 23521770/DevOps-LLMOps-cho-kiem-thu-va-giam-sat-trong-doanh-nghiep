@@ -179,6 +179,21 @@ python frontend/scripts/smoke_kubernetes_frontend.py
 
 Chạy tại gốc repo, cần Docker Desktop và image local `nt548-frontend:review-336e19d` khớp digest đã review. Script tạo network cùng hai container tạm, thử health, HTML và chuyển `/api/ask` thành `/ask`, sau đó dọn; exit 0 và `FRONTEND_LOCAL_SMOKE_OK` là đạt. Lỗi trả khác 0; kiểm Docker/image rồi chạy lại. Nếu bị đóng cưỡng bức có thể còn container/network tên `nt548-fe-*`, `nt548-backend-*` hoặc `nt548-fe-test-*` của lần thử; đối chiếu trước khi dọn. Test này không kiểm Kubernetes, DNS cluster, Argo hoặc backend thật. DNS của Service RAG phải hoạt động lúc Nginx khởi động; kiểm lại trên cụm khi triển khai.
 
+Để thử **đúng archive mới đã build/scan trên CI**, [fetch_ci_image.py](scripts/fetch_ci_image.py) lấy một file từ đường dẫn artifact CI được giới hạn qua SSH host key đã xác minh, so kích thước và SHA-256; output là file mới ngoài repo. Xem `python frontend/scripts/fetch_ci_image.py --help` để truyền IP live, host-key alias đã đối chiếu, known_hosts/key/agent socket trong WSL, đường dẫn artifact, kích thước và SHA lấy từ report đã review. SSH lỗi hoặc hash sai bị chặn, file tải dở được dọn. Không gửi key qua CLI hoặc chat.
+
+Từ PowerShell tại checkout có đúng commit cấu hình GitOps đã review, sau khi lấy file:
+
+```powershell
+python frontend/scripts/smoke_kubernetes_frontend.py `
+  --image 'nt548-frontend:review-9b06188b8644' `
+  --archive "$env:LOCALAPPDATA\nt548\THU_MUC_ARCHIVE\candidate.tar" `
+  --archive-sha256 'sha256:cbef47ef5b3ba68739b605f5cd6a83f7db97b38d8aa67036f25de6b71fbac783' `
+  --config-sha256 'sha256:85ba1e72f89af5977d3d52470de23119f2ddf027b3d08379c1aa8af498fc119b' `
+  --expected-commit '9b06188b8644a55935e613cd614e030663251949'
+```
+
+Thay thư mục archive theo kết quả fetch; hash/commit trên chỉ là ví dụ của candidate ngày 30/11, không tái dùng cho bản khác. Script kiểm hash archive/config trước load, từ chối ghi đè tag khác, xác minh lại config từ Docker save; kiểm config GitOps khớp commit. Chỉ chạy khi còn ít nhất 768 MiB RAM Windows, hai container giới hạn 96 MiB, bind localhost và bị dọn cùng network sau thử; image đã load được giữ lại để review. Không dùng Bedrock hoặc thay cluster. `FRONTEND_LOCAL_SMOKE_OK` không chứng minh Kubernetes hay provider thật. Fixture: `python -m unittest discover -s frontend/tests -p test_ci_image_runtime.py -v`.
+
 ### Kiểm tra trước khi tạo image
 
 ```powershell

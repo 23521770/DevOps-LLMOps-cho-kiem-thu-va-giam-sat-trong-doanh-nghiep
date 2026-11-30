@@ -1,0 +1,23 @@
+# Một build tại một thời điểm trên agent 2 CPU / 4 GiB.
+root = "/var/lib/nt548-buildkit/data"
+insecure-entitlements = []
+
+[grpc]
+  address = ["unix:///run/nt548-buildkit/buildkitd.sock"]
+  # UID/GID trong namespace rootless, ánh xạ tới user builder/group jenkins.
+  uid = 0
+  gid = 0
+
+[worker.oci]
+  enabled = true
+  rootless = true
+  snapshotter = "native"
+  noProcessSandbox = false
+  max-parallelism = 1
+  gc = true
+  reservedSpace = "1GB"
+  maxUsedSpace = "8GB"
+  minFreeSpace = "10GB"
+
+[worker.containerd]
+  enabled = false
