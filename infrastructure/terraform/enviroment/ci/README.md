@@ -41,6 +41,21 @@ Power script đọc đúng instance ID từ CI state, kiểm account và hai tag
 
 **Kiểm offline:** `terraform -chdir=./infrastructure/terraform/enviroment/ci init -backend=false` và `validate`; `pwsh -NoProfile -File ./ops.ps1 test ci`, `test ci-power`, `test entrypoint`. Các fixture dùng CLI giả; không thay bằng chứng Plan/Apply/AWS thật.
 
+## Quyền ECR cho agent Sydney
+
+**Owner:** Lân (IAM), Vân (CI); Phúc review. `enable_ecr_push` mặc định `false`. Chỉ bật sau khi đánh giá job trên agent đáng tin cậy: instance profile cấp credential cho máy, không chỉ cho một job Jenkins. Policy cho phép login ECR và push/đọc image trên repository hiện có `nt548-g5-rag-api`; không cho xóa image. Repository này cũng chứa RAG và Qdrant: IAM không tách được quyền push riêng theo tag frontend. Không dùng agent này chạy code PR chưa tin cậy cùng với quyền publish.
+
+Thao tác **tại PowerShell**, dùng CI root đã đối chiếu account `685623625363`, region `ap-southeast-2`, state và instance `i-083a5ca8475996e20`. Chạy Plan và Apply trong cùng root/source, cùng profile và chế độ Terraform. Saved plan/receipt nằm trong root local ngoài Git. Nếu dùng `-RootPath` riêng, gọi script domain; `ops.ps1` dùng root trong repo và chỉ dùng được khi inputs local đã thiết lập ở đó.
+
+```powershell
+pwsh -NoProfile -File ./ops.ps1 ci plan -PlanName ci-ecr-push.tfplan -EnableEcrPush -UseWslTerraform -AwsProfile nt548-new
+# Đọc plan đầy đủ: ba IAM create, một update profile của đúng EC2, không thay resource khác.
+pwsh -NoProfile -File ./ops.ps1 ci apply -PlanName ci-ecr-push.tfplan -EnableEcrPush -UseWslTerraform -AwsProfile nt548-new
+pwsh -NoProfile -File ./ops.ps1 ci verify -EnableEcrPush -UseWslTerraform -AwsProfile nt548-new
+```
+
+Plan không tạo quyền; Apply do người vận hành chủ động chạy sau review. Receipt ràng buộc source, plan và chế độ; lỗi hoặc timeout phải đối soát, không force/replay. Verify no-change chưa chứng minh agent nhận credential hay push thành công: kiểm IAM/profile thực tế và test read-only IAM riêng. Chưa có runner publish trong bước này; không gọi Bedrock hoặc deploy. Chạy lại Plan cần giữ `-EnableEcrPush` sau khi quyền được bật, tránh Terraform đề xuất gỡ profile theo default `false`.
+
 ## Đổi IP SSH quản trị sau khi mạng laptop thay đổi
 
 Máy CI giữ private IP khi Stop/Start cùng EC2, nhưng rule SSH trong SG có thể còn public IP cũ của người quản trị. Trước khi sửa, tắt/bật VPN theo đường mạng sẽ dùng trong buổi lab; kiểm public IP bằng `(Invoke-RestMethod 'https://checkip.amazonaws.com').Trim()` và đối chiếu với rule SSH TCP/22 của SG `nt548-g5-ci-agent`. Sửa **chỉ** `admin_ipv4_cidrs` trong `terraform.tfvars` local thành IP mới `/32`, không commit file này.

@@ -12,6 +12,7 @@ param(
     [Alias('Profile')][string]$AwsProfile,
     [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9_-]*\.tfplan$')][string]$PlanName = 'ci-agent.tfplan',
     [switch]$RotateAdminCidr,
+    [switch]$EnableEcrPush,
     [switch]$UseWslTerraform,
     [string]$RootPath = (Split-Path -Parent $PSScriptRoot)
 )
@@ -106,7 +107,7 @@ function Assert-CiAdminCidrRotation([array]$Changes) {
 }
 
 function Assert-CiPlan {
-    param([switch]$RotateAdminCidr)
+    param([switch]$RotateAdminCidr, [switch]$EnableEcrPush)
     if ($UseWslTerraform) {
         $raw = & wsl -- env @wslEnv $wslTerraform "-chdir=$wslRoot" show -json $PlanName
     }
@@ -117,6 +118,57 @@ function Assert-CiPlan {
     $plan = ($raw -join "`n") | ConvertFrom-Json -AsHashtable
     if ($RotateAdminCidr) {
         Assert-CiAdminCidrRotation -Changes @($plan.resource_changes)
+        return
+    }
+    if ($EnableEcrPush) {
+        if ($plan.variables.aws_account_id.value -cne '685623625363' -or
+            $plan.variables.aws_region.value -cne 'ap-southeast-2' -or
+            $plan.variables.enable_ecr_push.value -ne $true) { throw 'Plan ECR chỉ nhận account Sydney và enable_ecr_push=true.' }
+        $changed = @($plan.resource_changes | Where-Object { $_.mode -ceq 'managed' -and (@($_.change.actions) -join ',') -cne 'no-op' })
+        if ($changed.Count -eq 0) { Write-Host '[PLAN] Quyền ECR CI không cần đổi.'; return }
+        $expected = @('aws_iam_role.ecr_push[0]', 'aws_iam_role_policy.ecr_push[0]', 'aws_iam_instance_profile.ecr_push[0]', 'aws_instance.agent')
+        $addresses = @($changed | ForEach-Object { $_.address })
+        if ($changed.Count -ne 4 -or @($changed | Where-Object { $_.address -cnotin $expected }).Count -ne 0 -or
+            @($addresses | Select-Object -Unique).Count -ne 4) { throw "Plan ECR CI phải có đúng 3 IAM create và 1 EC2 update: $($addresses -join ', ')." }
+        foreach ($change in $changed) {
+            $action = @($change.change.actions) -join ','
+            if ($change.address -ceq 'aws_instance.agent') {
+                if ($action -cne 'update') { throw 'Agent chỉ được update tại chỗ.' }
+                $before = $change.change.before.Clone(); $after = $change.change.after.Clone()
+                if ($before.id -cne 'i-083a5ca8475996e20' -or $before.iam_instance_profile -or $after.iam_instance_profile -cne 'nt548-g5-ci-ecr-push') {
+                    throw 'Profile trước/sau không khớp; không ghi đè profile đang có.'
+                }
+                $before.Remove('iam_instance_profile'); $after.Remove('iam_instance_profile')
+                if (($before | ConvertTo-Json -Depth 100 -Compress) -cne ($after | ConvertTo-Json -Depth 100 -Compress)) {
+                    throw 'Agent còn thuộc tính thay đổi ngoài IAM profile.'
+                }
+            }
+            elseif ($action -cne 'create') { throw "IAM chỉ được create: $($change.address)" }
+        }
+        $role = @($changed | Where-Object address -CEQ 'aws_iam_role.ecr_push[0]')[0].change.after
+        $profile = @($changed | Where-Object address -CEQ 'aws_iam_instance_profile.ecr_push[0]')[0].change.after
+        $policy = @($changed | Where-Object address -CEQ 'aws_iam_role_policy.ecr_push[0]')[0].change.after
+        if ($role.name -cne 'nt548-g5-ci-ecr-push' -or $profile.name -cne $role.name -or
+            $policy.name -cne 'push-one-shared-ecr-repository') { throw 'Tên IAM khác bản review.' }
+        $trust = $role.assume_role_policy | ConvertFrom-Json -AsHashtable
+        $trustStatements = @($trust.Statement)
+        if ($trustStatements.Count -ne 1 -or $trustStatements[0].Count -ne 3 -or $trustStatements[0].Principal.Count -ne 1 -or $trustStatements[0].Effect -cne 'Allow' -or
+            (@($trustStatements[0].Action) -join ',') -cne 'sts:AssumeRole' -or
+            (@($trustStatements[0].Principal.Service) -join ',') -cne 'ec2.amazonaws.com') { throw 'IAM trust khác EC2.' }
+        $doc = $policy.policy | ConvertFrom-Json -AsHashtable
+        $statements = @($doc.Statement)
+        if ($statements.Count -ne 2) { throw 'Policy ECR phải có đúng hai statement.' }
+        $login = @($statements | Where-Object Sid -CEQ 'RegistryLogin')
+        $push = @($statements | Where-Object Sid -CEQ 'PushOneSharedRepository')
+        $requiredActions = @('ecr:BatchCheckLayerAvailability','ecr:BatchGetImage','ecr:CompleteLayerUpload','ecr:DescribeImages','ecr:InitiateLayerUpload','ecr:PutImage','ecr:UploadLayerPart')
+        $repo = 'arn:aws:ecr:{0}:{1}:repository/nt548-g5-rag-api' -f $plan.variables.aws_region.value, $plan.variables.aws_account_id.value
+        if ($login.Count -ne 1 -or $push.Count -ne 1 -or $login[0].Count -ne 4 -or $push[0].Count -ne 4 -or $login[0].Effect -cne 'Allow' -or
+            (@($login[0].Action) -join ',') -cne 'ecr:GetAuthorizationToken' -or (@($login[0].Resource) -join ',') -cne '*' -or
+            $push[0].Effect -cne 'Allow' -or (@($push[0].Resource) -join ',') -cne $repo -or
+            (@($push[0].Action | Sort-Object) -join ',') -cne (@($requiredActions | Sort-Object) -join ',')) {
+            throw 'Policy ECR khác quyền/repository đã review.'
+        }
+        Write-Host "[PLAN] Tạo role/policy/profile; gắn profile cho agent, push chỉ $repo. Không cấp xóa image."
         return
     }
     $allowed = @(
@@ -140,7 +192,8 @@ function Assert-CiPlan {
 
 try {
     if ($RotateAdminCidr -and $Action -notin @('Plan', 'Apply')) { throw '-RotateAdminCidr chỉ dùng với CI Plan/Apply.' }
-    $operation = if ($RotateAdminCidr) { 'admin-cidr-rotation' } else { 'baseline' }
+    if ($EnableEcrPush -and ($RotateAdminCidr -or $Action -notin @('Plan', 'Apply', 'Verify'))) { throw '-EnableEcrPush chỉ dùng CI Plan/Apply/Verify, không kết hợp RotateAdminCidr.' }
+    $operation = if ($RotateAdminCidr) { 'admin-cidr-rotation' } elseif ($EnableEcrPush) { 'enable-ecr-push' } else { 'baseline' }
     $root = (Resolve-Path -LiteralPath $RootPath -ErrorAction Stop).ProviderPath
     $planPath = Join-Path $root $PlanName
     $receiptPath = "$planPath.receipt.json"
@@ -178,8 +231,10 @@ try {
         $null = Invoke-Tf @('fmt', '-check')
         $null = Invoke-Tf @('validate')
         $sourceHash = Get-SourceHash
-        $null = Invoke-Tf @('plan', '-input=false', '-detailed-exitcode', "-out=$PlanName") @(0, 2)
-        Assert-CiPlan -RotateAdminCidr:$RotateAdminCidr
+        $planArgs = @('plan', '-input=false', '-detailed-exitcode', "-out=$PlanName")
+        if ($EnableEcrPush) { $planArgs += '-var=enable_ecr_push=true' }
+        $null = Invoke-Tf $planArgs @(0, 2)
+        Assert-CiPlan -RotateAdminCidr:$RotateAdminCidr -EnableEcrPush:$EnableEcrPush
         if ((Get-SourceHash) -cne $sourceHash) { throw 'Source đổi khi Plan; chạy lại.' }
         @{
             status = 'ready'; operation = $operation; execution = $execution; root = $root; source_sha256 = $sourceHash
@@ -195,7 +250,7 @@ try {
             $receipt.plan_sha256 -cne (Get-FileHash -LiteralPath $planPath -Algorithm SHA256).Hash) {
             throw 'Plan/receipt/source không khớp; chạy Plan và review lại.'
         }
-        Assert-CiPlan -RotateAdminCidr:$RotateAdminCidr
+        Assert-CiPlan -RotateAdminCidr:$RotateAdminCidr -EnableEcrPush:$EnableEcrPush
         $receipt.status = 'applying'
         $receipt | ConvertTo-Json | Set-Content -LiteralPath $receiptPath
         $null = Invoke-Tf @('apply', '-input=false', $PlanName)
@@ -207,7 +262,9 @@ try {
         $null = Invoke-Tf @('init', '-input=false', '-reconfigure', '-backend-config=backend.hcl')
         $null = Invoke-Tf @('fmt', '-check')
         $null = Invoke-Tf @('validate')
-        $null = Invoke-Tf @('plan', '-input=false', '-detailed-exitcode') @(0)
+        $verifyArgs = @('plan', '-input=false', '-detailed-exitcode')
+        if ($EnableEcrPush) { $verifyArgs += '-var=enable_ecr_push=true' }
+        $null = Invoke-Tf $verifyArgs @(0)
         Write-Host '[OK] Terraform CI no-change; chưa chứng minh Jenkins agent online.'
     }
     else {

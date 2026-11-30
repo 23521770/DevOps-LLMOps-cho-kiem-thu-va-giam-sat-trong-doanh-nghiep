@@ -22,7 +22,7 @@ $script:passed = 0
 $script:failed = 0
 
 $fakeChild = @'
-param($Action, $Scope, $OutputFormat, $PlanName, [Alias('Profile')]$AwsProfile, $Region, $KeyPath, $AnalyzerPath, [switch]$RotateAdminCidr, [switch]$UseWslTerraform, [switch]$WhatIf)
+param($Action, $Scope, $OutputFormat, $PlanName, [Alias('Profile')]$AwsProfile, $Region, $KeyPath, $AnalyzerPath, [switch]$RotateAdminCidr, [switch]$EnableEcrPush, [switch]$UseWslTerraform, [switch]$WhatIf)
 $name = [IO.Path]::GetFileName($PSCommandPath)
 $record = @{ entry = $name; parameters = $PSBoundParameters }
 [IO.File]::AppendAllText($env:NT548_OPS_TEST_LOG, ($record | ConvertTo-Json -Depth 5 -Compress) + [Environment]::NewLine)
@@ -160,6 +160,10 @@ try {
             param($calls, $output)
             Assert-Result ($calls[0].parameters.RotateAdminCidr.IsPresent) 'Mất cờ xoay CI.'
         }
+        Invoke-Case "ci $action chuyển cờ ECR" @('ci', $action, '-PlanName', 'ci-ecr.tfplan', '-EnableEcrPush') -ExpectedEntries @('Invoke-CiInfrastructure.ps1') -Check {
+            param($calls, $output)
+            Assert-Result ($calls[0].parameters.EnableEcrPush.IsPresent) 'Mất cờ ECR CI.'
+        }
         Invoke-Case "ci $action chuyển chế độ Terraform WSL" @('ci', $action, '-PlanName', 'ci-admin-ip.tfplan', '-UseWslTerraform') -ExpectedEntries @('Invoke-CiInfrastructure.ps1') -Check {
             param($calls, $output)
             Assert-Result ($calls[0].parameters.UseWslTerraform.IsPresent) 'Mất cờ Terraform WSL.'
@@ -183,6 +187,12 @@ try {
     Invoke-Case 'ci plan không nhận WhatIf' @('ci', 'plan', '-WhatIf') -ExpectedExit 1
     Invoke-Case 'ci verify không nhận PlanName' @('ci', 'verify', '-PlanName', 'wrong.tfplan') -ExpectedExit 1
     Invoke-Case 'ci verify không nhận RotateAdminCidr' @('ci', 'verify', '-RotateAdminCidr') -ExpectedExit 1
+    Invoke-Case 'ci status không nhận EnableEcrPush' @('ci', 'status', '-EnableEcrPush') -ExpectedExit 1
+    Invoke-Case 'ci không kết hợp ECR và xoay SSH' @('ci', 'plan', '-EnableEcrPush', '-RotateAdminCidr') -ExpectedExit 1
+    Invoke-Case 'ci verify chuyển cờ ECR' @('ci', 'verify', '-EnableEcrPush') -ExpectedEntries @('Invoke-CiInfrastructure.ps1') -Check {
+        param($calls, $output)
+        Assert-Result ($calls[0].parameters.EnableEcrPush.IsPresent) 'Mất cờ ECR khi verify.'
+    }
     Invoke-Case 'ci status không nhận RotateAdminCidr' @('ci', 'status', '-RotateAdminCidr') -ExpectedExit 1
     Invoke-Case 'ci status không nhận UseWslTerraform' @('ci', 'status', '-UseWslTerraform') -ExpectedExit 1
     Invoke-Case 'ci stop không nhận PlanName' @('ci', 'stop', '-PlanName', 'wrong.tfplan') -ExpectedExit 1
