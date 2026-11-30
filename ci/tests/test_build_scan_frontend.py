@@ -1,5 +1,6 @@
 """Kiểm provenance và fail-closed bằng Git/CLI fixture, không gọi cloud."""
 import argparse
+from datetime import datetime, timedelta, timezone
 import hashlib
 import importlib.util
 import io
@@ -54,6 +55,8 @@ class FrontendBuildTests(unittest.TestCase):
         self.calls = []
         self.build_fail = self.scan_error = self.finding = self.empty_inventory = False
         self.wrong_image = self.tamper_archive = False
+        self.stale_db = self.future_db = self.stale_scan = self.invalid_date = self.missing_db = False
+        self.bad_trivy_version = self.wrong_os = self.wrong_package_type = False
         self.patcher = mock.patch.object(MODULE, 'command', side_effect=self.fake_command)
         self.patcher.start()
         self.addCleanup(self.patcher.stop)
@@ -78,12 +81,22 @@ class FrontendBuildTests(unittest.TestCase):
                     out.addfile(info, io.BytesIO(data))
             self.archive = path
             return 0
+        if '--version' in argv:
+            if self.missing_db:
+                return 2
+            updated = datetime.now(timezone.utc) + timedelta(hours=1) if self.future_db else (
+                datetime.now(timezone.utc) - timedelta(hours=73 if self.stale_db else 1))
+            log.write_text(json.dumps({'Version': 'wrong' if self.bad_trivy_version else '0.76.2',
+                                       'VulnerabilityDB': {'UpdatedAt': 'invalid' if self.invalid_date else updated.isoformat()}}))
+            return 0
         if self.scan_error:
             return 2
         report = {'SchemaVersion':2, 'ArtifactType':'container_image',
+                  'CreatedAt':(datetime.now(timezone.utc) - timedelta(hours=73 if self.stale_scan else 0)).isoformat(),
                   'Metadata':{'ImageID':'wrong' if self.wrong_image else self.image_id,
-                              'OS':{'Family':'alpine'}},
-                  'Results':[{'Class':'os-pkgs', 'Packages':[] if self.empty_inventory else [{'Name':'nginx'}],
+                              'OS':{'Family':'unknown' if self.wrong_os else 'alpine'}},
+                  'Results':[{'Class':'os-pkgs', 'Type':'wrong' if self.wrong_package_type else 'alpine',
+                              'Packages':[] if self.empty_inventory else [{'Name':'nginx'}],
                               'Vulnerabilities':[{'Severity':'HIGH', 'VulnerabilityID':'CVE-fixture'}] if self.finding else []}]}
         Path(argv[argv.index('--output')+1]).write_text(json.dumps(report))
         if self.tamper_archive:
@@ -101,6 +114,7 @@ class FrontendBuildTests(unittest.TestCase):
         rc, result = MODULE.execute(self.args)
         self.assertEqual((rc, result['status']), (0, 'PASS'))
         self.assertEqual(result['os_packages'], 1)
+        self.assertTrue(result['db_updated_at'])
         self.assertEqual(result['archive_sha256'], MODULE.checksum(self.archive))
         self.assertEqual(self.calls[1][self.calls[1].index('--input')+1], str(self.archive))
         self.assertFalse(list(Path(result['artifacts']).glob('context-*')))
@@ -124,7 +138,9 @@ class FrontendBuildTests(unittest.TestCase):
         self.assertEqual((rc, result['status'], result['high_critical']), (1, 'FAIL', 1))
 
     def test_scanner_error_empty_inventory_or_wrong_digest_is_not_pass(self):
-        for field in ('scan_error', 'empty_inventory', 'wrong_image', 'tamper_archive'):
+        for field in ('scan_error', 'empty_inventory', 'wrong_image', 'tamper_archive',
+                      'stale_db', 'future_db', 'stale_scan', 'invalid_date', 'missing_db', 'bad_trivy_version',
+                      'wrong_os', 'wrong_package_type'):
             with self.subTest(field=field):
                 setattr(self, field, True)
                 rc, result = MODULE.execute(self.args)
