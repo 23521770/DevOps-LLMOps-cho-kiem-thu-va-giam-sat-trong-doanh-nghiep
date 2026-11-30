@@ -146,9 +146,9 @@ function Assert-CiPlan {
             elseif ($action -cne 'create') { throw "IAM chỉ được create: $($change.address)" }
         }
         $role = @($changed | Where-Object address -CEQ 'aws_iam_role.ecr_push[0]')[0].change.after
-        $profile = @($changed | Where-Object address -CEQ 'aws_iam_instance_profile.ecr_push[0]')[0].change.after
+        $instanceProfile = @($changed | Where-Object address -CEQ 'aws_iam_instance_profile.ecr_push[0]')[0].change.after
         $policy = @($changed | Where-Object address -CEQ 'aws_iam_role_policy.ecr_push[0]')[0].change.after
-        if ($role.name -cne 'nt548-g5-ci-ecr-push' -or $profile.name -cne $role.name -or
+        if ($role.name -cne 'nt548-g5-ci-ecr-push' -or $instanceProfile.name -cne $role.name -or
             $policy.name -cne 'push-one-shared-ecr-repository') { throw 'Tên IAM khác bản review.' }
         $trust = $role.assume_role_policy | ConvertFrom-Json -AsHashtable
         $trustStatements = @($trust.Statement)
