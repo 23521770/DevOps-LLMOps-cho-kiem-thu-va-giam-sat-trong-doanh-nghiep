@@ -12,6 +12,9 @@ RUN npm run build
 # Stage 2: serve with the smaller, scanned Nginx image.
 FROM nginx:alpine-slim@sha256:4c734d33ee731135dc9f2349914a34551c920f4451fca8bb05bf5880eb9079e8
 
+# Vá CVE-2026-124709 trong OpenSSL; review lại khi nâng image nền.
+RUN apk add --no-cache --upgrade libcrypto3=3.5.9-r2 libssl3=3.5.9-r2
+
 COPY --from=builder /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/templates/default.conf.template
 
