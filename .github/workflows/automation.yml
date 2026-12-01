@@ -104,6 +104,7 @@ jobs:
           "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s infrastructure/terraform/enviroment/ebs-csi-sydney/tests -v
           "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s infrastructure/jenkins/tests -p 'test_image_tools.py' -v
           "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s infrastructure/jenkins/tests -p 'test_image_smoke.py' -v
+          "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s infrastructure/jenkins/tests -p 'test_ecr_identity.py' -v
           "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s ci/tests -p 'test_build_scan_frontend.py' -v
           "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s frontend/tests -p 'test_ci_image_runtime.py' -v
 

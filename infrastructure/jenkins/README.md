@@ -261,4 +261,16 @@ Source [Jenkinsfile](../../Jenkinsfile) bổ sung stage `Frontend image build an
 
 ECR Sydney đang dùng chung một repository cho RAG, Qdrant và frontend. Quyền ECR cấp theo repository không tách biệt được riêng tag `frontend-*`; gắn IAM role push vào EC2 agent làm code có quyền truy cập metadata trên máy có thể dùng role. Chỉ đưa publish vào CI sau khi chọn ranh giới job tin cậy và review quyền, kiểm đúng image/digest, tag immutable và hành vi retry; không cấp profile/admin hay thêm secret vào pipeline chỉ để vượt bước. Với registry chung, quyền ghi đồng thời bao phủ repository chứa image các thành phần còn lại. Xem [AWS ECR actions](https://docs.aws.amazon.com/service-authorization/latest/reference/list_ecr.html) và [EC2 instance metadata credentials](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-metadata-security-credentials.html).
 
+Sau khi IAM Apply, kiểm role thật bằng [verify-ecr-identity.py](scripts/verify-ecr-identity.py) với user `jenkins` trên agent qua SSH từ Ubuntu WSL. Lấy IP agent live từ AWS, nạp SSH key và đối chiếu host key theo EC2; điền `CI_AGENT_IP`, `CI_HOSTKEY_ALIAS`, `CI_KNOWN_HOSTS` tương ứng vào shell. Ở gốc repo:
+
+```bash
+ssh -o BatchMode=yes -o StrictHostKeyChecking=yes \
+  -o "HostKeyAlias=$CI_HOSTKEY_ALIAS" -o "UserKnownHostsFile=$CI_KNOWN_HOSTS" \
+  -i "$HOME/.ssh/nt548-g5-k8s-2026" "ubuntu@$CI_AGENT_IP" \
+  'sudo -n -u jenkins env -i HOME=/var/lib/jenkins-agent PATH=/usr/bin:/bin python3 -' \
+  < infrastructure/jenkins/scripts/verify-ecr-identity.py
+```
+
+Script yêu cầu boto3 trên agent, chỉ nhận credential tạm từ EC2 role, kiểm account/role, gọi `DescribeImages` và lấy token ECR trong bộ nhớ rồi chỉ in kết quả. `AGENT_ECR_READ_AUTH_OK` xác nhận đọc/đăng nhập, **không xác nhận push thành công**, Jenkins job dùng được role hay quyền xóa bị từ chối thực tế. Lỗi trả exit 1, chỉ in loại lỗi; đối chiếu network/IMDS/IAM trước khi chạy lại. Fixture: `python -m unittest discover -s infrastructure/jenkins/tests -p test_ecr_identity.py -v`.
+
 Job `ci-root-tests` hiện chạy `main`; source pipeline hoặc runner có thể bị thay đổi trong PR nên không tự chứng minh được enforcement chống PR sửa gate. Chỉ cho code tin cậy dùng chung agent/builder; tách identity/credential publish khỏi kiểm thử code không tin cậy trước khi bổ sung ECR. Jenkins build #8 đã chạy stage trên commit merge; kiểm kết quả và giới hạn tại [checklist](../../docs/evidence/README.md).
