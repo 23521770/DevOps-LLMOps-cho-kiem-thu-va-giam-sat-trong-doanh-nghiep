@@ -273,4 +273,29 @@ ssh -o BatchMode=yes -o StrictHostKeyChecking=yes \
 
 Script yêu cầu boto3 trên agent, chỉ nhận credential tạm từ EC2 role, kiểm account/role, gọi `DescribeImages` và lấy token ECR trong bộ nhớ rồi chỉ in kết quả. `AGENT_ECR_READ_AUTH_OK` xác nhận đọc/đăng nhập, **không xác nhận push thành công**, Jenkins job dùng được role hay quyền xóa bị từ chối thực tế. Lỗi trả exit 1, chỉ in loại lỗi; đối chiếu network/IMDS/IAM trước khi chạy lại. Fixture: `python -m unittest discover -s infrastructure/jenkins/tests -p test_ecr_identity.py -v`.
 
+### 9.4. Chuẩn bị Skopeo trên agent Sydney
+
+**Owner:** Vân/Lân; Phúc review. [Playbook 23](ansible/playbooks/23-skopeo.yml) và [guard APT](scripts/check-skopeo-apt.py) chỉ quản lý tool, không push image. Plan xác minh SSH/IMDSv2, bảo vệ Jenkins, package hiện có và mô phỏng APT; chỉ chấp nhận Skopeo `1.13.3+ds1-2ubuntu0.24.04.3` cùng ba dependency/phiên bản đã đối chiếu, không upgrade/remove. Metadata SHA-256 được pin từ index APT của agent; APT vẫn phải xác thực repository/gói khi cài. Bản pin không tự cập nhật bảo mật: cần review nâng cấp và cập nhật guard khi Ubuntu thay version.
+
+Trong Ubuntu WSL, tại checkout có source đã review và inventory ngoài Git (`CI_INVENTORY`), SSH agent/host key đã kiểm:
+
+```bash
+ansible-playbook -i "$CI_INVENTORY" infrastructure/jenkins/ansible/playbooks/23-skopeo.yml -e ci_skopeo_action=plan
+```
+
+Đọc danh sách package, bảo đảm `changed=0`, lưu `playbook_sha256` và `guard_sha256` từ Plan. Kiểm Jenkins agent Online, không có job đang chạy; nếu source, package index, host hoặc trạng thái đổi thì Plan lại. Apply do người vận hành chủ động chạy sau review; dùng đúng hai hash Plan, không tự thay bằng hash của source chưa review:
+
+```bash
+ansible-playbook -i "$CI_INVENTORY" infrastructure/jenkins/ansible/playbooks/23-skopeo.yml \
+  -e ci_skopeo_action=apply -e "ci_skopeo_expected_playbook_sha256=$PLAYBOOK_SHA" \
+  -e "ci_skopeo_expected_guard_sha256=$GUARD_SHA"
+ansible-playbook -i "$CI_INVENTORY" infrastructure/jenkins/ansible/playbooks/23-skopeo.yml \
+  -e ci_skopeo_action=verify -e "ci_skopeo_expected_playbook_sha256=$PLAYBOOK_SHA" \
+  -e "ci_skopeo_expected_guard_sha256=$GUARD_SHA"
+```
+
+Apply cài gói và dependency qua APT rồi `hold` Skopeo; Verify kiểm package version, hold và thực thi binary bằng user Jenkins. Playbook kiểm lại metadata/mô phỏng và SHA khi Apply, nhưng không khóa độc quyền index APT giữa mô phỏng và cài; nếu thay đổi/lỗi cần đối soát, không force. Verify chưa thử registry, copy/push, Jenkins stage hoặc deploy. Nếu cần update, review version, checksum và dependency mới rồi Plan lại.
+
+Fixture: `python -m unittest discover -s infrastructure/jenkins/tests -p 'test_skopeo_*.py' -v` trong venv Ansible. Tham khảo [gói Ubuntu](https://packages.ubuntu.com/en/noble/skopeo) và [Skopeo copy](https://github.com/containers/skopeo/blob/main/docs/skopeo-copy.1.md).
+
 Job `ci-root-tests` hiện chạy `main`; source pipeline hoặc runner có thể bị thay đổi trong PR nên không tự chứng minh được enforcement chống PR sửa gate. Chỉ cho code tin cậy dùng chung agent/builder; tách identity/credential publish khỏi kiểm thử code không tin cậy trước khi bổ sung ECR. Jenkins build #8 đã chạy stage trên commit merge; kiểm kết quả và giới hạn tại [checklist](../../docs/evidence/README.md).
