@@ -298,4 +298,16 @@ Apply cài gói và dependency qua APT rồi `hold` Skopeo; Verify kiểm packag
 
 Fixture: `python -m unittest discover -s infrastructure/jenkins/tests -p 'test_skopeo_*.py' -v` trong venv Ansible. Tham khảo [gói Ubuntu](https://packages.ubuntu.com/en/noble/skopeo) và [Skopeo copy](https://github.com/containers/skopeo/blob/main/docs/skopeo-copy.1.md).
 
+### 9.5. Đối chiếu artifact frontend trước publish
+
+**Owner:** Phúc/Vân. [Bộ kiểm artifact](../../ci/verify-frontend-candidate.py) chạy chỉ đọc trên agent, với user có quyền đọc thư mục kết quả. Lệnh nhận đường dẫn run và commit đầy đủ từ kết quả build đã xác minh:
+
+```bash
+python3 ci/verify-frontend-candidate.py --run-dir /var/lib/jenkins-agent/frontend-image-reviews/run-EXAMPLE --expected-commit COMMIT_SHA_40_KY_TU
+```
+
+Script đối chiếu summary PASS, archive và config; xác minh hash từng blob, diff ID sau giải nén và báo cáo Trivy/DB trong hạn 72 giờ. Kết quả có hash archive, report, summary và DB để dùng làm đầu vào review tiếp theo; exit khác 0 thì dừng. Chạy lại sau khi artifact, source hoặc báo cáo thay đổi. Fixture: `python3 -m unittest discover -s ci/tests -p test_verify_frontend_candidate.py -v`.
+
+Đây là kiểm nội dung, **chưa tự xác thực Jenkins job thành công hay commit thuộc main đáng tin cậy**, chưa chứng minh provenance khi agent hoặc các file bị xâm nhập, chưa kiểm ECR, push, chạy trong pipeline hay deploy. Phải xác minh job/source riêng và ràng buộc lại hash trước mọi thao tác phát hành.
+
 Job `ci-root-tests` hiện chạy `main`; source pipeline hoặc runner có thể bị thay đổi trong PR nên không tự chứng minh được enforcement chống PR sửa gate. Chỉ cho code tin cậy dùng chung agent/builder; tách identity/credential publish khỏi kiểm thử code không tin cậy trước khi bổ sung ECR. Jenkins build #8 đã chạy stage trên commit merge; kiểm kết quả và giới hạn tại [checklist](../../docs/evidence/README.md).
