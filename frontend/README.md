@@ -85,6 +85,8 @@ npm run dev
 
 ### BƯỚC 3 (Tùy chọn): Đóng gói Docker cho Frontend (Môi trường DevOps/Production)
 
+Image runtime dùng Nginx Alpine ghim digest và cài `libcrypto3`, `libssl3` phiên bản `3.5.9-r2` để vá CVE-2026-124709. Khi Alpine thay phiên bản hoặc bỏ package này, build có thể dừng; review phiên bản/image nền mới và quét lại, không bỏ qua bước quét. Bằng chứng chạy thực tế nằm trong [checklist](../docs/evidence/README.md).
+
 > 💡 **Lưu ý:** Bước này **chỉ cần khi đi nộp bài, đóng gói sản phẩm hoặc deploy lên Kubernetes**. Khi đang phát triển hoặc demo trên máy local, bạn chỉ cần dùng `npm run dev` ở Bước 2.
 
 ```powershell
