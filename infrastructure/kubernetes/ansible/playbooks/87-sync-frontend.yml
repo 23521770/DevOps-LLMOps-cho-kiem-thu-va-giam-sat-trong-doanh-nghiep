@@ -1,5 +1,5 @@
 ---
-# Sync đúng ba object frontend qua Argo, không prune/force và không gọi Bedrock.
+# Lần đầu Sync ba object; cập nhật đã review chỉ Sync image Deployment qua Argo.
 - import_playbook: 00-preflight.yml
 
 - name: Plan, Apply hoặc Verify frontend dev qua Argo
