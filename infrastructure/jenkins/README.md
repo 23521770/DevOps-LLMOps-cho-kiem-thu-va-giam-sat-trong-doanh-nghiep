@@ -271,7 +271,7 @@ ssh -o BatchMode=yes -o StrictHostKeyChecking=yes \
   < infrastructure/jenkins/scripts/verify-ecr-identity.py
 ```
 
-Script yêu cầu boto3 trên agent, chỉ nhận credential tạm từ EC2 role, kiểm account/role, gọi `DescribeImages` và lấy token ECR trong bộ nhớ rồi chỉ in kết quả. `AGENT_ECR_READ_AUTH_OK` xác nhận đọc/đăng nhập, **không xác nhận push thành công**, Jenkins job dùng được role hay quyền xóa bị từ chối thực tế. Lỗi trả exit 1, chỉ in loại lỗi; đối chiếu network/IMDS/IAM trước khi chạy lại. Fixture: `python -m unittest discover -s infrastructure/jenkins/tests -p test_ecr_identity.py -v`.
+Script yêu cầu boto3 trên agent, chỉ nhận credential tạm từ EC2 role, kiểm account/role, gọi `DescribeRepositories` để đối chiếu đúng repository và `IMMUTABLE`, rồi mới gọi `DescribeImages` và lấy token ECR trong bộ nhớ. Chỉ in kết quả, không in token. `AGENT_ECR_READ_AUTH_OK` với `repository_immutability_verified=true` xác nhận đọc cấu hình/đăng nhập, **không xác nhận push thành công**, Jenkins job dùng được role hay quyền xóa bị từ chối thực tế. Thiếu quyền đọc hoặc cấu hình repository khác bản review thì dừng trước đăng nhập. Lỗi trả exit 1, chỉ in loại lỗi; đối chiếu network/IMDS/IAM trước khi chạy lại. Fixture: `python -m unittest discover -s infrastructure/jenkins/tests -p test_ecr_identity.py -v`.
 
 ### 9.4. Chuẩn bị Skopeo trên agent Sydney
 
