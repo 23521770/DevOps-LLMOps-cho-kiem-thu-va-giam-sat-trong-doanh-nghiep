@@ -334,4 +334,39 @@ Script chạy lại verifier 9.5, dùng Skopeo 1.13.3 chuyển archive Docker th
 
 Docker và OCI có thể serialize config khác nhau nên config digest có thể khác dù nội dung bằng nhau. OCI manifest digest và hash của file archive cũng là hai giá trị khác nhau; phải đối chiếu đúng loại. `FRONTEND_OCI_PREPARED` chưa xác thực Jenkins job/main, không chứng minh provenance nếu agent bị xâm nhập, chưa push ECR hay kiểm registry. Chạy lại kiểm scan còn hạn và toàn bộ hash ngay trước mọi bước publish; không coi receipt local là chữ ký. Candidate tạo thành công được giữ trên agent để review, cần quản lý dung lượng/lifecycle.
 
+### 9.8. Plan/Apply/Verify publish frontend bằng OCI
+
+**Owner:** Vân (CI), Lân (IAM); Phúc review/vận hành. [Runner](../../ci/publish-frontend-ecr.py) dùng Skopeo 1.13.3 và EC2 role trên agent Sydney; chưa thêm stage publish vào Jenkinsfile. Chạy bằng user `jenkins`, từ root checkout Linux sạch của source đã merge, với `HEAD` và `origin/main` local cùng SHA main đã chọn. Người vận hành phải đối chiếu riêng main GitHub mới nhất và build Jenkins SUCCESS của commit image trước khi duyệt Apply; runner không tự xác nhận hai điều đó hoặc chứng minh provenance khi agent bị xâm nhập.
+
+Input gồm artifact mục 9.5, thư mục OCI mục 9.7, candidate commit và main commit đầy đủ. Thư mục OCI và parent receipt phải ngoài Git, thuộc user chạy, quyền 0700; OCI/receipt quyền 0600. Plan xác minh lại source/frontend tree, report/DB trong hạn 72 giờ, hash/config/layers, đúng EC2 role và repository immutable. Ví dụ sau cần thay SHA main và tên receipt theo lượt review:
+
+```bash
+python3 ci/publish-frontend-ecr.py --action plan --repo "$PWD" \
+  --run-dir /var/lib/jenkins-agent/frontend-image-reviews/run-rmtuj2n1 \
+  --oci-dir /var/lib/jenkins-agent/frontend-image-reviews/oci-0uc5kx89 \
+  --candidate-commit 3143673bcdab448e4a68c56d251ca1ea891c59e9 \
+  --main-commit COMMIT_MAIN_DA_DOI_CHIEU_40_KY_TU \
+  --receipt /var/lib/jenkins-agent/frontend-image-reviews/publish-plan-EXAMPLE.json
+```
+
+Plan ghi receipt mới, không ghi đè file cũ; trả `plan_sha256`, tag `frontend-<12 ký tự candidate>` và OCI manifest digest. Exit 0 chưa có nghĩa image đã lên registry. Đọc Plan, đối chiếu job/main rồi mới chạy Apply riêng với đúng hash được trả; chỉ được push khi Plan trong hạn hai giờ và artifact còn đạt policy:
+
+```bash
+python3 ci/publish-frontend-ecr.py --action apply \
+  --receipt /var/lib/jenkins-agent/frontend-image-reviews/publish-plan-EXAMPLE.json \
+  --plan-sha SHA256_PLAN_DA_REVIEW_64_KY_TU
+```
+
+Apply kiểm lại toàn bộ binding, nhận ECR token vào file tạm 0600 trong thư mục 0700 ngoài Git, không đưa token vào argv/stdout. File tạm được dọn cả khi copy lỗi/timeout. Skopeo dùng `--preserve-digests`; runner không tắt TLS, đổi tag, xóa image hoặc tự rollback. [Skopeo 1.13.3](https://github.com/containers/skopeo/blob/v1.13.3/docs/skopeo-copy.1.md) mô tả cơ chế giữ digest và auth file.
+
+Sau copy, runner kiểm tag và đọc manifest từ ECR **theo digest**, đối chiếu hash byte với OCI đã review; đọc theo digest tránh chuyển đổi định dạng manifest theo tag. [AWS ECR manifest formats](https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-manifest-formats.html), [BatchGetImage](https://docs.aws.amazon.com/AmazonECR/latest/APIReference/API_BatchGetImage.html). Verify riêng chỉ đọc registry và cập nhật receipt local:
+
+```bash
+python3 ci/publish-frontend-ecr.py --action verify \
+  --receipt /var/lib/jenkins-agent/frontend-image-reviews/publish-plan-EXAMPLE.json \
+  --plan-sha SHA256_PLAN_DA_REVIEW_64_KY_TU
+```
+
+`FRONTEND_ECR_MANIFEST_VERIFIED` xác nhận manifest/tag, chưa runtime smoke, deploy GitOps, chất lượng RAG hoặc full CI/CD. Nếu tag đã đúng digest, Apply chỉ Verify, không copy lại. Nếu copy lỗi/timeout, receipt thành `needs_reconcile`: rerun chỉ đọc registry, không lặp push khi kết quả cũ chưa rõ. Tag vắng thì đối soát trước khi lập Plan mới; tag thuộc digest khác thì dừng, không ghi đè/xóa. Exit 1 cần đối soát, không force hoặc sửa receipt để replay. Fixture: `python3 -m unittest discover -s ci/tests -p test_publish_frontend_ecr.py -v`.
+
 Job `ci-root-tests` hiện chạy `main`; source pipeline hoặc runner có thể bị thay đổi trong PR nên không tự chứng minh được enforcement chống PR sửa gate. Chỉ cho code tin cậy dùng chung agent/builder; tách identity/credential publish khỏi kiểm thử code không tin cậy trước khi bổ sung ECR. Jenkins build #8 đã chạy stage trên commit merge; kiểm kết quả và giới hạn tại [checklist](../../docs/evidence/README.md).
