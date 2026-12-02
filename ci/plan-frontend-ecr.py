@@ -69,6 +69,13 @@ def plan(session, repo, run_dir, candidate, main):
             "Sai account hoặc CI role.")
     tag = "frontend-" + candidate[:12]
     ecr = session.client("ecr", region_name=REGION)
+    response = ecr.describe_repositories(registryId=ACCOUNT, repositoryNames=[REPOSITORY])
+    repositories = response.get("repositories") or []
+    require(len(repositories) == 1 and repositories[0].get("registryId") == ACCOUNT
+            and repositories[0].get("repositoryName") == REPOSITORY
+            and repositories[0].get("repositoryUri") == URI
+            and repositories[0].get("imageTagMutability") == "IMMUTABLE",
+            "Repository sai hoặc chưa immutable; dừng trước publish.")
     try:
         result = ecr.describe_images(repositoryName=REPOSITORY, imageIds=[{"imageTag": tag}])
     except ecr.exceptions.ImageNotFoundException:
@@ -81,7 +88,7 @@ def plan(session, repo, run_dir, candidate, main):
     return {"status": "FRONTEND_ECR_READ_ONLY_PLAN", "repository": URI, "tag": tag,
             "tag_exists": existing is not None, "existing_registry_digest": existing,
             "source": source, "artifact": proof, "aws_role_verified": True,
-            "repository_immutability_verified": False, "jenkins_job_success_verified": False,
+            "repository_immutability_verified": True, "jenkins_job_success_verified": False,
             "pushed": False,
             "next": "Review tag, main remote, Jenkins job và scan; Plan không cấp phép publish."}
 

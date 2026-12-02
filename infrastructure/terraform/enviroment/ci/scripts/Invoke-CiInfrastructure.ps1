@@ -126,6 +126,40 @@ function Assert-CiPlan {
             $plan.variables.enable_ecr_push.value -ne $true) { throw 'Plan ECR chỉ nhận account Sydney và enable_ecr_push=true.' }
         $changed = @($plan.resource_changes | Where-Object { $_.mode -ceq 'managed' -and (@($_.change.actions) -join ',') -cne 'no-op' })
         if ($changed.Count -eq 0) { Write-Host '[PLAN] Quyền ECR CI không cần đổi.'; return }
+        # Chỉ cho phép bổ sung đúng quyền đọc cấu hình repository, không đổi IAM khác.
+        if ($changed.Count -eq 1 -and $changed[0].address -ceq 'aws_iam_role_policy.ecr_push[0]') {
+            $change = $changed[0].change
+            if ((@($change.actions) -join ',') -cne 'update') { throw 'Policy ECR chỉ được update tại chỗ.' }
+            $before = $change.before.Clone(); $after = $change.after.Clone()
+            if ($before.name -cne 'push-one-shared-ecr-repository' -or $after.name -cne $before.name -or
+                $before.role -cne 'nt548-g5-ci-ecr-push' -or $after.role -cne $before.role) {
+                throw 'Tên policy hoặc role khác bản review.'
+            }
+            $beforePolicy = $before.policy; $afterPolicy = $after.policy
+            $before.Remove('policy'); $after.Remove('policy')
+            if (($before | ConvertTo-Json -Depth 100 -Compress) -cne ($after | ConvertTo-Json -Depth 100 -Compress)) {
+                throw 'Policy có thuộc tính khác thay đổi ngoài nội dung policy.'
+            }
+            $repo = 'arn:aws:ecr:ap-southeast-2:685623625363:repository/nt548-g5-rag-api'
+            $baseActions = @('ecr:BatchCheckLayerAvailability','ecr:BatchGetImage','ecr:CompleteLayerUpload','ecr:DescribeImages','ecr:InitiateLayerUpload','ecr:PutImage','ecr:UploadLayerPart')
+            $documents = @($beforePolicy, $afterPolicy)
+            for ($i = 0; $i -lt $documents.Count; $i++) {
+                $doc = $documents[$i] | ConvertFrom-Json -AsHashtable
+                if ($doc.Count -ne 2 -or $doc.Version -cne '2012-10-17' -or @($doc.Statement).Count -ne 2) { throw 'Policy ECR sai cấu trúc.' }
+                $login = @($doc.Statement | Where-Object Sid -CEQ 'RegistryLogin')
+                $push = @($doc.Statement | Where-Object Sid -CEQ 'PushOneSharedRepository')
+                $expectedActions = if ($i -eq 0) { $baseActions } else { @($baseActions) + @('ecr:DescribeRepositories') }
+                if ($login.Count -ne 1 -or $push.Count -ne 1 -or $login[0].Count -ne 4 -or $push[0].Count -ne 4 -or
+                    $login[0].Effect -cne 'Allow' -or (@($login[0].Action) -join ',') -cne 'ecr:GetAuthorizationToken' -or
+                    (@($login[0].Resource) -join ',') -cne '*' -or $push[0].Effect -cne 'Allow' -or
+                    (@($push[0].Resource) -join ',') -cne $repo -or
+                    (@($push[0].Action | Sort-Object) -join ',') -cne (@($expectedActions | Sort-Object) -join ',')) {
+                    throw 'Policy ECR trước/sau khác bản bổ sung một quyền đọc.'
+                }
+            }
+            Write-Host "[PLAN] Chỉ bổ sung ecr:DescribeRepositories cho $repo; không đổi EC2 hoặc quyền ghi."
+            return
+        }
         $expected = @('aws_iam_role.ecr_push[0]', 'aws_iam_role_policy.ecr_push[0]', 'aws_iam_instance_profile.ecr_push[0]', 'aws_instance.agent')
         $addresses = @($changed | ForEach-Object { $_.address })
         if ($changed.Count -ne 4 -or @($changed | Where-Object { $_.address -cnotin $expected }).Count -ne 0 -or
@@ -160,7 +194,7 @@ function Assert-CiPlan {
         if ($statements.Count -ne 2) { throw 'Policy ECR phải có đúng hai statement.' }
         $login = @($statements | Where-Object Sid -CEQ 'RegistryLogin')
         $push = @($statements | Where-Object Sid -CEQ 'PushOneSharedRepository')
-        $requiredActions = @('ecr:BatchCheckLayerAvailability','ecr:BatchGetImage','ecr:CompleteLayerUpload','ecr:DescribeImages','ecr:InitiateLayerUpload','ecr:PutImage','ecr:UploadLayerPart')
+        $requiredActions = @('ecr:BatchCheckLayerAvailability','ecr:BatchGetImage','ecr:CompleteLayerUpload','ecr:DescribeImages','ecr:DescribeRepositories','ecr:InitiateLayerUpload','ecr:PutImage','ecr:UploadLayerPart')
         $repo = 'arn:aws:ecr:{0}:{1}:repository/nt548-g5-rag-api' -f $plan.variables.aws_region.value, $plan.variables.aws_account_id.value
         if ($login.Count -ne 1 -or $push.Count -ne 1 -or $login[0].Count -ne 4 -or $push[0].Count -ne 4 -or $login[0].Effect -cne 'Allow' -or
             (@($login[0].Action) -join ',') -cne 'ecr:GetAuthorizationToken' -or (@($login[0].Resource) -join ',') -cne '*' -or

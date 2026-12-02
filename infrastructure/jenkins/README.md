@@ -312,14 +312,26 @@ Script đối chiếu summary PASS, archive và config; xác minh hash từng bl
 
 ### 9.6. Plan chỉ đọc frontend lên ECR
 
-**Owner:** Phúc/Vân. [Script Plan](../../ci/plan-frontend-ecr.py) dùng user Jenkins trên agent, boto3 và EC2 instance role `nt548-g5-ci-ecr-push`. Script chỉ đọc Git, artifact, STS và ECR `DescribeImages`; không lấy token ECR, ghi registry hoặc deploy. Trước khi chạy, người vận hành đối chiếu main từ GitHub bằng kênh tin cậy, xác nhận job Jenkins thành công và có checkout root sạch của đúng commit main đã chọn. Thư mục artifact phải là kết quả đã review.
+**Owner:** Phúc/Vân. [Script Plan](../../ci/plan-frontend-ecr.py) dùng user Jenkins trên agent, boto3 và EC2 instance role `nt548-g5-ci-ecr-push`. Script chỉ đọc Git, artifact, STS, ECR `DescribeRepositories` và `DescribeImages`; không lấy token ECR, ghi registry hoặc deploy. Quyền đọc repository phải được Terraform Apply/Verify trước, nếu không Plan dừng. Trước khi chạy, người vận hành đối chiếu main từ GitHub bằng kênh tin cậy, xác nhận job Jenkins thành công và có checkout root sạch của đúng commit main đã chọn. Thư mục artifact phải là kết quả đã review.
 
 ```bash
 python3 ci/plan-frontend-ecr.py --repo /DUONG_DAN_CHECKOUT   --run-dir /var/lib/jenkins-agent/frontend-image-reviews/run-EXAMPLE   --candidate-commit COMMIT_IMAGE_40_KY_TU --main-commit COMMIT_MAIN_40_KY_TU
 ```
 
-Plan yêu cầu checkout HEAD và `origin/main` **local** bằng main được truyền; commit image là tổ tiên main và cây `frontend/` giống nhau. Sau đó gọi verifier 9.5, kiểm role/account và cho biết tag `frontend-<12 ký tự commit image>` đã tồn tại chưa. Exit khác 0 thì đối soát và chạy lại; nếu tag đã tồn tại, không ghi đè, phải kiểm digest độc lập.
+Plan yêu cầu checkout HEAD và `origin/main` **local** bằng main được truyền; commit image là tổ tiên main và cây `frontend/` giống nhau. Sau đó gọi verifier 9.5, kiểm role/account, repository immutable và cho biết tag `frontend-<12 ký tự commit image>` đã tồn tại chưa. Exit khác 0 thì đối soát và chạy lại; nếu tag đã tồn tại, không ghi đè, phải kiểm digest độc lập.
 
-Lưu ý: main local có thể cũ; script không kết nối GitHub để kiểm độ mới, không tự xác nhận Jenkins job, không kiểm chính sách immutable repository và không chứng minh provenance khi agent bị xâm nhập. `pushed=false` trong kết quả là xác nhận **chưa publish**, không phải Apply plan. Verify sau này cần kiểm registry manifest và liên hệ lại image đã quét. Fixture: `python3 -m unittest discover -s ci/tests -p test_plan_frontend_ecr.py -v`.
+Lưu ý: main local có thể cũ; script không kết nối GitHub để kiểm độ mới, không tự xác nhận Jenkins job và không chứng minh provenance khi agent bị xâm nhập. `pushed=false` trong kết quả là xác nhận **chưa publish**, không phải Apply plan. Verify sau này cần kiểm registry manifest và liên hệ lại image đã quét. Fixture: `python3 -m unittest discover -s ci/tests -p test_plan_frontend_ecr.py -v`.
+
+### 9.7. Chuẩn bị OCI để đối chiếu trước publish
+
+**Owner:** Phúc/Vân. [Script chuẩn bị OCI](../../ci/prepare-frontend-oci.py) chạy bằng user Jenkins trên agent, không gọi AWS hay registry. Input là thư mục artifact đã build/scan; output root phải thuộc user chạy, quyền riêng và nằm ngoài repo:
+
+```bash
+python3 ci/prepare-frontend-oci.py   --run-dir /var/lib/jenkins-agent/frontend-image-reviews/run-EXAMPLE   --output-root /var/lib/jenkins-agent/frontend-image-reviews   --expected-commit COMMIT_SHA_40_KY_TU
+```
+
+Script chạy lại verifier 9.5, dùng Skopeo 1.13.3 chuyển archive Docker thành một OCI archive mới, kiểm hash các blob, diff ID sau giải nén và toàn bộ nội dung JSON config so với image đã scan. Nó kiểm lại hash nguồn/report sau chuyển đổi, ghi `image.oci.tar` và `proof.json` trong thư mục `oci-*` mới, quyền riêng. Khi lỗi, chỉ thư mục vừa tạo được dọn; không đụng artifact nguồn. Test: `python3 -m unittest discover -s ci/tests -p test_prepare_frontend_oci.py -v`.
+
+Docker và OCI có thể serialize config khác nhau nên config digest có thể khác dù nội dung bằng nhau. OCI manifest digest và hash của file archive cũng là hai giá trị khác nhau; phải đối chiếu đúng loại. `FRONTEND_OCI_PREPARED` chưa xác thực Jenkins job/main, không chứng minh provenance nếu agent bị xâm nhập, chưa push ECR hay kiểm registry. Chạy lại kiểm scan còn hạn và toàn bộ hash ngay trước mọi bước publish; không coi receipt local là chữ ký. Candidate tạo thành công được giữ trên agent để review, cần quản lý dung lượng/lifecycle.
 
 Job `ci-root-tests` hiện chạy `main`; source pipeline hoặc runner có thể bị thay đổi trong PR nên không tự chứng minh được enforcement chống PR sửa gate. Chỉ cho code tin cậy dùng chung agent/builder; tách identity/credential publish khỏi kiểm thử code không tin cậy trước khi bổ sung ECR. Jenkins build #8 đã chạy stage trên commit merge; kiểm kết quả và giới hạn tại [checklist](../../docs/evidence/README.md).
