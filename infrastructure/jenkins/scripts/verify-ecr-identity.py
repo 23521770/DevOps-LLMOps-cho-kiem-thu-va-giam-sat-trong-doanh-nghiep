@@ -9,6 +9,7 @@ REGION = 'ap-southeast-2'
 REPOSITORY = 'nt548-g5-rag-api'
 ROLE_PREFIX = f'arn:aws:sts::{ACCOUNT}:assumed-role/nt548-g5-ci-ecr-push/'
 ENDPOINT = f'https://{ACCOUNT}.dkr.ecr.{REGION}.amazonaws.com'
+REPOSITORY_URI = f'{ACCOUNT}.dkr.ecr.{REGION}.amazonaws.com/{REPOSITORY}'
 
 
 def verify(session):
@@ -19,6 +20,13 @@ def verify(session):
     if identity.get('Account') != ACCOUNT or not identity.get('Arn', '').startswith(ROLE_PREFIX):
         raise ValueError('Danh tính không đúng CI role Sydney.')
     ecr = session.client('ecr', region_name=REGION)
+    repositories = ecr.describe_repositories(
+        registryId=ACCOUNT, repositoryNames=[REPOSITORY]).get('repositories') or []
+    if (len(repositories) != 1 or repositories[0].get('registryId') != ACCOUNT
+            or repositories[0].get('repositoryName') != REPOSITORY
+            or repositories[0].get('repositoryUri') != REPOSITORY_URI
+            or repositories[0].get('imageTagMutability') != 'IMMUTABLE'):
+        raise ValueError('Repository sai hoặc chưa immutable; dừng trước đăng nhập ECR.')
     images = ecr.describe_images(repositoryName=REPOSITORY, maxResults=1)
     authorization = ecr.get_authorization_token(registryIds=[ACCOUNT])
     records = authorization.get('authorizationData') or []
@@ -26,6 +34,7 @@ def verify(session):
         raise ValueError('Không nhận được đăng nhập ECR đúng registry.')
     return {'status': 'AGENT_ECR_READ_AUTH_OK', 'account': ACCOUNT, 'role': 'nt548-g5-ci-ecr-push',
             'repository': REPOSITORY, 'images_returned': len(images.get('imageDetails', [])),
+            'repository_immutability_verified': True,
             'push_tested': False}
 
 
