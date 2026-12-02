@@ -56,6 +56,12 @@ pwsh -NoProfile -File ./ops.ps1 ci verify -EnableEcrPush -UseWslTerraform -AwsPr
 
 Plan không tạo quyền; Apply do người vận hành chủ động chạy sau review. Receipt ràng buộc source, plan và chế độ; lỗi hoặc timeout phải đối soát, không force/replay. Verify no-change chưa chứng minh agent nhận credential hay push thành công: kiểm IAM/profile thực tế và test read-only IAM riêng. Chưa có runner publish trong bước này; không gọi Bedrock hoặc deploy. Chạy lại Plan cần giữ `-EnableEcrPush` sau khi quyền được bật, tránh Terraform đề xuất gỡ profile theo default `false`.
 
+### Bổ sung quyền đọc cấu hình repository
+
+Source đề xuất thêm riêng `ecr:DescribeRepositories` trên ARN repository chung để agent tự kiểm `IMMUTABLE` trước Plan publish. Không thêm quyền ghi hoặc xóa. Guard chấp nhận Plan update đúng một inline policy, nội dung trước/sau chỉ thêm action này; Plan khác phạm vi bị chặn. Đây là source chuẩn bị, không tự thay IAM thực tế.
+
+Sau khi source được review và có root/state Sydney đúng, người vận hành tạo saved Plan mới với `-EnableEcrPush`, đọc đầy đủ trước/sau và chỉ Apply riêng nếu Plan đúng một policy update; sau đó Verify Terraform và kiểm quyền thật bằng agent. Không dùng lại saved plan tạo profile ban đầu. Quyền vẫn thuộc cả EC2 và repository dùng chung; quyền đọc mới không cô lập job.
+
 ## Đổi IP SSH quản trị sau khi mạng laptop thay đổi
 
 Máy CI giữ private IP khi Stop/Start cùng EC2, nhưng rule SSH trong SG có thể còn public IP cũ của người quản trị. Trước khi sửa, tắt/bật VPN theo đường mạng sẽ dùng trong buổi lab; kiểm public IP bằng `(Invoke-RestMethod 'https://checkip.amazonaws.com').Trim()` và đối chiếu với rule SSH TCP/22 của SG `nt548-g5-ci-agent`. Sửa **chỉ** `admin_ipv4_cidrs` trong `terraform.tfvars` local thành IP mới `/32`, không commit file này.

@@ -22,6 +22,8 @@ class FakeSession:
         self.account = MODULE.ACCOUNT
         self.arn = MODULE.ROLE + "i-fixture"
         self.digest = None
+        self.mutability = "IMMUTABLE"
+        self.deny_repository_read = False
         self.calls = []
         self.exceptions = type("Exceptions", (), {"ImageNotFoundException": NotFound})
 
@@ -34,6 +36,13 @@ class FakeSession:
 
     def get_caller_identity(self):
         return {"Account": self.account, "Arn": self.arn}
+
+    def describe_repositories(self, **kwargs):
+        self.calls.append(("describe_repositories", kwargs))
+        if self.deny_repository_read:
+            raise PermissionError("fixture-denied")
+        return {"repositories": [{"registryId": MODULE.ACCOUNT, "repositoryName": MODULE.REPOSITORY,
+                                  "repositoryUri": MODULE.URI, "imageTagMutability": self.mutability}]}
 
     def describe_images(self, **kwargs):
         self.calls.append(("describe_images", kwargs))
@@ -81,7 +90,19 @@ class FrontendEcrPlanTests(unittest.TestCase):
         self.assertFalse(result["pushed"])
         self.assertFalse(result["jenkins_job_success_verified"])
         self.assertFalse(result["source"]["remote_main_freshness_verified"])
-        self.assertEqual([call[0] for call in self.session.calls], ["client", "client", "describe_images"])
+        self.assertEqual([call[0] for call in self.session.calls], ["client", "client", "describe_repositories", "describe_images"])
+
+    def test_mutable_repository_is_rejected_before_tag_lookup(self):
+        self.session.mutability = "MUTABLE"
+        with self.assertRaisesRegex(ValueError, "immutable"):
+            self.plan()
+        self.assertNotIn("describe_images", [call[0] for call in self.session.calls])
+
+    def test_repository_read_denied_fails_before_tag_lookup(self):
+        self.session.deny_repository_read = True
+        with self.assertRaises(PermissionError):
+            self.plan()
+        self.assertNotIn("describe_images", [call[0] for call in self.session.calls])
 
     def test_existing_immutable_tag_is_reported_not_overwritten(self):
         self.session.digest = "sha256:" + "f" * 64
