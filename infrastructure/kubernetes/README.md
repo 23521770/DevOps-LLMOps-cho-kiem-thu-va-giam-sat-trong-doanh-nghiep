@@ -1357,3 +1357,46 @@ ansible-playbook infrastructure/kubernetes/ansible/playbooks/85-manage-rag-api.y
 Sau bootstrap Verify, dùng `rag_api_component=sync` và ba action tương tự, với **hai SHA từ Plan Sync mới**. Cả ba action Sync cần report Trivy còn mới dưới 72 giờ: `-e "rag_trivy_report=$RAG_TRIVY_REPORT" -e "rag_oci_proof=$RAG_OCI_PROOF" -e "rag_trivy_db_metadata=$RAG_TRIVY_DB_METADATA"`, các biến là đường dẫn tuyệt đối WSL ngoài Git tới report/proof/metadata. Gate kiểm image, chuỗi digest, DB và không HIGH/CRITICAL. Khi bốn object chưa tồn tại, Plan chọn cả bốn; khi chúng đã tồn tại và đúng owner, ConfigMap, Service và image khớp, Plan có thể chỉ chọn cập nhật Deployment. Nếu thiếu một phần hoặc có drift thì dừng đối soát; không prune. Verify chỉ kiểm Argo, ConfigMap và Deployment Ready; chưa gọi API. Khi timeout hay báo `PARTIAL_APPLY_REVIEW_REQUIRED` / `SYNC_REQUEST_UNCERTAIN`, đối soát trạng thái trước khi thao tác lại.
 
 Sau Sync/Verify, `python3 infrastructure/kubernetes/ansible/scripts/smoke_rag_api.py --host <public-ip-control-plane> --known-hosts <file-known-hosts>` dùng SSH agent, kiểm owner/image/provider rồi gọi readiness, version và `/ask` mock trong Pod. `RAG_API_SMOKE_OK` kiểm snapshot và có kết quả truy xuất, không in câu trả lời; chưa kiểm truy cập qua Service hay Bedrock thật. Lỗi trả exit 2 và không tự sửa cụm. Fixture tests chạy `PYTHONPATH=infrastructure/kubernetes/tests python3 -m unittest test_preview_rag_api test_rag_runtime_manifest test_rag_api_gitops test_smoke_rag_api`.
+
+## Cập nhật image frontend dev qua Argo CD
+
+**Owner:** Phúc vận hành/GitOps, Vân review CI/evidence; Lân review cluster. Source ở `gitops/apps/frontend/dev/`, renderer `preview_frontend_dev.py`, helper `sync_frontend_dev.py` và playbook `87-sync-frontend.yml`. Argo CD tiếp tục sở hữu ba object ConfigMap/Service/Deployment. Cấu hình Nginx lấy từ ConfigMapGenerator; frontend không nhận Secret provider. Bước cập nhật này chỉ đổi image Deployment, không đổi ConfigMap, Service hay RAG.
+
+Đầu vào là image đã publish và receipt `verified` từ [runner CI](../jenkins/README.md#98-planapplyverify-publish-frontend-bằng-oci). Helper ghim candidate commit, digest mới, digest trước và Plan SHA đã review. Mỗi release mới phải review/cập nhật các pin tương ứng; đây chưa phải promotion engine tổng quát. Receipt local không phải attestation đã ký: còn phụ thuộc main/agent và review đáng tin cậy. Trạng thái thực nằm ở [checklist](../../docs/evidence/README.md).
+
+Trong Ubuntu WSL tại root checkout, chuẩn bị `CI_AGENT_IP`, `CI_HOST_ALIAS`, `CI_KNOWN_HOSTS`, `CI_RECEIPT`, `PUBLISH_PLAN_SHA`, `EVIDENCE_DIR` theo lượt đã review; `EVIDENCE_DIR` phải là đường dẫn tuyệt đối **chưa tồn tại**, parent ngoài Git. Dùng SSH agent đã nạp key, không đưa token vào tham số:
+
+```bash
+python3 infrastructure/kubernetes/ansible/scripts/fetch_frontend_publication.py \
+  --host "$CI_AGENT_IP" --host-alias "$CI_HOST_ALIAS" \
+  --known-hosts "$CI_KNOWN_HOSTS" --key "$HOME/.ssh/nt548-g5-k8s-2026" \
+  --agent-sock "$SSH_AUTH_SOCK" --remote-receipt "$CI_RECEIPT" \
+  --plan-sha "$PUBLISH_PLAN_SHA" --output "$EVIDENCE_DIR"
+```
+
+Script chỉ lấy `publication.json`, `trivy-report.json`, `trivy-db-metadata.json` qua SSH với host key đã pin và quyền OS user `jenkins`; kiểm publication Plan hash và hash từng report. Thư mục 0700/file 0600 ngoài Git; chạy lại chọn output mới, không ghi đè. Lỗi chỉ dọn output do lượt hiện tại tạo. Không lấy credential hoặc archive, không gọi Bedrock hay sửa cluster.
+
+Nguồn JSON report/DB giữ nguyên byte. Gate đối chiếu config digest Docker trong Trivy với publication, rồi kiểm OCI manifest/config từ ECR theo digest; không sửa `ImageID` trong report để khớp registry. Plan SHA ghim trong source ràng buộc đúng bản publisher đã review, vốn đã kiểm nội dung config và diff ID trước push. Gate vẫn yêu cầu Trivy 0.76.2, inventory Alpine, 0 HIGH/CRITICAL và scan/DB dưới 72 giờ. Main chứa publication phải là tổ tiên main triển khai và cây `frontend/` không đổi; nếu thay source frontend phải build/scan/publish lại.
+
+Sau khi source đã merge, kích hoạt phiên Ansible theo `prepare-session.sh`, đặt `FRONTEND_CA_BUNDLE` tới CA bundle công khai ngoài Git rồi chạy **Plan riêng**:
+
+```bash
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/87-sync-frontend.yml \
+  -e frontend_sync_action=plan \
+  -e "frontend_evidence_dir=$EVIDENCE_DIR" -e "frontend_ca_bundle=$FRONTEND_CA_BUNDLE"
+```
+
+Các tool mặc định trong playbook là kubectl/AWS CLI Windows qua WSL và profile `nt548-new`; nếu khác máy cần truyền đường dẫn thật. Helper tự đổi đường dẫn CA `/mnt/...` sang Windows khi dùng `aws.exe`, không tắt kiểm TLS. Plan chưa đổi cluster. Lần đầu chọn ba object. Nếu cả ba đã tồn tại đúng owner, ConfigMap/Service khớp, Deployment Ready và chỉ khác image cũ đã ghim, Plan trả `WOULD_UPDATE_FRONTEND_IMAGE`, chọn đúng một Deployment. Drift runtime khác, Secret/env mới, object thiếu một phần hoặc owner khác đều bị chặn; không prune/force. Khi image đã đúng và Argo Synced/Healthy thì no-op.
+
+Đọc Plan và lưu hai hash `source_sha256`, `cluster_state_sha256` thành `FRONTEND_SOURCE_SHA`, `FRONTEND_STATE_SHA`. Người vận hành chủ động Apply riêng:
+
+```bash
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/87-sync-frontend.yml \
+  -e frontend_sync_action=apply \
+  -e "frontend_evidence_dir=$EVIDENCE_DIR" -e "frontend_ca_bundle=$FRONTEND_CA_BUNDLE" \
+  -e "frontend_expected_source_sha=$FRONTEND_SOURCE_SHA" -e "frontend_expected_state_sha=$FRONTEND_STATE_SHA"
+```
+
+Helper chỉ gửi operation vào Argo Application có kiểm resourceVersion; không patch trực tiếp Deployment. Timeout/`FRONTEND_SYNC_UNCERTAIN` cần đọc lại Argo, không lặp request mù. Sau Sync, chạy lại cùng playbook với `frontend_sync_action=verify` và cùng evidence/CA. Verify kiểm image, runtime, owner và Argo Synced/Healthy; smoke HTTP/proxy RAG mock bằng `smoke_frontend_dev.py` là bước riêng. Nhiều replica/default rolling update không tự bảo đảm zero downtime; chưa có smoke thì chưa nghiệm thu ứng dụng.
+
+Fixture local: `python3 -m unittest discover -s infrastructure/kubernetes/tests -p 'test_*frontend*.py' -v`. Chỉ syntax/render/fixture đạt không thay bằng chứng Sync/HTTP thật.
