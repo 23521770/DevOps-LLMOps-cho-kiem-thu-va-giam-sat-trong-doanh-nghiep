@@ -7,7 +7,7 @@ import tempfile
 import yaml
 
 SOURCES = tuple('gitops/apps/frontend/dev/' + x for x in ('kustomization.yaml', 'deployment.yaml', 'service.yaml', 'nginx.conf'))
-IMAGE = '685623625363.dkr.ecr.ap-southeast-2.amazonaws.com/nt548-g5-rag-api@sha256:122a9c9c0a55d338ccab68e104df7cc8c9c09d318e23c6f72c2db45fb6499ab9'
+IMAGE = '685623625363.dkr.ecr.ap-southeast-2.amazonaws.com/nt548-g5-rag-api@sha256:f01ae84144854fbf34edf8eaae0f85e676923c3afc25a19aca05d313171b31b8'
 
 
 def require(condition, message):

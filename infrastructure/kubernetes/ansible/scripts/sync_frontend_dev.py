@@ -17,8 +17,8 @@ import preview_frontend_dev as preview
 
 APP = 'rag-frontend-dev'
 PROJECT = 'nt548-rag-frontend-dev'
-REVISION = '3143673bcdab448e4a68c56d251ca1ea891c59e9'
-PUBLICATION_PLAN_SHA = 'f105b7d4cbd525ab3ad288628ad9b4d74868477a52eb8db0980d476803177d6d'
+REVISION = 'bb4038a39de0a1b8de5ffb24842894df53535de6'
+PUBLICATION_PLAN_SHA = '71c26060559bf887dfa1aeaa28ca263e68656532d30c4ef3e74c2bbdde17022b'
 PREVIOUS_IMAGE = '685623625363.dkr.ecr.ap-southeast-2.amazonaws.com/nt548-g5-rag-api@sha256:06c546a4a2e1cb9f4cb1d0f3e92d33f7691d3bf68ad2cc3c21325aad8c15a1f8'
 ACCOUNT = '685623625363'
 REGION = 'ap-southeast-2'
