@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Plan/Apply/Verify OCI frontend lên ECR; Apply riêng sau review, không deploy."""
+"""Engine Plan/Apply/Verify OCI lên ECR; CLI này giữ mặc định frontend, không deploy."""
 import argparse
 import base64
 from datetime import datetime, timezone
@@ -52,9 +52,17 @@ def observe(session, inputs):
     run_dir, oci_dir = Path(inputs['run_dir']), Path(inputs['oci_dir'])
     private(oci_dir, directory=True)
     private(oci_dir / 'image.oci.tar')
-    current = PLAN.plan(session, repo, run_dir, inputs['candidate'], inputs['main'])
-    source_config = OCI.docker_config(run_dir / 'image.tar')
-    converted = OCI.check_oci(oci_dir / 'image.oci.tar', source_config)
+    kind = inputs.get('image_kind', 'frontend')
+    require(kind in ('frontend', 'rag'), 'Loại image không hỗ trợ.')
+    if kind == 'rag':
+        rag = load('publish_rag_plan', 'plan-rag-ecr.py')
+        current = rag.plan(session, repo, run_dir, oci_dir, inputs['candidate'], inputs['main'])
+        require(current.get('status') == 'RAG_ECR_READ_ONLY_PLAN', 'Thiếu Plan RAG đã kiểm artifact/OCI.')
+        converted = current['oci']
+    else:
+        current = PLAN.plan(session, repo, run_dir, inputs['candidate'], inputs['main'])
+        source_config = OCI.docker_config(run_dir / 'image.tar')
+        converted = OCI.check_oci(oci_dir / 'image.oci.tar', source_config)
     tool = OCI.check_tool()
     existing = current['existing_registry_digest']
     require(existing in (None, converted['oci_manifest_digest']),
@@ -62,6 +70,10 @@ def observe(session, inputs):
     artifact = {key: value for key, value in current['artifact'].items() if key != 'verified_at'}
     binding = {'source': current['source'], 'artifact': artifact, 'oci': converted,
                'repository': current['repository'], 'tag': current['tag'], 'skopeo_version': '1.13.3'}
+    if kind == 'rag':
+        require(binding['repository'] == PLAN.URI and binding['tag'] == 'rag-' + inputs['candidate'][:12],
+                'Đích RAG khác repository/tag đã chọn.')
+        binding['image_kind'] = 'rag'
     return binding, existing, tool
 
 
@@ -84,13 +96,16 @@ def write_receipt(path, data, create=False):
         Path(temporary).unlink(missing_ok=True)
 
 
-def prepare(session, inputs, path):
+def prepare(session, inputs, path, *, image_kind='frontend'):
+    require(image_kind in ('frontend', 'rag') and inputs.get('image_kind', 'frontend') == image_kind,
+            'CLI và loại image trong inputs không khớp.')
     binding, existing, _ = observe(session, inputs)
+    require(binding.get('image_kind', 'frontend') == image_kind, 'Loại image trong binding không khớp CLI.')
     plan = {'schema_version': 1, 'inputs': inputs, 'binding': binding,
             'existing_registry_digest': existing, 'planned_at': datetime.now(timezone.utc).isoformat()}
     receipt = {'plan': plan, 'plan_sha256': digest(plan), 'state': 'ready'}
     write_receipt(path, receipt, create=True)
-    return {'status': 'FRONTEND_PUBLISH_PLAN_READY', 'plan_sha256': receipt['plan_sha256'],
+    return {'status': image_kind.upper() + '_PUBLISH_PLAN_READY', 'plan_sha256': receipt['plan_sha256'],
             'tag': binding['tag'], 'registry_digest': binding['oci']['oci_manifest_digest'],
             'already_present': existing is not None, 'pushed': False,
             'remote_main_freshness_verified': False, 'jenkins_job_success_verified': False}
@@ -133,6 +148,10 @@ def registry_proof(session, binding):
 
 
 def copy_once(session, tool, image, binding, parent):
+    kind = binding.get('image_kind', 'frontend')
+    require(kind in ('frontend', 'rag') and binding.get('repository') == PLAN.URI
+            and re.fullmatch(kind + r'-[a-f0-9]{12}', binding.get('tag', '')),
+            'Sai loại image/repository/tag trước đăng nhập ECR.')
     ecr = session.client('ecr', region_name=PLAN.REGION)
     records = ecr.get_authorization_token(registryIds=[PLAN.ACCOUNT]).get('authorizationData') or []
     registry = PLAN.URI.split('/')[0]
@@ -146,21 +165,25 @@ def copy_once(session, tool, image, binding, parent):
         valid = False
     require(valid, 'Token ECR sai định dạng.')
     # Token chỉ ghi trong thư mục 0700 ngoài Git, không đưa vào argv/stdout.
-    with tempfile.TemporaryDirectory(prefix='.frontend-ecr-auth-', dir=parent) as directory:
+    with tempfile.TemporaryDirectory(prefix='.' + kind + '-ecr-auth-', dir=parent) as directory:
         auth = Path(directory) / 'auth.json'
         fd = os.open(auth, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, 'wb') as output:
             output.write(canonical({'auths': {registry: {'auth': token}}}))
         args = [str(tool), 'copy', '--quiet', '--preserve-digests', '--authfile', str(auth),
-                'oci-archive:' + str(image) + ':frontend', 'docker://' + PLAN.URI + ':' + binding['tag']]
+                'oci-archive:' + str(image) + ':' + kind, 'docker://' + PLAN.URI + ':' + binding['tag']]
         result = subprocess.run(args, env=OCI.safe_env(), capture_output=True, timeout=600, check=False)
         require(result.returncode == 0, 'Copy chưa xác nhận thành công; chạy Verify, không tự lặp push.')
 
 
-def execute(session, path, expected, action):
+def execute(session, path, expected, action, *, image_kind='frontend'):
     receipt = read_receipt(path, expected)
     plan = receipt['plan']
+    require(action in ('apply', 'verify') and image_kind in ('frontend', 'rag')
+            and plan['inputs'].get('image_kind', 'frontend') == image_kind,
+            'CLI/action và loại image của receipt không khớp.')
     binding, existing, tool = observe(session, plan['inputs'])
+    require(binding.get('image_kind', 'frontend') == image_kind, 'Loại image trong binding không khớp receipt.')
     require(binding == plan['binding'], 'Source/artifact/report/OCI đã đổi; cần Plan mới.')
     if action == 'apply' and receipt['state'] == 'ready' and existing is None:
         planned = datetime.fromisoformat(plan['planned_at']).astimezone(timezone.utc)
@@ -187,9 +210,12 @@ def execute(session, path, expected, action):
     receipt['state'] = 'verified'
     receipt['verified_at'] = datetime.now(timezone.utc).isoformat()
     write_receipt(path, receipt)
-    return {'status': 'FRONTEND_ECR_MANIFEST_VERIFIED', 'registry_digest': registry_digest,
+    result = {'status': image_kind.upper() + '_ECR_MANIFEST_VERIFIED', 'registry_digest': registry_digest,
             'image': PLAN.URI + '@' + registry_digest, 'tag': binding['tag'],
             'jenkins_job_success_verified': False, 'deployed': False}
+    if image_kind == 'rag':
+        result.update(quality_verified=False, runtime_smoke_verified=False, release_eligible=False, model_called=False)
+    return result
 
 
 def main():

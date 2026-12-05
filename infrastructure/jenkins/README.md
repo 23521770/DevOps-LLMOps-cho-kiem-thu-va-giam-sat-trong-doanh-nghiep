@@ -452,3 +452,36 @@ python3 ci/plan-rag-ecr.py --repo "$PWD" \
 Plan chỉ đọc STS và ECR, yêu cầu EC2 credential tạm của CI role, đúng account Sydney và repository `nt548-g5-rag-api` immutable. Trả tag `rag-<12 ký tự candidate>`, **OCI manifest digest** dự kiến và tình trạng tag. Config ImageID, SHA archive và manifest digest là ba giá trị khác nhau. Tag đã có cùng digest được báo lại; tag khác digest bị chặn, không ghi đè/xóa hoặc tự đổi tên.
 
 Exit 0 là `RAG_ECR_READ_ONLY_PLAN`, exit 1 là lỗi cần đối soát. Chạy lại chỉ kiểm và tạo một output Plan mới ở nơi người vận hành lưu; không tự push. `jenkins_job_success_verified=false`/`remote_main_freshness_verified=false` giữ đúng giới hạn của runner: người vận hành kiểm controller và GitHub riêng. `release_eligible=false` và quality/runtime smoke chưa đạt; cần publisher Plan/Apply/Verify được review riêng, rồi kiểm KB/candidate theo digest trước promotion. Không dùng Plan chỉ đọc này như saved Plan có thể Apply. Fixtures tại `ci/tests/test_rag_candidate_plan.py`; mốc thật ở [CI-02](../../docs/evidence/README.md).
+
+### 9.12. Plan/Apply/Verify publish candidate RAG
+
+**Owner:** Vân/Lân; Phúc review/vận hành, Phú review runtime/KB. [CLI RAG](../../ci/publish-rag-ecr.py) dùng engine upload/đối soát của [publisher frontend](../../ci/publish-frontend-ecr.py), nhưng bắt buộc verifier/Plan RAG ở mục 9.11 và OCI reference `rag`. Loại image được giữ trong inputs/binding/Plan hash; CLI frontend không nhận receipt RAG và ngược lại. Frontend giữ schema/giá trị mặc định cũ.
+
+Đây là source chuẩn bị publish; nghiệm thu thật xem [CI-02](../../docs/evidence/README.md). Chưa có stage publish RAG trong Jenkins. Người vận hành phải xác nhận riêng build candidate Jenkins SUCCESS và main GitHub mới nhất; source đang chạy phải là checkout main sạch đã review. Candidate có thể là commit main cũ khi toàn bộ context RAG không đổi. Không rebuild rồi coi là cùng artifact.
+
+Sau khi verifier/OCI đạt, từ root checkout Linux trên agent, bằng user `jenkins`, thay path/SHA mẫu theo lượt review:
+
+```bash
+python3 ci/publish-rag-ecr.py --action plan --repo "$PWD" \
+  --run-dir /var/lib/jenkins-agent/rag-image-reviews/run-EXAMPLE \
+  --oci-dir /var/lib/jenkins-agent/rag-image-reviews/oci-EXAMPLE \
+  --candidate-commit CANDIDATE_SHA_40_KY_TU --main-commit MAIN_SHA_40_KY_TU \
+  --receipt /var/lib/jenkins-agent/rag-image-reviews/publish-plan-EXAMPLE.json
+```
+
+Plan kiểm source/artifact/report/OCI/role/repository/tag, lưu receipt mới 0600 ngoài Git, trả `RAG_PUBLISH_PLAN_READY` và `plan_sha256`; chưa đăng nhập ECR hoặc copy. Plan có hiệu lực hai giờ trước lần copy đầu, còn scan/DB phải dưới 72 giờ cả khi Apply/Verify. Không ghi đè receipt cũ. `RAG_ECR_READ_ONLY_PLAN` ở mục 9.11 không thay thế receipt này.
+
+Đọc Plan và duyệt riêng trước khi chủ động Apply, sau đó Verify riêng:
+
+```bash
+python3 ci/publish-rag-ecr.py --action apply \
+  --receipt /var/lib/jenkins-agent/rag-image-reviews/publish-plan-EXAMPLE.json \
+  --plan-sha SHA256_PLAN_DA_REVIEW_64_KY_TU
+python3 ci/publish-rag-ecr.py --action verify \
+  --receipt /var/lib/jenkins-agent/rag-image-reviews/publish-plan-EXAMPLE.json \
+  --plan-sha SHA256_PLAN_DA_REVIEW_64_KY_TU
+```
+
+Apply revalidate toàn binding trước copy và sau copy, dùng CI instance role tạm; token ECR chỉ ở file 0600 trong thư mục tạm 0700, được dọn cả khi lỗi/timeout. Không cần key Bedrock cho quy trình này. Skopeo giữ manifest digest và TLS verification; không đổi tag, xóa image hoặc tự rollback. Nếu tag đã đúng digest thì chỉ Verify; tag khác digest bị chặn. Sau lỗi copy, receipt là `needs_reconcile`, chạy lại chỉ đối soát registry, không tự push lần hai khi kết quả chưa rõ.
+
+`RAG_ECR_MANIFEST_VERIFIED` xác nhận tag/byte manifest OCI trong ECR, không xác nhận chất lượng, KB hoặc deployment. Cờ `jenkins_job_success_verified`, `quality_verified`, `runtime_smoke_verified`, `release_eligible` giữ false; operator xác minh job riêng, promotion vẫn cần evidence đúng image/KB/dataset. Exit 0 là thao tác hiện tại đạt, exit 1 là lỗi cần đối soát. Fixtures: `python3 -m unittest discover -s ci/tests -p 'test_publish_rag_ecr.py' -v`.
