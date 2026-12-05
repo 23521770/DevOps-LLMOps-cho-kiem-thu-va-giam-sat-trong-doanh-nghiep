@@ -422,3 +422,33 @@ python3 ci/check-rag-quality.py --action assess \
 Lệnh đầu exit 0 khi tái lập đúng **baseline PASS/0, regression FAIL/1, incomplete ERROR/2**. Lệnh thứ hai phải exit 1. Fixtures là projection 50 ca từ hai report thật tại head Phú `6ca23676b5f194725a575cff6925a08b586eca92`, bỏ câu hỏi/đáp án và lưu nguồn/hash gốc. Chỉ nhận riêng module gate/projection, **chưa merge toàn PR #28**. Module gốc được giữ API, thêm dung sai float 1e-12 tại biên regression. `ci/quality_gate.py` cũ dùng schema khác, không đưa report này vào gate cũ.
 
 Replay chỉ kiểm logic và cách xử lý lỗi, luôn `release_eligible=false`; report lịch sử chưa gắn image RAG mới, dataset manifest thật chưa được tái xác minh và không có evaluation mới. GitHub workflow `evaluation.yml` cũng chạy replay này thay echo placeholder, không phải Ragas thật trên PR. Để gate chặn promotion phải có report candidate đúng digest/runtime/KB/dataset/evaluator và policy được owner review; không dùng self-compare hoặc approval thay evidence đó. Fixtures: `python3 -m unittest discover -s ci/tests -p 'test_*rag*.py' -v`.
+
+### 9.11. Chuẩn bị OCI và Plan ECR RAG chỉ đọc
+
+**Owner:** Vân/Lân; Phú review runtime/KB, Phúc vận hành. [Verifier RAG](../../ci/verify-rag-candidate.py) và [Plan](../../ci/plan-rag-ecr.py) dùng chính archive đã build/quét ở mục 9.10. Không build lại, không dùng publisher frontend để gắn nhãn RAG. Dùng chung kiểm hash/layer/config/OCI và account/role/repository ECR hiện có; không tạo registry mới. Chưa nối publisher RAG vào Jenkins hoặc cấp phép promotion.
+
+Chạy bằng user `jenkins` trên CI Linux, từ checkout main sạch đã đối chiếu. SHA candidate là commit của image và job Jenkins đã SUCCESS; SHA main là GitHub main được kiểm riêng ngay trước Plan. Chúng có thể khác khi chỉ thêm automation/docs ngoài context RAG. Runner chặn mọi thay đổi trong Dockerfile, runtime, corpus hoặc `.dockerignore` kể từ candidate, kể cả file thêm/xóa/mode. Thư mục input/output và JSON thực giữ ngoài Git; ví dụ sau phải thay path/SHA bằng lượt đang review:
+
+```bash
+python3 ci/verify-rag-candidate.py --run-dir /var/lib/jenkins-agent/rag-image-reviews/run-EXAMPLE \
+  --expected-commit CANDIDATE_SHA_40_KY_TU
+python3 ci/prepare-frontend-oci.py --image-kind rag \
+  --run-dir /var/lib/jenkins-agent/rag-image-reviews/run-EXAMPLE \
+  --output-root /var/lib/jenkins-agent/rag-image-reviews \
+  --expected-commit CANDIDATE_SHA_40_KY_TU
+```
+
+Lệnh đầu đối chiếu command Uvicorn, revision label, source manifest, archive/layers, Trivy Wolfi + Python và scan/DB dưới 72 giờ. Lệnh thứ hai tái dùng converter OCI, chọn rõ `--image-kind rag`; thiếu cờ vẫn là frontend và phải từ chối image RAG. Skopeo/CA giữ như mục 9.7; Python/Torch layer có giới hạn giải nén riêng 2 GiB, frontend giữ 1 GiB. Converter kiểm source trước/sau, tạo output mới 0700 và `image.oci.tar`/`proof.json` 0600; không in credential hoặc gọi AWS.
+
+Lấy `candidate_dir` từ `RAG_OCI_PREPARED`, rồi chạy Plan:
+
+```bash
+python3 ci/plan-rag-ecr.py --repo "$PWD" \
+  --run-dir /var/lib/jenkins-agent/rag-image-reviews/run-EXAMPLE \
+  --oci-dir /var/lib/jenkins-agent/rag-image-reviews/oci-EXAMPLE \
+  --candidate-commit CANDIDATE_SHA_40_KY_TU --main-commit MAIN_SHA_40_KY_TU
+```
+
+Plan chỉ đọc STS và ECR, yêu cầu EC2 credential tạm của CI role, đúng account Sydney và repository `nt548-g5-rag-api` immutable. Trả tag `rag-<12 ký tự candidate>`, **OCI manifest digest** dự kiến và tình trạng tag. Config ImageID, SHA archive và manifest digest là ba giá trị khác nhau. Tag đã có cùng digest được báo lại; tag khác digest bị chặn, không ghi đè/xóa hoặc tự đổi tên.
+
+Exit 0 là `RAG_ECR_READ_ONLY_PLAN`, exit 1 là lỗi cần đối soát. Chạy lại chỉ kiểm và tạo một output Plan mới ở nơi người vận hành lưu; không tự push. `jenkins_job_success_verified=false`/`remote_main_freshness_verified=false` giữ đúng giới hạn của runner: người vận hành kiểm controller và GitHub riêng. `release_eligible=false` và quality/runtime smoke chưa đạt; cần publisher Plan/Apply/Verify được review riêng, rồi kiểm KB/candidate theo digest trước promotion. Không dùng Plan chỉ đọc này như saved Plan có thể Apply. Fixtures tại `ci/tests/test_rag_candidate_plan.py`; mốc thật ở [CI-02](../../docs/evidence/README.md).

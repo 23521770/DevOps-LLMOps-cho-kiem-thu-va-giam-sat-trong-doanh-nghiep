@@ -61,13 +61,23 @@ def source_proof(repo, candidate, main):
 def plan(session, repo, run_dir, candidate, main):
     source = source_proof(repo, candidate, main)
     proof = PROOF.verify(run_dir, candidate)
+    tag = "frontend-" + candidate[:12]
+    registry = observe_registry(session, tag)
+    return {"status": "FRONTEND_ECR_READ_ONLY_PLAN", **registry,
+            "source": source, "artifact": proof, "jenkins_job_success_verified": False,
+            "pushed": False,
+            "next": "Review tag, main remote, Jenkins job và scan; Plan không cấp phép publish."}
+
+
+def observe_registry(session, tag):
+    # Dùng chung account/role/repository đã chốt, chỉ cho hai loại candidate của nhóm.
+    require(re.fullmatch(r"(?:frontend|rag)-[a-f0-9]{12}", tag or ""), "Tag candidate không hợp lệ.")
     credential = session.get_credentials()
     require(credential is not None and credential.method == "iam-role",
             "Cần credential EC2 tạm của đúng agent.")
     identity = session.client("sts", region_name=REGION).get_caller_identity()
     require(identity.get("Account") == ACCOUNT and identity.get("Arn", "").startswith(ROLE),
             "Sai account hoặc CI role.")
-    tag = "frontend-" + candidate[:12]
     ecr = session.client("ecr", region_name=REGION)
     response = ecr.describe_repositories(registryId=ACCOUNT, repositoryNames=[REPOSITORY])
     repositories = response.get("repositories") or []
@@ -85,12 +95,9 @@ def plan(session, repo, run_dir, candidate, main):
         require(len(records) == 1 and re.fullmatch(r"sha256:[a-f0-9]{64}", records[0].get("imageDigest", "")),
                 "ECR trả tag không hợp lệ; cần đối soát.")
         existing = records[0]["imageDigest"]
-    return {"status": "FRONTEND_ECR_READ_ONLY_PLAN", "repository": URI, "tag": tag,
+    return {"repository": URI, "tag": tag,
             "tag_exists": existing is not None, "existing_registry_digest": existing,
-            "source": source, "artifact": proof, "aws_role_verified": True,
-            "repository_immutability_verified": True, "jenkins_job_success_verified": False,
-            "pushed": False,
-            "next": "Review tag, main remote, Jenkins job và scan; Plan không cấp phép publish."}
+            "aws_role_verified": True, "repository_immutability_verified": True}
 
 
 def session_from_instance_role():
