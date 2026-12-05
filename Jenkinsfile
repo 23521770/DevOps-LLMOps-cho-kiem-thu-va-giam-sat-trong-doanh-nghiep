@@ -1,19 +1,31 @@
 // Job dùng "Pipeline script from SCM" để cung cấp biến scm.
-// Kiểm source và build/scan frontend; không dùng AWS/model secrets hay deploy.
+// Kiểm source/build/scan; publish ECR tùy chọn sau Plan và duyệt riêng, không deploy.
 pipeline {
   agent { label 'ci-linux' }
 
   options {
     // Bao gồm cold build + scan; từng stage image vẫn có timeout riêng.
-    timeout(time: 45, unit: 'MINUTES')
+    timeout(time: 75, unit: 'MINUTES')
+    disableConcurrentBuilds()
+    disableRestartFromStage()
     skipDefaultCheckout()
+  }
+
+  parameters {
+    booleanParam(name: 'PUBLISH_FRONTEND', defaultValue: false,
+      description: 'Chuẩn bị Plan ECR sau test/scan; vẫn phải duyệt Plan trong Jenkins trước khi push.')
   }
 
   stages {
     stage('Checkout') {
       steps {
         // Lấy đúng commit và credential đọc repo do job Jenkins khai báo.
-        checkout scm
+        script {
+          def source = checkout scm
+          env.CI_SOURCE_COMMIT = source.GIT_COMMIT
+          env.CI_SOURCE_BRANCH = source.GIT_BRANCH
+          env.CI_SOURCE_URL = source.GIT_URL
+        }
         sh 'git rev-parse HEAD'
       }
     }
@@ -31,6 +43,8 @@ pipeline {
           python3 -m venv .venv
           .venv/bin/python -m pip install --disable-pip-version-check -e '.[dev]'
           .venv/bin/python -m pytest -q
+          # Fixture runner build/publish không dùng AWS hoặc model thật.
+          .venv/bin/python -m unittest discover -s ci/tests -p 'test_*frontend*.py' -q
         '''
       }
     }
@@ -72,7 +86,8 @@ pipeline {
       }
       steps {
         // Chỉ tạo archive/reports trên agent; runner trả khác 0 khi scan FAIL/ERROR.
-        sh '''
+        script {
+          def result = sh(returnStdout: true, script: '''
           set -eu
           commit="$(git rev-parse --verify 'HEAD^{commit}')"
           python3 ci/build-scan-frontend.py \
@@ -81,8 +96,72 @@ pipeline {
             --expected-commit "$commit" \
             --buildctl /opt/jenkins/tools/buildkit-0.35.0/bin/buildctl \
             --trivy /opt/jenkins/tools/trivy-0.76.2/trivy
-        '''
+          ''').trim()
+          echo result
+          env.CI_FRONTEND_BUILD_RESULT = result
+        }
       }
+    }
+
+    stage('Frontend publication plan') {
+      when { expression { params.PUBLISH_FRONTEND } }
+      options { timeout(time: 5, unit: 'MINUTES') }
+      steps {
+        script {
+          // Checkout dùng credential SCM hiện có; guard chặn main đổi trước Plan.
+          def fresh = checkout scm
+          if (fresh.GIT_COMMIT != env.CI_SOURCE_COMMIT) {
+            error('Main đã đổi sau build; dừng trước publish và chạy build mới.')
+          }
+          def planned = sh(returnStdout: true,
+            script: 'python3 ci/jenkins-frontend-publish.py --action plan --output review').trim()
+          def boundary = planned.indexOf('\n')
+          if (boundary < 0 || !(planned.substring(0, boundary) ==~ /[a-f0-9]{64}/)) {
+            error('Không nhận được Plan/SHA hợp lệ; chưa publish.')
+          }
+          env.FRONTEND_PUBLICATION_SHA = planned.substring(0, boundary)
+          env.FRONTEND_PUBLICATION_REVIEW = planned.substring(boundary + 1)
+          echo env.FRONTEND_PUBLICATION_REVIEW
+        }
+      }
+    }
+
+    stage('Approve frontend publication') {
+      when { expression { params.PUBLISH_FRONTEND } }
+      options { timeout(time: 10, unit: 'MINUTES') }
+      steps {
+        input id: 'frontend-ecr-publication', message: env.FRONTEND_PUBLICATION_REVIEW,
+          ok: 'Publish candidate ECR', submitter: 'admin'
+      }
+    }
+
+    stage('Publish frontend candidate') {
+      when { expression { params.PUBLISH_FRONTEND } }
+      options { timeout(time: 12, unit: 'MINUTES') }
+      steps {
+        script {
+          // Kiểm main lại sau lúc chờ duyệt; không chạy helper từ commit mới.
+          def fresh = checkout scm
+          if (fresh.GIT_COMMIT != env.CI_SOURCE_COMMIT) {
+            error('Main đã đổi sau Plan; chưa publish, cần build/Plan mới.')
+          }
+        }
+        sh 'python3 ci/jenkins-frontend-publish.py --action apply --plan-sha "$FRONTEND_PUBLICATION_SHA"'
+      }
+    }
+
+    stage('Verify frontend publication') {
+      when { expression { params.PUBLISH_FRONTEND } }
+      options { timeout(time: 3, unit: 'MINUTES') }
+      steps {
+        sh 'python3 ci/jenkins-frontend-publish.py --action verify --plan-sha "$FRONTEND_PUBLICATION_SHA"'
+      }
+    }
+  }
+
+  post {
+    always {
+      archiveArtifacts artifacts: ".ci-frontend-publication/build-${env.BUILD_NUMBER}-*.json", allowEmptyArchive: true
     }
   }
 }
