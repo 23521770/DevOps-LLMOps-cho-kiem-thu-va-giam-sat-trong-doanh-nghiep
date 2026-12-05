@@ -1,0 +1,43 @@
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: nt548-reloader-dev
+  namespace: rag-dev
+rules:
+  # Informer cần list/watch Secret trong namespace; không phải chỉ một key.
+  - apiGroups: ['']
+    resources: [secrets]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [deployments, daemonsets, statefulsets]
+    verbs: [get, list]
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [rag-api]
+    verbs: [patch, update]
+  - apiGroups: ['']
+    resources: [events]
+    verbs: [create, patch]
+  # Reloader công bố metadata riêng; không được cập nhật ConfigMap ứng dụng.
+  - apiGroups: ['']
+    resources: [configmaps]
+    resourceNames: [reloader-meta-info]
+    verbs: [get, update]
+  # Kubernetes RBAC không giới hạn create bằng resourceNames.
+  - apiGroups: ['']
+    resources: [configmaps]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: nt548-reloader-dev
+  namespace: rag-dev
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: nt548-reloader-dev
+subjects:
+  - kind: ServiceAccount
+    name: nt548-reloader-dev
+    namespace: rag-dev
