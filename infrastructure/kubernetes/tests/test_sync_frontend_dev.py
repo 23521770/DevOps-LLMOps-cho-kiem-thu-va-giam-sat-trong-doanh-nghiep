@@ -123,6 +123,40 @@ def call(action, bundle, fake, trusted_publication=None, **kwargs):
 
 
 class SyncTests(unittest.TestCase):
+    def test_ecr_multiple_tags_accepts_only_identical_manifest_records(self):
+        manifest = json.dumps({'schemaVersion': 2, 'mediaType': 'application/vnd.oci.image.manifest.v1+json',
+                              'config': {'digest': 'sha256:' + '3' * 64}})
+        digest = 'sha256:' + hashlib.sha256(manifest.encode()).hexdigest()
+        first = {'registryId': m.ACCOUNT, 'repositoryName': m.REPOSITORY,
+                 'imageId': {'imageDigest': digest, 'imageTag': 'frontend-old'},
+                 'imageManifest': manifest, 'imageManifestMediaType': 'application/vnd.oci.image.manifest.v1+json'}
+        second = copy.deepcopy(first)
+        second['imageId']['imageTag'] = 'frontend-new'
+        cases = [({'images': [first, second]}, True), ({'images': []}, False),
+                 ({'images': [first, second], 'failures': [{'failureCode': 'ImageNotFound'}]}, False)]
+        for field, value in (('registryId', '000000000000'), ('repositoryName', 'other'),
+                             ('imageManifest', '{"tampered":true}'),
+                             ('imageManifestMediaType', 'application/vnd.docker.distribution.manifest.v2+json'),
+                             ('imageId', {'imageDigest': 'sha256:' + '0' * 64})):
+            bad = copy.deepcopy(second)
+            bad[field] = value
+            cases.append(({'images': [first, bad]}, False))
+        for response, accepted in cases:
+            replies = [{'Account': m.ACCOUNT},
+                       {'imageDetails': [{'registryId': m.ACCOUNT, 'repositoryName': m.REPOSITORY, 'imageDigest': digest}]},
+                       response]
+            def fake_cli(args, **kwargs):
+                self.assertTrue(any(command in args for command in ('get-caller-identity', 'describe-images', 'batch-get-image')))
+                self.assertIn('--ca-bundle', args)
+                return type('Result', (), {'returncode': 0, 'stdout': json.dumps(replies.pop(0))})()
+            with self.subTest(accepted=accepted, response=response), patch.object(m, 'DIGEST', digest), \
+                 patch.object(m.subprocess, 'run', side_effect=fake_cli):
+                if accepted:
+                    self.assertEqual(m.check_ecr('aws', 'fixture', 'ca')['config_digest'], 'sha256:' + '3' * 64)
+                else:
+                    with self.assertRaises(ValueError):
+                        m.check_ecr('aws', 'fixture', 'ca')
+
     def test_ecr_read_only_checks_account_and_exact_digest(self):
         manifest = json.dumps({'schemaVersion': 2, 'mediaType': 'application/vnd.oci.image.manifest.v1+json',
                               'config': {'digest': 'sha256:' + '3' * 64}})

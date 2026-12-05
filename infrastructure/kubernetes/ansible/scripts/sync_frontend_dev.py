@@ -52,13 +52,16 @@ def check_ecr(aws_cli, profile, ca_bundle):
     result = run('ecr', 'batch-get-image', '--registry-id', ACCOUNT, '--repository-name', REPOSITORY,
                  '--image-ids', 'imageDigest=' + DIGEST, '--accepted-media-types', 'application/vnd.oci.image.manifest.v1+json')
     images = result.get('images') or []
-    common.require(not result.get('failures') and len(images) == 1, 'Không đọc được manifest OCI từ ECR.')
-    image = images[0]
-    raw = image.get('imageManifest')
-    common.require(image.get('registryId') == ACCOUNT and image.get('repositoryName') == REPOSITORY and
-        image.get('imageId', {}).get('imageDigest') == DIGEST and isinstance(raw, str) and
-        len(raw) <= 1024 * 1024 and 'sha256:' + hashlib.sha256(raw.encode()).hexdigest() == DIGEST,
-        'Hash manifest ECR không khớp digest đã ghim.')
+    common.require(not result.get('failures') and isinstance(images, list) and images,
+        'Không đọc được manifest OCI từ ECR.')
+    # Nhiều tag có thể cùng trỏ một digest; không bỏ qua bản ghi bất thường.
+    raw = images[0].get('imageManifest')
+    for image in images:
+        common.require(image.get('registryId') == ACCOUNT and image.get('repositoryName') == REPOSITORY and
+            image.get('imageId', {}).get('imageDigest') == DIGEST and isinstance(raw, str) and
+            image.get('imageManifest') == raw and image.get('imageManifestMediaType') == 'application/vnd.oci.image.manifest.v1+json' and
+            len(raw) <= 1024 * 1024 and 'sha256:' + hashlib.sha256(raw.encode()).hexdigest() == DIGEST,
+            'Hash manifest ECR không khớp digest đã ghim.')
     manifest = json.loads(raw)
     common.require(image.get('imageManifestMediaType') == 'application/vnd.oci.image.manifest.v1+json' and
         manifest.get('schemaVersion') == 2 and manifest.get('mediaType') == 'application/vnd.oci.image.manifest.v1+json' and
