@@ -71,5 +71,12 @@ class PreviewTests(unittest.TestCase):
         objects, files = fixture(); objects.append(copy.deepcopy(objects[0]))
         with self.assertRaises(ValueError): m.validate(objects, files)
 
+    def test_corpus_init_cannot_skip_hash_or_write_into_api_root(self):
+        objects,files=fixture(); desired=yaml.safe_load(files['gitops/apps/rag/base/deployment.yaml'])
+        desired['spec']['template']['spec']['initContainers'][0]['args'][0]='print("skip")'
+        files['gitops/apps/rag/base/deployment.yaml']=yaml.safe_dump(desired)
+        objects[3]['spec']['template']['spec']['initContainers'][0]['args'][0]='print("skip")'
+        with self.assertRaises(ValueError):m.validate(objects,files)
+
 
 if __name__ == '__main__': unittest.main()

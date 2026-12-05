@@ -14,16 +14,20 @@ import manage_ebs_csi_bootstrap as common
 import stage_kb_bundle as stage
 import preview_rag_api as preview
 import rag_api_candidate as candidate
+import rag_corpus_compat as corpus
 
 BOOT = ('gitops/bootstrap/rag-api-dev-project.yaml', 'gitops/bootstrap/rag-api-dev-application.yaml')
 SCRIPT = 'infrastructure/kubernetes/ansible/scripts/'
 FILES = BOOT + preview.SOURCES + (SCRIPT + 'manage_ebs_csi_bootstrap.py', SCRIPT + 'inspect_kb_handoff.py',
     SCRIPT + 'rag_image_proof.py', SCRIPT + 'stage_kb_bundle.py', SCRIPT + 'preview_rag_api.py',
     SCRIPT + 'prepare_rag_runtime_manifest.py', SCRIPT + 'smoke_rag_api.py', SCRIPT + 'manage_rag_api_gitops.py',
-    SCRIPT + 'rag_api_candidate.py', SCRIPT + 'fetch_frontend_publication.py',
+    SCRIPT + 'rag_api_candidate.py', SCRIPT + 'rag_corpus_compat.py', SCRIPT + 'fetch_frontend_publication.py',
     'infrastructure/kubernetes/ansible/playbooks/85-manage-rag-api.yml')
 APP = 'rag-api-dev'
 PROJECT = 'nt548-rag-api-dev'
+BASELINE_CONFIGS = {
+    'rag-config-7gcfb2hb2b': preview.expected_config(previous=True),
+    'rag-config-m5d4828dhk': dict(preview.expected_config(previous=True), RELEASE_ID=candidate.RELEASE_ID)}
 
 
 def digest(value): return hashlib.sha256(value.replace('\r\n', '\n').encode()).hexdigest()
@@ -37,7 +41,7 @@ def prepare(root, hashes, component, kubectl, evidence_dir=None, aws_cli=None, p
         files[name] = path.read_text(encoding='utf-8').replace('\r\n', '\n')
     for key, name in [('helper', 'manage_rag_api_gitops.py'), ('common', 'manage_ebs_csi_bootstrap.py'),
                       ('stage', 'stage_kb_bundle.py'), ('oci', 'rag_image_proof.py'), ('preview', 'preview_rag_api.py'),
-                      ('candidate', 'rag_api_candidate.py')]:
+                      ('candidate', 'rag_api_candidate.py'), ('corpus', 'rag_corpus_compat.py')]:
         common.require(digest(files[SCRIPT + name]) == hashes[key], 'Helper khác source: ' + key)
     git = common.git_reader(root)
     common.require(git('remote', 'get-url', 'origin').strip() in (common.REPO, common.HTTPS_REPO), 'Sai repo.')
@@ -54,6 +58,7 @@ def prepare(root, hashes, component, kubectl, evidence_dir=None, aws_cli=None, p
     if component == 'sync':
         common.require(all(x is not None for x in (evidence_dir, aws_cli, ca_bundle)), 'Sync cần publication evidence, AWS CLI và CA.')
         payload['scan'] = candidate.evidence(evidence_dir, root, aws_cli, profile, ca_bundle)
+        candidate.validate_manifest(payload['scan'], json.loads(files['gitops/environments/dev/kb-manifest.json']))
         common.require(git('merge-base', candidate.PUBLICATION_MAIN, revision).strip() == candidate.PUBLICATION_MAIN,
                        'Main không chứa source publisher đã review.')
         context = ('llmops-model-eval-db-design/rag_prototype', 'llmops-model-eval-db-design/.dockerignore',
@@ -166,7 +171,8 @@ def normalized_deployment(spec):
                         'terminationGracePeriodSeconds': 30}.items(): default(pod, name, value)
     common.require(len(pod['containers']) == 1, 'Deployment có container ngoài phạm vi.')
     container = pod['containers'][0]
-    default(container, 'terminationMessagePath', '/dev/termination-log'); default(container, 'terminationMessagePolicy', 'File')
+    for value in pod['containers'] + pod.get('initContainers', []):
+        default(value, 'terminationMessagePath', '/dev/termination-log'); default(value, 'terminationMessagePolicy', 'File')
     for name in ('startupProbe', 'readinessProbe', 'livenessProbe'):
         default(container[name], 'successThreshold', 1); default(container[name], 'initialDelaySeconds', 0)
         default(container[name]['httpGet'], 'scheme', 'HTTP')
@@ -192,23 +198,31 @@ def check_workloads(objects, resources, previous_config=None):
                 spec.get('type', 'ClusterIP') == 'ClusterIP' and not any(spec.get(n) for n in ('externalIPs', 'externalName', 'loadBalancerIP')),
                 'Service drift hoặc public ngoài phạm vi.')
     deploy = next(x for x in objects if x and x['kind'] == 'Deployment'); status = deploy.get('status', {})
-    common.require(status.get('observedGeneration', 0) >= deploy['metadata']['generation'] and
-        status.get('readyReplicas') == 1 and status.get('updatedReplicas') == 1, 'RAG chưa Ready ổn định; đối soát trước.')
-    desired = next(x for x in resources if x['kind'] == 'Deployment')['spec']
+    common.require(status.get('observedGeneration', 0) >= deploy['metadata']['generation'], 'Deployment chưa nhận generation hiện tại.')
+    desired = copy.deepcopy(next(x for x in resources if x['kind'] == 'Deployment')['spec'])
     spec = normalized_deployment(deploy['spec']); container = spec['template']['spec']['containers'][0]
-    image = container.get('image'); ref = container.get('envFrom')
-    new_ref = desired['template']['spec']['containers'][0]['envFrom']
     if previous_config is not None:
-        common.require(image == candidate.PREVIOUS_IMAGE and ref == [{'configMapRef': {'name': previous_config['metadata']['name']}}],
-                       'Chuyển đổi đang dở hoặc image/config không phải baseline; đối soát, không Sync lại.')
-        container['image'] = candidate.IMAGE; container['envFrom'] = copy.deepcopy(new_ref)
-    else: common.require(image == candidate.IMAGE and ref == new_ref, 'RAG chưa đúng image/config mới.')
-    common.require(spec == desired, 'Deployment drift ngoài image và ref ConfigMap; dừng đối soát.')
+        name = previous_config['metadata']['name']
+        failed_baseline = name == 'rag-config-m5d4828dhk'
+        common.require(name in BASELINE_CONFIGS and previous_config.get('data') == BASELINE_CONFIGS[name], 'ConfigMap không phải baseline đã review.')
+        expected_image = candidate.IMAGE if failed_baseline else candidate.PREVIOUS_IMAGE
+        expected_ready = 0 if failed_baseline else 1
+        common.require(status.get('readyReplicas', 0) == expected_ready, 'Baseline readiness khác trạng thái đã review.')
+        legacy = desired['template']['spec']; legacy.pop('initContainers')
+        legacy['volumes'] = [v for v in legacy['volumes'] if v['name'] != 'runtime-corpus']
+        legacy_container = legacy['containers'][0]
+        legacy_container['volumeMounts'] = [v for v in legacy_container['volumeMounts'] if v['name'] != 'runtime-corpus']
+        legacy_container['image'] = expected_image
+        legacy_container['envFrom'] = [{'configMapRef': {'name': name}}]
+    else:
+        common.require(status.get('readyReplicas') == 1 and status.get('updatedReplicas') == 1, 'RAG chưa Ready ổn định.')
+    common.require(spec == desired, 'Deployment drift ngoài bản chuyển đổi corpus đã review; dừng đối soát.')
 
 
 def sync(action, bundle, docs, states, kb, run, expected_source, expected_state):
     common.require(all(c is not None and c['spec'] == w['spec'] for w, c in zip(docs, states)), 'Bootstrap chưa Verify.')
     validate_scan(bundle['scan'])
+    candidate.validate_manifest(bundle['scan'], json.loads(bundle['files']['gitops/environments/dev/kb-manifest.json']))
     resources = bundle['resources']; app = states[1]
     common.require(not app.get('operation') or action == 'verify', 'Application đang Sync.')
     common.require(app.get('status', {}).get('sync', {}).get('revision') == bundle['revision'], 'Argo chưa compare revision.')
@@ -217,9 +231,8 @@ def sync(action, bundle, docs, states, kb, run, expected_source, expected_state)
     keys = [key(x) for x in resources]
     inventory = {(x.get('group', ''), x['kind'], x['namespace'], x['name']) for x in app.get('status', {}).get('resources', [])}
     extra = inventory - set(keys)
-    common.require(set(keys) <= inventory and (not extra or len(extra) == 1 and
-        next(iter(extra))[:3] == ('', 'ConfigMap', 'rag-dev') and re.fullmatch(r'rag-config-[a-z0-9]{10}', next(iter(extra))[3])),
-        'Inventory ngoài bốn object mới và tối đa một ConfigMap baseline.')
+    common.require(set(keys) <= inventory and len(extra) <= 2 and all(x[:3] == ('', 'ConfigMap', 'rag-dev') and x[3] in BASELINE_CONFIGS for x in extra),
+        'Inventory ngoài bốn object mới và tối đa hai ConfigMap baseline đã review.')
     desired = [{'group': k[0], 'kind': k[1], 'namespace': k[2], 'name': k[3]} for k in keys]
     objects = []
     for ident in keys + sorted(extra):
@@ -231,10 +244,14 @@ def sync(action, bundle, docs, states, kb, run, expected_source, expected_state)
             common.require(meta.get('annotations', {}).get('argocd.argoproj.io/tracking-id') == tracking and
                 not meta.get('ownerReferences') and not meta.get('deletionTimestamp'), 'Object sai owner hoặc đang bị xóa.')
         objects.append(current)
-    previous = objects[-1] if extra else None
-    if extra:
-        common.require(previous is not None and previous.get('data') == preview.expected_config(previous=True) and
-            not previous.get('binaryData'), 'ConfigMap cũ khác baseline; không prune.')
+    previous_objects = objects[len(keys):]
+    for previous_obj in previous_objects:
+        common.require(previous_obj is not None and previous_obj.get('data') == BASELINE_CONFIGS[previous_obj['metadata']['name']] and
+            not previous_obj.get('binaryData'), 'ConfigMap cũ khác baseline; không prune.')
+    live_deployment = next((x for x in objects[:len(keys)] if x and x['kind'] == 'Deployment'), None)
+    refs = live_deployment['spec']['template']['spec']['containers'][0].get('envFrom', []) if live_deployment else []
+    previous = next((x for x in previous_objects if refs == [{'configMapRef': {'name': x['metadata']['name']}}]), None)
+    common.require(not extra or previous is not None, 'Chuyển đổi đang dở; không tự lặp Sync.')
     state = common.checksum({'app_uid': app['metadata']['uid'], 'revision': bundle['revision'], 'kb': kb,
         'objects': [None if x is None else {'uid': x['metadata']['uid'], 'version': x['metadata']['resourceVersion']} for x in objects]})
     source = common.checksum({'source': bundle['source_sha'], 'scan': bundle['scan'], 'resources': resources})
@@ -249,18 +266,22 @@ def sync(action, bundle, docs, states, kb, run, expected_source, expected_state)
     if all(x is None for x in objects):
         selected = desired; mode = 'CREATE_ALL'; prune = False
     elif previous is not None:
-        check_workloads(objects[:-1], resources, previous)
+        check_workloads(objects[:len(keys)], resources, previous)
         new_cm = next(x for x in desired if x['kind'] == 'ConfigMap' and x['name'].startswith('rag-config-'))
         common.require(objects[keys.index(('', 'ConfigMap', 'rag-dev', new_cm['name']))] is None,
                        'ConfigMap mới đã có; đối soát chuyển đổi trước khi Sync lại.')
-        selected = [new_cm, next(x for x in desired if x['kind'] == 'Deployment'),
-                    dict(zip(('group', 'kind', 'namespace', 'name'), next(iter(extra))))]
-        mode = 'UPDATE_IMAGE_AND_CONFIG'; prune = True
-        out.update(status='WOULD_UPDATE_RAG_IMAGE_AND_CONFIG', previous_image=candidate.PREVIOUS_IMAGE,
-            configmap_change={'create': new_cm['name'], 'prune': previous['metadata']['name'], 'changed_keys': ['RELEASE_ID']},
+        prune_resources = [dict(zip(('group', 'kind', 'namespace', 'name'), ident)) for ident in sorted(extra)]
+        selected = [new_cm, next(x for x in desired if x['kind'] == 'Deployment'), *prune_resources]
+        mode = 'RECOVER_CORPUS_COMPATIBILITY'; prune = True
+        new_values = next(x['data'] for x in resources if x['kind'] == 'ConfigMap' and x['metadata']['name'] == new_cm['name'])
+        changed_keys = sorted(k for k in new_values if new_values[k] != previous['data'].get(k))
+        out.update(status='WOULD_RECOVER_RAG_CORPUS_COMPATIBILITY', previous_image=live_deployment['spec']['template']['spec']['containers'][0]['image'],
+            corpus_source_sha256=corpus.SOURCE_SHA, corpus_kb_sha256=corpus.KB_SHA,
+            configmap_change={'create': new_cm['name'], 'prune': [x['name'] for x in prune_resources], 'changed_keys': changed_keys},
             operations=[{'kind':'ConfigMap','name':new_cm['name'],'operation':'CREATE'},
-                        {'kind':'Deployment','name':'rag-api','operation':'UPDATE_IMAGE_AND_CONFIG_REF'},
-                        {'kind':'ConfigMap','name':previous['metadata']['name'],'operation':'PRUNE_LAST'}])
+                        {'kind':'Deployment','name':'rag-api','operation':'UPDATE_IMAGE_CONFIG_AND_CORPUS_INIT'}] +
+                       [{'kind':'ConfigMap','name':x['name'],'operation':'PRUNE_LAST'} for x in prune_resources])
+
     else:
         common.require(all(objects), 'Workload chỉ tồn tại một phần; đối soát trước.')
         check_workloads(objects, resources)
@@ -294,7 +315,8 @@ def main():
               'stage': globals().get('_stage_sha') or digest(Path(stage.__file__).read_text(encoding='utf-8')),
               'oci': globals().get('_oci_sha') or digest(Path(stage.oci.__file__).read_text(encoding='utf-8')),
               'preview': globals().get('_preview_sha') or digest(Path(preview.__file__).read_text(encoding='utf-8')),
-              'candidate': globals().get('_candidate_sha') or digest(Path(candidate.__file__).read_text(encoding='utf-8'))}
+              'candidate': globals().get('_candidate_sha') or digest(Path(candidate.__file__).read_text(encoding='utf-8')),
+              'corpus': globals().get('_corpus_sha') or digest(Path(corpus.__file__).read_text(encoding='utf-8'))}
     if a.prepare:
         common.require(a.kubectl is not None, 'Cần kubectl để render.')
         result = prepare(Path(__file__).resolve().parents[4], hashes, a.component, a.kubectl, a.evidence_dir, a.aws_cli, a.aws_profile, a.ca_bundle)

@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 
 import manage_ebs_csi_bootstrap as common
+import rag_corpus_compat as corpus
 
 ACCOUNT = '685623625363'
 REGION = 'ap-southeast-2'
@@ -111,3 +112,15 @@ def evidence(directory, root, aws_cli, profile, ca_bundle):
             'db': read('trivy-db-metadata.json'), 'ecr': check_ecr(aws_cli, profile, ca_bundle)}
     validate_scan(scan)
     return scan
+
+
+def validate_manifest(scan, manifest):
+    """Chặn lỗi tương thích thật trước rollout, kể cả scan bảo mật đã PASS."""
+    context = scan['publication']['plan']['binding']['source'].get('context', {})
+    common.require(context.get('datasets_raw/bidding_knowledge_corpus.jsonl', {}).get('sha256') == corpus.SOURCE_SHA and
+        manifest['recipe'].get('corpus_hash') == corpus.KB_SHA, 'Corpus image/KB ngoài phép chuyển xuống dòng đã review.')
+    report = json.loads(scan['report'])
+    packages = [p for r in report['Results'] if r.get('Class') == 'lang-pkgs' and r.get('Type') == 'python-pkg' for p in (r.get('Packages') or [])]
+    for name, version in manifest['recipe']['packages'].items():
+        found = [p.get('Version', '').split('+')[0] for p in packages if p.get('Name', '').lower().replace('_', '-') == name.lower().replace('_', '-')]
+        common.require(found == [version], 'Dependency image khác KB: ' + name)
