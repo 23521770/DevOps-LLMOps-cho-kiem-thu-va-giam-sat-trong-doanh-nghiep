@@ -11,6 +11,7 @@ import tempfile
 import yaml
 import stage_kb_bundle as stage
 import rag_api_candidate as candidate
+import rag_corpus_compat as corpus
 
 ROOT = Path(__file__).resolve().parents[4]
 SOURCES = ('gitops/apps/rag/base/kustomization.yaml', 'gitops/apps/rag/base/deployment.yaml',
@@ -50,7 +51,7 @@ def render(root, kubectl, files):
 def expected_config(previous=False):
     return {'ENVIRONMENT': 'dev', 'RELEASE_ID': candidate.PREVIOUS_RELEASE_ID if previous else candidate.RELEASE_ID, 'LLM_PROVIDER': 'mock',
         'LLM_MAX_TOKENS': '1024', 'AWS_REGION': 'us-east-1', 'BEDROCK_MODEL_ID': 'us.anthropic.claude-haiku-4-5-20251001-v1:0',
-        'CORPUS_PATH': '/app/datasets_raw/bidding_knowledge_corpus.jsonl', 'QDRANT_MODE': 'docker',
+        'CORPUS_PATH': '/app/datasets_raw/bidding_knowledge_corpus.jsonl' if previous else corpus.CORPUS_PATH, 'QDRANT_MODE': 'docker',
         'QDRANT_URL': 'http://qdrant:6333', 'QDRANT_COLLECTION': 'bidding_prototype_v2',
         'KB_MANIFEST_PATH': '/config/kb/kb-full.json', 'EMBEDDING_CACHE_PATH': '/cache/model',
         'EMBEDDING_DEVICE': 'cpu', 'EMBEDDING_BATCH_SIZE': '8', 'EMBEDDING_REVISION': '84f9d9ada0d1a3c37557398b9ae9fcedcdf40be0',
@@ -85,7 +86,22 @@ def validate(objects, files):
     pod['volumes'][0]['configMap']['name'] = kb['metadata']['name']
     require(deployment == desired, 'Deployment khác source/ref ConfigMap.')
     container = pod['containers'][0]
-    require(len(pod['containers']) == 1 and not pod.get('initContainers') and container['image'] == candidate.IMAGE and
+    init = pod.get('initContainers', [])
+    require(len(init) == 1 and init[0] == {'name': 'prepare-kb-corpus', 'image': candidate.IMAGE, 'imagePullPolicy': 'IfNotPresent',
+        'command': ['python', '-c'], 'args': [corpus.PROGRAM.rstrip('\n'), '/app/datasets_raw/bidding_knowledge_corpus.jsonl',
+        '/config/kb/kb-full.json', corpus.CORPUS_PATH],
+        'securityContext': {'allowPrivilegeEscalation': False, 'readOnlyRootFilesystem': True, 'capabilities': {'drop': ['ALL']}},
+        'resources': {'requests': {'cpu':'100m','memory':'128Mi','ephemeral-storage':'32Mi'},
+                      'limits': {'cpu':'1','memory':'256Mi','ephemeral-storage':'64Mi'}},
+        'volumeMounts': [{'name':'kb-manifest','mountPath':'/config/kb','readOnly':True},
+                        {'name':'runtime-corpus','mountPath':'/runtime-corpus'}]}, 'Init corpus khác code/hash/hardening đã review.')
+    require(pod['volumes'] == [{'name':'kb-manifest','configMap':{'name':kb['metadata']['name']}},
+        {'name':'model-cache','emptyDir':{'sizeLimit':'3Gi'}}, {'name':'tmp','emptyDir':{'sizeLimit':'512Mi'}},
+        {'name':'runtime-corpus','emptyDir':{'sizeLimit':'32Mi'}}] and
+        container['volumeMounts'] == [{'name':'kb-manifest','mountPath':'/config/kb','readOnly':True},
+        {'name':'model-cache','mountPath':'/cache'}, {'name':'tmp','mountPath':'/tmp'},
+        {'name':'runtime-corpus','mountPath':'/runtime-corpus','readOnly':True}], 'Volume corpus/KB ngoài phạm vi.')
+    require(len(pod['containers']) == 1 and container['image'] == candidate.IMAGE and
             pod['automountServiceAccountToken'] is False and pod['securityContext'] == {'runAsNonRoot': True, 'runAsUser': 1000,
                 'runAsGroup': 1000, 'fsGroup': 1000, 'seccompProfile': {'type': 'RuntimeDefault'}} and
             container['securityContext'] == {'allowPrivilegeEscalation': False, 'readOnlyRootFilesystem': True, 'capabilities': {'drop': ['ALL']}} and

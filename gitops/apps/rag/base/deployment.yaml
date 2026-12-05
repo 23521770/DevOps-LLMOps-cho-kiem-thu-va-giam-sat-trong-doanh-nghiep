@@ -28,6 +28,59 @@ spec:
         fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
+      initContainers:
+        - name: prepare-kb-corpus
+          image: 685623625363.dkr.ecr.ap-southeast-2.amazonaws.com/nt548-g5-rag-api@sha256:78218c02698b7a701e29a6638ebdc3a8229a0fe3f012e521148d2a0eee3c7b00
+          imagePullPolicy: IfNotPresent
+          command: [python, -c]
+          args:
+            - |-
+              import hashlib,json,os,sys,tempfile
+              from pathlib import Path
+              source,manifest,target=map(Path,sys.argv[1:4])
+              def require(ok,message):
+               if not ok:raise ValueError(message)
+              sha=lambda raw:hashlib.sha256(raw).hexdigest()
+              require(source.is_file() and 0<source.stat().st_size<=32*1024*1024,'Corpus source không hợp lệ')
+              data=json.loads(manifest.read_text(encoding='utf-8'))
+              require(data.get('schema_version')==1 and data.get('status')=='ready','KB manifest chưa ready')
+              expected=data.get('recipe',{}).get('corpus_hash')
+              require(isinstance(expected,str) and len(expected)==64,'Thiếu corpus hash của KB')
+              raw=source.read_bytes();lf=raw.replace(b'\r\n',b'\n')
+              variants=[('original',raw),('LF',lf),('CRLF',lf.replace(b'\n',b'\r\n'))]
+              matches=[(name,value) for name,value in variants if sha(value)==expected]
+              require(bool(matches),'Corpus khác nội dung KB; không sửa manifest hoặc bỏ qua hash')
+              mode,contents=matches[0]
+              rows=contents.decode('utf-8').splitlines()
+              require(len(rows)==data.get('documents') and all(isinstance(json.loads(row),dict) for row in rows),'Corpus JSONL/count khác KB')
+              require(target.is_absolute() and target.parent.is_dir() and not target.is_symlink(),'Output không hợp lệ')
+              if target.exists():
+               require(target.is_file() and sha(target.read_bytes())==expected,'Output đã có nội dung khác; không ghi đè')
+              else:
+               fd,name=tempfile.mkstemp(prefix='.corpus-',dir=target.parent)
+               try:
+                with os.fdopen(fd,'wb') as output:
+                 output.write(contents);output.flush();os.fsync(output.fileno())
+                try:os.link(name,target)
+                except FileExistsError:
+                 require(not target.is_symlink() and sha(target.read_bytes())==expected,'Output đổi đồng thời; không ghi đè')
+               finally:Path(name).unlink(missing_ok=True)
+              require(sha(target.read_bytes())==expected,'Corpus output sai hash')
+              print(json.dumps({'status':'KB_CORPUS_BYTES_READY','representation':mode,'corpus_sha256':expected,'documents':len(rows),'bytes':len(contents)},sort_keys=True))
+            - /app/datasets_raw/bidding_knowledge_corpus.jsonl
+            - /config/kb/kb-full.json
+            - /runtime-corpus/bidding_knowledge_corpus.jsonl
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            requests: {cpu: 100m, memory: 128Mi, ephemeral-storage: 32Mi}
+            limits: {cpu: "1", memory: 256Mi, ephemeral-storage: 64Mi}
+          volumeMounts:
+            - {name: kb-manifest, mountPath: /config/kb, readOnly: true}
+            - {name: runtime-corpus, mountPath: /runtime-corpus}
       containers:
         - name: rag-api
           image: 685623625363.dkr.ecr.ap-southeast-2.amazonaws.com/nt548-g5-rag-api@sha256:78218c02698b7a701e29a6638ebdc3a8229a0fe3f012e521148d2a0eee3c7b00
@@ -68,6 +121,7 @@ spec:
             - {name: kb-manifest, mountPath: /config/kb, readOnly: true}
             - {name: model-cache, mountPath: /cache}
             - {name: tmp, mountPath: /tmp}
+            - {name: runtime-corpus, mountPath: /runtime-corpus, readOnly: true}
       volumes:
         - name: kb-manifest
           configMap:
@@ -78,3 +132,6 @@ spec:
         - name: tmp
           emptyDir:
             sizeLimit: 512Mi
+        - name: runtime-corpus
+          emptyDir:
+            sizeLimit: 32Mi

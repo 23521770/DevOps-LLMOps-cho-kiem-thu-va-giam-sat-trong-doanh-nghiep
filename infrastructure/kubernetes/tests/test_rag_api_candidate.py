@@ -25,11 +25,11 @@ def scan_fixture():
     report = {'SchemaVersion': 2, 'ArtifactType': 'container_image', 'CreatedAt': now,
         'Metadata': {'ImageID': m.DOCKER_CONFIG, 'OS': {'Family': 'wolfi'}},
         'Results': [{'Class': 'os-pkgs', 'Type': 'wolfi', 'Packages': [{'Name': 'fixture-os'}]},
-                    {'Class': 'lang-pkgs', 'Type': 'python-pkg', 'Packages': [{'Name': 'fixture-python'}]}]}
+                    {'Class': 'lang-pkgs', 'Type': 'python-pkg', 'Packages': [{'Name': name, 'Version': version} for name,version in {'pyvi':'0.1.1','sentence-transformers':'6.0.0','transformers':'5.13.1','tokenizers':'0.22.2','torch':'2.10.0+cpu'}.items()]}]}
     artifact = {'source_commit': m.REVISION, 'config_digest': m.DOCKER_CONFIG, 'high_critical': 0,
-                'os_packages': 1, 'python_packages': 1, 'scanned_at': now, 'db_updated_at': now}
+                'os_packages': 1, 'python_packages': 5, 'scanned_at': now, 'db_updated_at': now}
     plan = {'schema_version': 1, 'inputs': {'candidate': m.REVISION, 'main': m.PUBLICATION_MAIN, 'image_kind': 'rag'},
-        'binding': {'image_kind': 'rag', 'source': {'candidate_commit': m.REVISION}, 'artifact': artifact,
+        'binding': {'image_kind': 'rag', 'source': {'candidate_commit': m.REVISION, 'context': {'datasets_raw/bidding_knowledge_corpus.jsonl': {'sha256':m.corpus.SOURCE_SHA}}}, 'artifact': artifact,
         'repository': m.IMAGE.split('@')[0], 'tag': 'rag-' + m.REVISION[:12],
         'oci': {'oci_manifest_digest': m.DIGEST, 'oci_config_digest': m.CONFIG}}}
     return seal({'publication': {'state': 'verified', 'plan': plan}, 'report': json.dumps(report),
@@ -43,6 +43,15 @@ class CandidateTests(unittest.TestCase):
 
     def test_valid_wolfi_and_python_inventory(self):
         self.validate(scan_fixture())
+
+    def test_recipe_dependencies_and_corpus_contract_are_checked_before_sync(self):
+        scan=scan_fixture()
+        manifest={'recipe':{'corpus_hash':m.corpus.KB_SHA,'packages':{'torch':'2.10.0','pyvi':'0.1.1'}}}
+        m.validate_manifest(scan,manifest)
+        manifest['recipe']['packages']['torch']='2.9.0'
+        with self.assertRaises(ValueError):m.validate_manifest(scan,manifest)
+        manifest['recipe']['packages']['torch']='2.10.0';manifest['recipe']['corpus_hash']=m.corpus.SOURCE_SHA
+        with self.assertRaises(ValueError):m.validate_manifest(scan,manifest)
 
     def test_wrong_kind_source_or_registry_is_rejected_even_with_matching_hash(self):
         for field, value in (('image_kind', 'frontend'), ('candidate', 'a' * 40), ('main', 'b' * 40)):

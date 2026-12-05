@@ -15,7 +15,7 @@ from test_rag_api_candidate import scan_fixture
 SCAN = scan_fixture()
 import manage_rag_api_gitops as m
 
-HASHES = {'helper': 'a' * 64, 'common': 'b' * 64, 'stage': 'c' * 64, 'oci': 'd' * 64, 'preview': 'e' * 64, 'candidate': 'f' * 64}
+HASHES = {'helper': 'a' * 64, 'common': 'b' * 64, 'stage': 'c' * 64, 'oci': 'd' * 64, 'preview': 'e' * 64, 'candidate': 'f' * 64, 'corpus': '0' * 64}
 
 
 def fixture(published=True):
@@ -82,10 +82,14 @@ def previous_workloads(runner, bundle):
     existing_workloads(runner, bundle)
     new_name = next(x['metadata']['name'] for x in bundle['resources'] if x['kind'] == 'ConfigMap' and x['metadata']['name'].startswith('rag-config-'))
     previous = runner.workloads.pop(('ConfigMap', new_name))
-    old_name = 'rag-config-987654321a'
+    old_name = 'rag-config-7gcfb2hb2b'
     previous['metadata'].update(name=old_name, uid='old-config', annotations={'argocd.argoproj.io/tracking-id': f'{m.APP}:/ConfigMap:rag-dev/{old_name}'})
     previous['data'] = m.preview.expected_config(previous=True)
     runner.workloads[('ConfigMap', old_name)] = previous
+    pod = runner.workloads[('Deployment.apps', 'rag-api')]['spec']['template']['spec']
+    pod.pop('initContainers')
+    pod['volumes'] = [v for v in pod['volumes'] if v['name'] != 'runtime-corpus']
+    pod['containers'][0]['volumeMounts'] = [v for v in pod['containers'][0]['volumeMounts'] if v['name'] != 'runtime-corpus']
     container = runner.workloads[('Deployment.apps', 'rag-api')]['spec']['template']['spec']['containers'][0]
     container.update(image=m.candidate.PREVIOUS_IMAGE, envFrom=[{'configMapRef': {'name': old_name}}])
     runner.objects[m.APP]['status']['resources'].append({'group': '', 'kind': 'ConfigMap', 'namespace': 'rag-dev', 'name': old_name})
@@ -106,10 +110,10 @@ class GitOpsTests(unittest.TestCase):
     def test_image_and_hashed_config_update_prunes_only_baseline_last(self):
         runner, bundle = Fake(), fixture(); bootstrap(runner, bundle); old = previous_workloads(runner, bundle)
         plan = call('sync', 'plan', bundle, runner)
-        self.assertEqual(plan['status'], 'WOULD_UPDATE_RAG_IMAGE_AND_CONFIG')
-        self.assertTrue(plan['prune']); self.assertEqual(plan['configmap_change']['changed_keys'], ['RELEASE_ID'])
+        self.assertEqual(plan['status'], 'WOULD_RECOVER_RAG_CORPUS_COMPATIBILITY')
+        self.assertTrue(plan['prune']); self.assertEqual(plan['configmap_change']['changed_keys'], ['CORPUS_PATH', 'RELEASE_ID'])
         self.assertEqual(len(plan['sync_resources']), 3)
-        self.assertEqual(plan['configmap_change']['prune'], old['metadata']['name'])
+        self.assertEqual(plan['configmap_change']['prune'], [old['metadata']['name']])
         self.assertFalse(any(x['kind'] in ('Service', 'PersistentVolumeClaim', 'Secret', 'Job') for x in plan['sync_resources']))
         result = call('sync', 'apply', bundle, runner, expected_source=plan['source_sha256'], expected_state=plan['cluster_state_sha256'])
         self.assertEqual(result['status'], 'RAG_API_SYNC_REQUESTED')
@@ -117,6 +121,23 @@ class GitOpsTests(unittest.TestCase):
         operation = json.loads(command[command.index('-p') + 1])[1]['value']['sync']
         self.assertTrue(operation['prune']); self.assertIn('PruneLast=true', operation['syncOptions'])
         self.assertEqual(operation['resources'], plan['sync_resources'])
+
+    def test_failed_first_rollout_recovers_without_replacing_data_or_image(self):
+        runner, bundle = Fake(), fixture(); bootstrap(runner, bundle); old = previous_workloads(runner, bundle)
+        failed = copy.deepcopy(old); name = 'rag-config-m5d4828dhk'
+        failed['metadata'].update(name=name, uid='failed-config', annotations={'argocd.argoproj.io/tracking-id':f'{m.APP}:/ConfigMap:rag-dev/{name}'})
+        failed['data'] = m.BASELINE_CONFIGS[name].copy()
+        runner.workloads[('ConfigMap',name)] = failed
+        dep=runner.workloads[('Deployment.apps','rag-api')];dep['status']['readyReplicas']=0
+        dep['spec']['template']['spec']['containers'][0].update(image=m.candidate.IMAGE,envFrom=[{'configMapRef':{'name':name}}])
+        runner.objects[m.APP]['status']['resources'].append({'group':'','kind':'ConfigMap','namespace':'rag-dev','name':name})
+        plan=call('sync','plan',bundle,runner)
+        self.assertEqual(plan['mode'],'RECOVER_CORPUS_COMPATIBILITY')
+        self.assertEqual(plan['configmap_change']['prune'],['rag-config-7gcfb2hb2b',name])
+        self.assertEqual(plan['configmap_change']['changed_keys'],['CORPUS_PATH'])
+        self.assertEqual(plan['previous_image'],m.candidate.IMAGE)
+        self.assertEqual(len(plan['sync_resources']),4);self.assertFalse(plan['new_pvc'])
+        self.assertFalse(any(x['kind'] in ('Job','Secret','PersistentVolumeClaim','Service') for x in plan['sync_resources']))
 
     def test_old_config_drift_foreign_owner_or_extra_inventory_never_prunes(self):
         for issue in ('data', 'owner', 'inventory', 'deployment'):
@@ -143,7 +164,7 @@ class GitOpsTests(unittest.TestCase):
         spec = runner.workloads[('Deployment.apps', 'rag-api')]['spec']; spec['progressDeadlineSeconds'] = 600
         pod = spec['template']['spec']; pod['dnsPolicy'] = 'ClusterFirst'
         pod['containers'][0]['startupProbe']['httpGet']['scheme'] = 'HTTP'
-        self.assertEqual(call('sync', 'plan', bundle, runner)['mode'], 'UPDATE_IMAGE_AND_CONFIG')
+        self.assertEqual(call('sync', 'plan', bundle, runner)['mode'], 'RECOVER_CORPUS_COMPATIBILITY')
         pod['containers'][0]['startupProbe']['httpGet']['scheme'] = 'HTTPS'
         with self.assertRaises(ValueError): call('sync', 'plan', bundle, runner)
 
@@ -152,7 +173,7 @@ class GitOpsTests(unittest.TestCase):
         task = next(t for t in play['tasks'] if t['name'] == 'Điều phối bootstrap hoặc Sync đúng Plan')
         code = task['ansible.builtin.command']['argv'][2]
         modules = {'common':'manage_ebs_csi_bootstrap', 'inspect':'inspect_kb_handoff', 'oci':'rag_image_proof',
-                   'stage':'stage_kb_bundle', 'candidate':'rag_api_candidate', 'preview':'preview_rag_api', 'helper':'manage_rag_api_gitops'}
+                   'stage':'stage_kb_bundle', 'corpus':'rag_corpus_compat', 'candidate':'rag_api_candidate', 'preview':'preview_rag_api', 'helper':'manage_rag_api_gitops'}
         sources = {key:(ROOT / ('infrastructure/kubernetes/ansible/scripts/' + name + '.py')).read_text(encoding='utf-8') for key,name in modules.items()}
         line = next(line for line in code.splitlines() if line.startswith('sources = '))
         code = code.replace(line, 'sources = ' + json.dumps(sources)).replace("'__name__': '__main__'", "'__name__': 'fixture_import_only'")
