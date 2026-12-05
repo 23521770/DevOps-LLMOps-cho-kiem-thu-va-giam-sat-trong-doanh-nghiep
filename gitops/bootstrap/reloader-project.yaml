@@ -1,0 +1,22 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: nt548-platform-reloader-dev
+  namespace: argocd
+  labels:
+    app.kubernetes.io/managed-by: nt548-bootstrap
+spec:
+  description: Reloader chỉ rag-dev; không cấp quyền cluster hoặc ghi Secret
+  sourceRepos:
+    - https://stakater.github.io/stakater-charts
+    - git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: rag-dev
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: '', kind: ServiceAccount}
+    - {group: apps, kind: Deployment}
+    - {group: rbac.authorization.k8s.io, kind: Role}
+    - {group: rbac.authorization.k8s.io, kind: RoleBinding}
+    - {group: networking.k8s.io, kind: NetworkPolicy}

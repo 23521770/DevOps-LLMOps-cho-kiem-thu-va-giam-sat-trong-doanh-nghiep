@@ -1,0 +1,48 @@
+# Chỉ quan sát Secret trong rag-dev; ConfigMap dùng hash Kustomize.
+fullnameOverride: nt548-reloader-dev
+image:
+  repository: ghcr.io/stakater/reloader
+  tag: v1.4.25
+  digest: sha256:790c567fb89e65022f26da2591497c6ead74ba439ec1022a1d64e3bba45bca55
+  pullPolicy: IfNotPresent
+reloader:
+  watchGlobally: false
+  namespaces: []
+  autoReloadAll: false
+  ignoreSecrets: false
+  ignoreConfigMaps: true
+  ignoreJobs: true
+  ignoreCronJobs: true
+  reloadOnCreate: false
+  reloadOnDelete: false
+  syncAfterRestart: false
+  reloadStrategy: annotations
+  logFormat: json
+  logLevel: info
+  enableHA: false
+  enablePProf: false
+  enableCSIIntegration: false
+  readOnlyRootFileSystem: true
+  # RBAC riêng tránh quyền ghi mọi Deployment/StatefulSet/Job của chart mặc định.
+  rbac:
+    enabled: false
+  serviceAccount:
+    create: true
+    name: nt548-reloader-dev
+  deployment:
+    replicas: 1
+    revisionHistoryLimit: 2
+    securityContext:
+      runAsNonRoot: true
+      runAsUser: 65534
+      seccompProfile: {type: RuntimeDefault}
+    containerSecurityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities: {drop: [ALL]}
+    resources:
+      requests: {cpu: 20m, memory: 64Mi}
+      limits: {cpu: 200m, memory: 256Mi}
+    gomaxprocsOverride: '1'
+  serviceMonitor: {enabled: false}
+  podMonitor: {enabled: false}

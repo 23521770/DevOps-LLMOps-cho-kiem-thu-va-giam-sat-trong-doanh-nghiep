@@ -1,0 +1,24 @@
+{
+  "chart": {
+    "name": "reloader",
+    "version": "2.2.21",
+    "appVersion": "v1.4.25",
+    "repository": "https://stakater.github.io/stakater-charts",
+    "url": "https://stakater.github.io/stakater-charts/reloader-2.2.21.tgz",
+    "sha256": "b2582810fd6b0e663d6a15097cde8f4e2c9208da759f1a09352ed077284489e4"
+  },
+  "helm": {
+    "version": "3.20.0",
+    "url": "https://get.helm.sh/helm-v3.20.0-linux-amd64.tar.gz",
+    "sha256": "dbb4c8fc8e19d159d1a63dda8db655f9ffa4aac1b9a6b188b34a40957119b286"
+  },
+  "releaseName": "nt548-reloader-dev",
+  "namespace": "rag-dev",
+  "kubernetesVersion": "1.36.5",
+  "image": {
+    "repository": "ghcr.io/stakater/reloader",
+    "tag": "v1.4.25",
+    "digest": "sha256:790c567fb89e65022f26da2591497c6ead74ba439ec1022a1d64e3bba45bca55",
+    "platform": "linux/amd64"
+  }
+}

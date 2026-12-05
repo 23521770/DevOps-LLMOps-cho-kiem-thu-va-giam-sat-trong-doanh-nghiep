@@ -1,0 +1,19 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nt548-reloader-dev-api-only
+  namespace: rag-dev
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: nt548-reloader-dev
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  # Service VIP và endpoint thật; kiểm lại khi foundation/control-plane đổi.
+  egress:
+    - to:
+        - ipBlock: {cidr: 10.96.0.1/32}
+      ports: [{protocol: TCP, port: 443}]
+    - to:
+        - ipBlock: {cidr: 10.50.0.98/32}
+      ports: [{protocol: TCP, port: 6443}]

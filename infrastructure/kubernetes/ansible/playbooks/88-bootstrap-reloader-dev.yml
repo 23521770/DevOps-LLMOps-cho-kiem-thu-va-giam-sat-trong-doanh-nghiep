@@ -1,0 +1,81 @@
+---
+# Chỉ bootstrap Project/Application; cài chart và đổi RAG là các Plan riêng.
+- import_playbook: 00-preflight.yml
+
+- name: Plan, Apply hoặc Verify bootstrap Reloader cho rag-dev
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  vars:
+    reloader_action: plan
+    reloader_expected_source_sha: ''
+    reloader_expected_state_sha: ''
+    reloader_artifact_dir: "{{ lookup('env', 'HOME') }}/.local/share/nt548/reloader-chart-preview"
+    reloader_ca_bundle: ''
+    reloader_helper: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/manage_reloader_bootstrap.py', rstrip=False) }}"
+    reloader_preview: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/preview_reloader_chart.py', rstrip=False) }}"
+    reloader_common: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/manage_ebs_csi_bootstrap.py', rstrip=False) }}"
+  tasks:
+    - name: Chặn sai action hoặc thiếu hash từ Plan
+      ansible.builtin.assert:
+        that:
+          - not ansible_check_mode
+          - groups['control_plane'] | length == 1
+          - reloader_action in ['plan', 'apply', 'verify']
+          - reloader_action != 'apply' or reloader_expected_source_sha is match('^[a-f0-9]{64}$')
+          - reloader_action != 'apply' or reloader_expected_state_sha is match('^[a-f0-9]{64}$')
+        quiet: true
+
+    - name: Kiểm chart pin, render, quyền và source main trên laptop
+      ansible.builtin.command:
+        argv: "{{ [ansible_playbook_python, playbook_dir + '/../scripts/manage_reloader_bootstrap.py', '--prepare', '--artifact-dir', reloader_artifact_dir] + (['--ca-bundle', reloader_ca_bundle] if reloader_ca_bundle | length > 0 else []) }}"
+      delegate_to: localhost
+      become: false
+      changed_when: false
+      failed_when: false
+      register: reloader_bundle
+      no_log: true
+
+    - name: Dừng nếu chart hoặc source không đạt
+      ansible.builtin.assert:
+        that: reloader_bundle.rc == 0
+        fail_msg: "{{ (reloader_bundle.stdout | default('{}', true) | from_json).message | default('Không chuẩn bị được source Reloader.') }}"
+        quiet: true
+
+    - name: Bootstrap qua control plane, không Sync workload
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - |
+            import hashlib, sys, types
+            sources = {{ {'common': reloader_common, 'preview': reloader_preview, 'helper': reloader_helper} | to_json }}
+            for module_name, key in [('manage_ebs_csi_bootstrap', 'common'), ('preview_reloader_chart', 'preview')]:
+                module = types.ModuleType(module_name)
+                module.__file__ = '/tmp/nt548/a/b/c/d/' + module_name + '.py'
+                exec(sources[key], module.__dict__)
+                sys.modules[module_name] = module
+            sha = lambda value: hashlib.sha256(value.replace('\r\n', '\n').encode()).hexdigest()
+            exec(sources['helper'], {'__name__': '__main__', '__file__': '/tmp/manage_reloader_bootstrap.py', '_helper_sha': sha(sources['helper']), '_preview_sha': sha(sources['preview']), '_common_sha': sha(sources['common'])})
+          - --action
+          - '{{ reloader_action }}'
+          - --expected-source-sha
+          - '{{ reloader_expected_source_sha }}'
+          - --expected-state-sha
+          - '{{ reloader_expected_state_sha }}'
+        stdin: '{{ reloader_bundle.stdout }}'
+      changed_when: "(reloader_result.stdout | default('{}', true) | from_json).changed | default(false)"
+      failed_when: false
+      register: reloader_result
+      no_log: true
+
+    - name: Báo metadata Plan hoặc kết quả
+      ansible.builtin.debug:
+        msg: "{{ reloader_result.stdout | default('{}', true) | from_json }}"
+
+    - name: Dừng khi chưa xác minh được bootstrap
+      ansible.builtin.assert:
+        that: reloader_result.rc == 0
+        fail_msg: 'Đối soát source, owner và objects đã ghi; không force, tự retry hoặc Sync.'
+        quiet: true

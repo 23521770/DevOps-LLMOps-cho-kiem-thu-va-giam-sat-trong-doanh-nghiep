@@ -1426,3 +1426,37 @@ ansible-playbook infrastructure/kubernetes/ansible/playbooks/87-sync-frontend.ym
 Helper chỉ gửi operation vào Argo Application có kiểm resourceVersion; không patch trực tiếp Deployment. Timeout/`FRONTEND_SYNC_UNCERTAIN` cần đọc lại Argo, không lặp request mù. Sau Sync, chạy lại cùng playbook với `frontend_sync_action=verify` và cùng evidence/CA. Verify kiểm image, runtime, owner và Argo Synced/Healthy; smoke HTTP/proxy RAG mock bằng `smoke_frontend_dev.py` là bước riêng. Nhiều replica/default rolling update không tự bảo đảm zero downtime; chưa có smoke thì chưa nghiệm thu ứng dụng.
 
 Fixture local: `python3 -m unittest discover -s infrastructure/kubernetes/tests -p 'test_*frontend*.py' -v`. Chỉ syntax/render/fixture đạt không thay bằng chứng Sync/HTTP thật.
+
+## Reloader dev: bootstrap trước khi thử xoay Secret
+
+**Owner:** Phúc vận hành/GitOps; Lân/Vân review quyền, Phú xác nhận provider. Đây là phần tiếp theo của P1/SEC-02: thử đổi **giá trị giả** qua Secrets Manager → ESO → Secret → Pod mới trước khi dùng key Bedrock thật. Trạng thái thực theo [checklist](../../docs/evidence/README.md); source không đồng nghĩa controller đã cài hoặc rotation đã đạt.
+
+Source Helm ở `gitops/platform/reloader/`: chart upstream **2.2.21**, app **v1.4.25**, archive SHA-256 và image **linux/amd64 digest** được pin trong `chart-source.json`/`values.yaml`. `preview_reloader_chart.py` tải Helm/chart qua HTTPS, xác minh checksum/binary, lint/render trong cache Linux home ngoài Git, không dùng kubeconfig thật. Chart sinh ServiceAccount và Deployment; Kustomize `access/` sinh Role, RoleBinding và NetworkPolicy. Tổng cộng năm object namespaced; AppProject không cho tài nguyên cluster. [Release upstream](https://github.com/stakater/Reloader/releases/tag/chart-v2.2.21), [values của bản pin](https://github.com/stakater/Reloader/blob/chart-v2.2.21/deployments/kubernetes/chart/reloader/values.yaml).
+
+Controller chỉ xem Secret trong `rag-dev`, bỏ qua ConfigMap, Job/CronJob, không auto-reload mọi workload hoặc xử lý create/delete. Strategy `annotations` dành cho Deployment thường. RBAC riêng chỉ cho patch/update Deployment **`rag-api`**, không ghi Secret, không sửa frontend/Qdrant/Job hoặc đọc môi trường khác. Tuy nhiên informer vẫn cần get/list/watch Secret **trong cả namespace rag-dev**; đây không phải quyền đọc duy nhất một Secret. Reloader có quyền get/list các loại workload để tìm tham chiếu, tạo/patch Event, get/update đúng ConfigMap runtime `reloader-meta-info` và create ConfigMap trong namespace. RBAC không giới hạn tên khi create; ConfigMap metadata này do Reloader tạo, không thêm vào desired state Argo. RBAC patch không giới hạn được từng field của Deployment: giới hạn annotation là hợp đồng controller cần kiểm, không phải cưỡng chế theo field. NetworkPolicy chỉ cho Pod controller tới Kubernetes API VIP `10.96.0.1:443` và endpoint `10.50.0.98:6443`; preflight dừng nếu các địa chỉ đổi. Chưa dùng label selector để tuyên bố RBAC đọc Secret bị thu hẹp theo tên.
+
+Từ gốc checkout trên **Ubuntu WSL**, dùng Ansible venv, inventory/SSH đã xác minh. Có thể preview riêng:
+
+```bash
+python3 infrastructure/kubernetes/ansible/scripts/preview_reloader_chart.py
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/88-bootstrap-reloader-dev.yml
+```
+
+Preview trả `RELOADER_CHART_PREVIEW_OK`; có thể truyền `--ca-bundle` và `--artifact-dir` để dùng CA/cache riêng. Playbook mặc định `reloader_action=plan`, kiểm ba node/UID cụm Sydney, source/render, owner, API endpoint và server dry-run; trả `RELOADER_BOOTSTRAP_PLAN`, `changed=0`, chỉ CREATE/UPDATE/NO_CHANGE AppProject `nt548-platform-reloader-dev` và Application `platform-reloader-dev`. Khi source chưa ở remote main, Plan là draft có `published=false`; phải review/publish rồi Plan lại trước Apply. Không tự thêm route `ops.ps1` cho playbook WSL.
+
+Sau khi source đã merge và người vận hành duyệt **Plan mới**, dùng hai SHA từ Plan, chạy riêng:
+
+```bash
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/88-bootstrap-reloader-dev.yml \
+  -e reloader_action=apply \
+  -e "reloader_expected_source_sha=$RELOADER_SOURCE_SHA" \
+  -e "reloader_expected_state_sha=$RELOADER_STATE_SHA"
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/88-bootstrap-reloader-dev.yml \
+  -e reloader_action=verify
+```
+
+Các lần chạy dùng cùng inventory/inputs. Nếu cần CA/cache riêng, thêm `-e "reloader_ca_bundle=$CA_BUNDLE"` và `-e "reloader_artifact_dir=$RELOADER_CACHE"`. Exit 0 khi action đạt, 2 khi input/source/owner/prerequisite lỗi, 1 khi Apply có thể đã ghi một phần. Không dùng `--check`/`--limit` để bỏ preflight. Apply chỉ tạo/cập nhật **hai object bootstrap**, không Sync chart và không restart RAG. Verify chỉ xác nhận hai object khớp source; chưa nghiệm thu controller, quyền hiệu lực, network hoặc Secret rotation. Sau timeout/partial apply, giữ log và đối soát objects rồi Plan lại; không tự retry, force, rollback hoặc xóa.
+
+Trước Sync cần quét đúng digest bằng Trivy và review báo cáo còn hạn, thêm quy trình Sync/Verify qua Argo cùng kiểm quyền thực (được patch rag-api, bị chặn workload/môi trường khác). Trước khi opt-in RAG cần source/ref Secret, narrow ignore đúng annotation `/spec/template/metadata/annotations/reloader.stakater.com~1last-reloaded-from` trên duy nhất Deployment RAG và `RespectIgnoreDifferences`, cập nhật guard tương ứng; kiểm self-heal không gây vòng lặp. **Đợt bootstrap này chưa sửa Application/Deployment RAG, chưa gắn Secret vào container và chưa thêm ignore.** Sau đó mới thử rotation bằng giá trị giả, readiness/Argo stable và phục hồi nguồn. Không thay giá trị giả thành key thật hoặc gọi Bedrock chỉ vì bootstrap/controller khỏe. Cần phối hợp Phú trước khi dùng key thật và duyệt smoke có ngân sách riêng; 50 USD không phải hard cap do ESO/Reloader cung cấp. [Argo diffing](https://argo-cd.readthedocs.io/en/stable/user-guide/diffing/).
+
+Kiểm offline: `python3 -m unittest discover -s infrastructure/kubernetes/tests -p test_reloader_bootstrap.py -v`. Fixture chặn sai cluster/node/API endpoint, owner/operation, source chưa publish/hash đổi, mở rộng quyền, race/partial apply và replay Plan cũ; loader Ansible được chạy bằng kubectl giả. Không dùng kết quả này thay phép thử controller hoặc rotation trên cụm thật.
