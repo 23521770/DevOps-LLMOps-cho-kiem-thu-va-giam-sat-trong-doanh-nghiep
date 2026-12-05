@@ -30,7 +30,8 @@ def read_json(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def image_proof(archive):
+def image_proof(archive, *, expected_command=None, max_unpacked_layer=1024**3):
+    expected_command = ["nginx", "-g", "daemon off;"] if expected_command is None else expected_command
     require(archive.is_file() and not archive.is_symlink(), "Archive không hợp lệ.")
     with tarfile.open(archive, "r:") as tar:
         entries = tar.getmembers()
@@ -59,8 +60,8 @@ def image_proof(archive):
         require(config_name == "blobs/sha256/" + config_digest[7:], "Hash config không khớp.")
         config = json.loads(config_data)
         require(config.get("os") == "linux" and config.get("architecture") == "amd64"
-                and (config.get("config") or {}).get("Cmd") == ["nginx", "-g", "daemon off;"],
-                "Platform hoặc command frontend không đúng.")
+                and (config.get("config") or {}).get("Cmd") == expected_command,
+                "Platform hoặc command image không đúng.")
         layers = image.get("Layers")
         diff_ids = (config.get("rootfs") or {}).get("diff_ids")
         require(isinstance(layers, list) and 1 <= len(layers) <= 100
@@ -80,7 +81,7 @@ def image_proof(archive):
             size = 0
             for block in iter(lambda: data.read(1024 * 1024), b""):
                 size += len(block)
-                require(size <= 1024 * 1024 * 1024, "Layer sau giải nén quá lớn.")
+                require(size <= max_unpacked_layer, "Layer sau giải nén quá lớn.")
                 h.update(block)
             require("sha256:" + h.hexdigest() == expected, "Layer không khớp config.")
     return {"config_digest": config_digest, "archive_sha256": BUILD.checksum(archive), "layers": len(layers)}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Chuẩn bị OCI từ artifact frontend đã quét; không gọi AWS hay push."""
+"""Chuẩn bị OCI từ artifact frontend/RAG đã quét; không gọi AWS hay push."""
 import argparse
 from datetime import datetime, timezone
 import gzip
@@ -56,7 +56,7 @@ def docker_config(path):
         return unique_json(raw)
 
 
-def check_oci(path, expected_config):
+def check_oci(path, expected_config, *, max_unpacked_layer=1024**3):
     require(path.is_file() and not path.is_symlink(), "OCI archive không hợp lệ.")
     with tarfile.open(path, "r:") as tar:
         entries = tar.getmembers()
@@ -117,7 +117,7 @@ def check_oci(path, expected_config):
             size = 0
             for block in iter(lambda: data.read(1024 * 1024), b""):
                 size += len(block)
-                require(size <= 1024 * 1024 * 1024, "Layer giải nén quá lớn.")
+                require(size <= max_unpacked_layer, "Layer giải nén quá lớn.")
                 h.update(block)
             require("sha256:" + h.hexdigest() == expected, "Diff ID OCI không khớp.")
     return {"oci_manifest_digest": desc["digest"], "oci_config_digest": config_desc["digest"],
@@ -140,13 +140,20 @@ def check_tool():
     return path
 
 
-def prepare(run_dir, output_root, expected_commit):
+def prepare(run_dir, output_root, expected_commit, *, image_kind="frontend"):
+    require(image_kind in ("frontend", "rag"), "Loại image không hỗ trợ.")
+    verify = PROOF.verify
+    if image_kind == "rag":
+        spec = importlib.util.spec_from_file_location("rag_candidate", HERE / "verify-rag-candidate.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        verify = module.verify
     require(os.geteuid() != 0, "Chạy bằng user Jenkins, không chạy root.")
     require(output_root.is_absolute() and output_root.is_dir() and not output_root.is_symlink()
             and output_root.stat().st_uid == os.geteuid() and output_root.stat().st_mode & 0o077 == 0
             and not output_root.resolve().is_relative_to(HERE.parent.resolve()),
             "Output root cần là thư mục riêng thuộc user chạy.")
-    source = PROOF.verify(run_dir, expected_commit)
+    source = verify(run_dir, expected_commit)
     image = run_dir / "image.tar"
     source_config = docker_config(image)
     tool = check_tool()
@@ -155,16 +162,16 @@ def prepare(run_dir, output_root, expected_commit):
     try:
         candidate = created / "image.oci.tar"
         cmd = [str(tool), "copy", "--format", "oci", "--quiet",
-               "docker-archive:" + str(image), "oci-archive:" + str(candidate) + ":frontend"]
+               "docker-archive:" + str(image), "oci-archive:" + str(candidate) + ":" + image_kind]
         result = subprocess.run(cmd, env=safe_env(), capture_output=True, text=True, timeout=300, check=False)
         require(result.returncode == 0, "Skopeo convert thất bại; không dùng artifact.")
         require(candidate.is_file() and not candidate.is_symlink(), "Skopeo không tạo file OCI hợp lệ.")
         candidate.chmod(0o600)
-        converted = check_oci(candidate, source_config)
-        after = PROOF.verify(run_dir, expected_commit)
+        converted = check_oci(candidate, source_config, max_unpacked_layer=(2 if image_kind == "rag" else 1) * 1024**3)
+        after = verify(run_dir, expected_commit)
         fields = ("archive_sha256", "config_digest", "summary_sha256", "report_sha256", "db_metadata_sha256")
         require(all(source[k] == after[k] for k in fields), "Nguồn hoặc report đã đổi khi chuyển đổi.")
-        receipt = {"status": "FRONTEND_OCI_PREPARED", "source_commit": expected_commit,
+        receipt = {"status": image_kind.upper() + "_OCI_PREPARED", "source_commit": expected_commit,
                    "source_run_dir": str(run_dir), "high_critical": 0,
                    "source_archive_sha256": source["archive_sha256"],
                    "source_config_digest": source["config_digest"], "summary_sha256": source["summary_sha256"],
@@ -174,6 +181,10 @@ def prepare(run_dir, output_root, expected_commit):
                    "prepared_at": datetime.now(timezone.utc).isoformat(), "skopeo_version": "1.13.3",
                    "config_content_equal": True, "aws_called": False, "pushed": False,
                    "jenkins_success_verified": False, "candidate_dir": str(created)}
+        if image_kind == "rag":
+            require(source["source_manifest_sha256"] == after["source_manifest_sha256"], "Source manifest đã đổi.")
+            receipt.update(image_kind="rag", source_manifest_sha256=source["source_manifest_sha256"],
+                           runtime_smoke_verified=False, quality_verified=False, model_called=False)
         receipt_path = created / "proof.json"
         receipt_path.write_text(json.dumps(receipt, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
                                 encoding="utf-8")
@@ -189,15 +200,16 @@ def main():
     parser.add_argument("--run-dir", required=True)
     parser.add_argument("--output-root", required=True)
     parser.add_argument("--expected-commit", required=True)
+    parser.add_argument("--image-kind", choices=("frontend", "rag"), default="frontend")
     args = parser.parse_args()
     old = os.umask(0o077)
     try:
-        result = prepare(Path(args.run_dir), Path(args.output_root), args.expected_commit)
+        result = prepare(Path(args.run_dir), Path(args.output_root), args.expected_commit, image_kind=args.image_kind)
         print(json.dumps(result, ensure_ascii=False, sort_keys=True))
         return 0
     except (OSError, ValueError, KeyError, TypeError, AttributeError, EOFError,
             subprocess.SubprocessError, tarfile.TarError) as error:
-        print(json.dumps({"status": "FRONTEND_OCI_PREPARE_ERROR", "error": str(error)}, ensure_ascii=False),
+        print(json.dumps({"status": args.image_kind.upper() + "_OCI_PREPARE_ERROR", "error": str(error)}, ensure_ascii=False),
               file=sys.stderr)
         return 1
     finally:
