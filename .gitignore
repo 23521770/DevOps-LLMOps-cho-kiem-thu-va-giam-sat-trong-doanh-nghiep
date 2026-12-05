@@ -7,6 +7,8 @@ dist/
 .env
 # Bản patch handoff nằm ngoài repo; bỏ qua nếu được chép vào workspace.
 /modified-files.patch
+# Metadata không bí mật của từng build Jenkins; receipt publish thật ở ngoài checkout.
+/.ci-frontend-publication/
 # Giữ cấu hình có secret ngoài Git; mẫu điền thông tin vẫn được theo dõi.
 .env.*
 !.env.example

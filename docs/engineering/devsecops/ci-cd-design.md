@@ -148,6 +148,15 @@ Serialize promotion theo env; compare expected current Git revision, revalidate 
 
 Rollback qua Git về bộ image/config/KB tốt của env đích, không rebuild; dữ liệu/migration/retention phải tương thích. Verify query/version/trace/SLI theo env và timeline. Revert manifest không tự restore PVC/etcd; self-heal không sửa hallucination/data corruption.
 
+<a id="jenkins-source-layout"></a>
+## Source Jenkins đang triển khai trong lab
+
+Theo quyết định Jenkins của nhóm, pipeline kiểm tra ở `Jenkinsfile`/`ci/`; cấu hình agent và Terraform CI ở `infrastructure/jenkins/`, `infrastructure/terraform/enviroment/ci/`; controller/JCasC ở `gitops/platform/jenkins/`. Các tên workflow candidate/promotion ở phần thiết kế trên chưa đồng nghĩa đã được tạo hoặc chạy. Không dựng đồng thời một publisher GitHub Actions và một publisher Jenkins cho cùng candidate.
+
+Luồng frontend trong source J4 là test → build/scan → Plan ECR → input duyệt → publish → Verify; mặc định publish tắt. Chỉ trusted main và EC2 role đúng repo. Source/Plan SHA được giữ qua bước duyệt, refresh SCM trước Apply; final job `SUCCESS` được kiểm riêng trước GitOps. Argo tiếp tục nhận manifest đã review, Jenkins không có quyền sửa live workload. Hướng dẫn, timeout/rerun và giới hạn tại [runbook Jenkins](../../../infrastructure/jenkins/README.md#99-publish-frontend-trong-job-jenkins).
+
+Source mới/DSL hợp lệ không phải bằng chứng publish trong Jenkins đã chạy. Agent vẫn dùng chung Unix user/instance role; chưa có isolation cho PR không tin cậy hoặc attestation. CI-02 và J5 vẫn mở cho RAG candidate/evaluation, identity tách biệt, promotion và enforcement staging/production; không tạo ba pipeline build theo ba app env. Trạng thái vận hành dùng [checklist chung](../../evidence/README.md).
+
 ## 7. Bàn giao và nghiệm thu
 
 | Owner | Bàn giao | Acceptance |
