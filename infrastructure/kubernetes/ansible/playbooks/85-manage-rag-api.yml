@@ -13,15 +13,17 @@
     rag_expected_source_sha: ''
     rag_expected_state_sha: ''
     rag_local_kubectl: '/mnt/c/Program Files/Docker/Docker/resources/bin/kubectl.exe'
-    rag_trivy_report: ''
-    rag_oci_proof: ''
-    rag_trivy_db_metadata: ''
+    rag_publication_evidence: ''
+    rag_aws_cli: '/mnt/c/Program Files/Amazon/AWSCLIV2/aws.exe'
+    rag_aws_profile: nt548-new
+    rag_ca_bundle: ''
     rag_helper: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/manage_rag_api_gitops.py', rstrip=False) }}"
     rag_common: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/manage_ebs_csi_bootstrap.py', rstrip=False) }}"
     rag_inspect: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/inspect_kb_handoff.py', rstrip=False) }}"
     rag_oci: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/rag_image_proof.py', rstrip=False) }}"
     rag_stage: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/stage_kb_bundle.py', rstrip=False) }}"
     rag_preview: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/preview_rag_api.py', rstrip=False) }}"
+    rag_candidate: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/rag_api_candidate.py', rstrip=False) }}"
   tasks:
     - name: Chặn sai action, thiếu hash hoặc check mode
       ansible.builtin.assert:
@@ -32,12 +34,13 @@
           - rag_api_action in ['plan', 'apply', 'verify']
           - rag_api_action != 'apply' or rag_expected_source_sha is match('^[a-f0-9]{64}$')
           - rag_api_action != 'apply' or rag_expected_state_sha is match('^[a-f0-9]{64}$')
-          - rag_api_component != 'sync' or rag_trivy_report | length > 0
+          - rag_api_component != 'sync' or rag_publication_evidence | length > 0
+          - rag_api_component != 'sync' or rag_ca_bundle | length > 0
         quiet: true
 
-    - name: Render và đối chiếu source, report Trivy nếu Sync
+    - name: Render và đối chiếu source, publication/Trivy/ECR nếu Sync
       ansible.builtin.command:
-        argv: "{{ [ansible_playbook_python, playbook_dir + '/../scripts/manage_rag_api_gitops.py', '--prepare', '--component', rag_api_component, '--kubectl', rag_local_kubectl] + (['--trivy-report', rag_trivy_report] if rag_api_component == 'sync' else []) + (['--oci-proof', rag_oci_proof] if rag_api_component == 'sync' and rag_oci_proof | length > 0 else []) + (['--trivy-db-metadata', rag_trivy_db_metadata] if rag_api_component == 'sync' and rag_trivy_db_metadata | length > 0 else []) }}"
+        argv: "{{ [ansible_playbook_python, playbook_dir + '/../scripts/manage_rag_api_gitops.py', '--prepare', '--component', rag_api_component, '--kubectl', rag_local_kubectl] + (['--evidence-dir', rag_publication_evidence, '--aws-cli', rag_aws_cli, '--aws-profile', rag_aws_profile, '--ca-bundle', rag_ca_bundle] if rag_api_component == 'sync' else []) }}"
       delegate_to: localhost
       become: false
       register: rag_bundle
@@ -58,14 +61,14 @@
           - -c
           - |
             import hashlib, sys, types
-            sources = {{ {'common': rag_common, 'inspect': rag_inspect, 'oci': rag_oci, 'stage': rag_stage, 'preview': rag_preview, 'helper': rag_helper} | to_json }}
-            for name, key in [('manage_ebs_csi_bootstrap', 'common'), ('inspect_kb_handoff', 'inspect'), ('rag_image_proof', 'oci'), ('stage_kb_bundle', 'stage'), ('preview_rag_api', 'preview')]:
+            sources = {{ {'common': rag_common, 'inspect': rag_inspect, 'oci': rag_oci, 'stage': rag_stage, 'candidate': rag_candidate, 'preview': rag_preview, 'helper': rag_helper} | to_json }}
+            for name, key in [('manage_ebs_csi_bootstrap', 'common'), ('inspect_kb_handoff', 'inspect'), ('rag_image_proof', 'oci'), ('stage_kb_bundle', 'stage'), ('rag_api_candidate', 'candidate'), ('preview_rag_api', 'preview')]:
                 module = types.ModuleType(name)
                 module.__file__ = '/tmp/nt548/a/b/c/d/' + name + '.py'
                 exec(sources[key], module.__dict__)
                 sys.modules[name] = module
             sha = lambda x: hashlib.sha256(x.replace('\r\n', '\n').encode()).hexdigest()
-            exec(sources['helper'], {'__name__': '__main__', '_common_sha': sha(sources['common']), '_oci_sha': sha(sources['oci']), '_stage_sha': sha(sources['stage']), '_preview_sha': sha(sources['preview']), '_helper_sha': sha(sources['helper'])})
+            exec(sources['helper'], {'__name__': '__main__', '_common_sha': sha(sources['common']), '_oci_sha': sha(sources['oci']), '_stage_sha': sha(sources['stage']), '_candidate_sha': sha(sources['candidate']), '_preview_sha': sha(sources['preview']), '_helper_sha': sha(sources['helper'])})
           - --component
           - '{{ rag_api_component }}'
           - --action

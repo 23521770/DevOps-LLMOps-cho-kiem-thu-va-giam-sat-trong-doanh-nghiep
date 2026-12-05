@@ -34,6 +34,25 @@ class FetchTests(unittest.TestCase):
                    self.run + '/trivy.json': self.report, self.run + '/trivy-db-version.json': self.db}
         return replies[path]
 
+    def test_rag_requires_explicit_kind_and_private_rag_namespace(self):
+        self.args.image_kind = 'rag'
+        self.args.remote_receipt = '/var/lib/jenkins-agent/rag-publish-reviewed-fixture/publish-plan.json'
+        self.run = '/var/lib/jenkins-agent/rag-image-reviews/run-fixture'
+        self.receipt['plan']['inputs'].update(run_dir=self.run, image_kind='rag')
+        self.receipt['plan']['binding']['image_kind'] = 'rag'
+        self.args.plan_sha = self.receipt['plan_sha256'] = m.plan_hash(self.receipt['plan'])
+        with mock.patch.object(m, 'read_remote', side_effect=self.read):
+            result = m.fetch(self.args)
+        self.assertEqual(result['status'], 'RAG_PUBLICATION_EVIDENCE_FETCHED')
+
+    def test_cross_kind_receipt_is_rejected_before_report_reads(self):
+        self.args.image_kind = 'rag'
+        self.args.remote_receipt = '/var/lib/jenkins-agent/rag-publish-reviewed-fixture/publish-plan.json'
+        with mock.patch.object(m, 'read_remote', side_effect=self.read) as read:
+            with self.assertRaises(ValueError): m.fetch(self.args)
+            self.assertEqual(read.call_count, 1)
+        self.assertFalse(Path(self.args.output).exists())
+
     def test_three_private_files_match_receipt(self):
         with mock.patch.object(m, 'read_remote', side_effect=self.read):
             result = m.fetch(self.args)

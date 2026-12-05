@@ -7,6 +7,7 @@ import subprocess
 import sys
 
 import stage_kb_bundle as stage
+import rag_api_candidate as candidate
 
 
 def require(ok, message):
@@ -16,9 +17,9 @@ def require(ok, message):
 def validate_response(data):
     require(data.get('ready', {}).get('status') == 'ready' and data['ready'].get('snapshot_id') == stage.SNAPSHOT, 'Readiness sai snapshot.')
     version, result = data.get('version', {}), data.get('result', {})
-    require(version.get('environment') == 'dev' and version.get('model_version') == 'mock' and version.get('snapshot_id') == stage.SNAPSHOT, 'Version/provider sai.')
+    require(version.get('environment') == 'dev' and version.get('model_version') == 'mock' and version.get('snapshot_id') == stage.SNAPSHOT and version.get('release_id') == candidate.RELEASE_ID, 'Version/provider/release sai.')
     require(result.get('status') == 'DEMO_MOCK' and result.get('snapshot_id') == stage.SNAPSHOT and type(result.get('contexts')) is int and result['contexts'] > 0 and type(result.get('sources')) is int and result['sources'] > 0, 'Retrieval mock chưa đạt.')
-    return {'status': 'RAG_API_SMOKE_OK', 'snapshot_id': stage.SNAPSHOT, 'model_version': 'mock',
+    return {'status': 'RAG_API_SMOKE_OK', 'snapshot_id': stage.SNAPSHOT, 'model_version': 'mock', 'release_id': candidate.RELEASE_ID,
             'contexts': result['contexts'], 'sources': result['sources'], 'bedrock_called': False}
 
 
@@ -30,17 +31,17 @@ def smoke(run):
     deploy = json.loads(run(['-n', 'rag-dev', 'get', 'deployment', 'rag-api', '-o', 'json']))
     meta, spec = deploy['metadata'], deploy['spec']['template']['spec']
     require(meta.get('annotations', {}).get('argocd.argoproj.io/tracking-id') == 'rag-api-dev:apps/Deployment:rag-dev/rag-api', 'Deployment sai owner.')
-    require(deploy.get('status', {}).get('readyReplicas') == 1 and len(spec.get('containers', [])) == 1 and spec['containers'][0].get('image') == stage.IMAGE, 'Deployment chưa ready hoặc sai image.')
+    require(deploy.get('status', {}).get('readyReplicas') == 1 and len(spec.get('containers', [])) == 1 and spec['containers'][0].get('image') == candidate.IMAGE, 'Deployment chưa ready hoặc sai image.')
     envfrom = spec['containers'][0].get('envFrom', [])
     require(len(envfrom) == 1 and set(envfrom[0]) == {'configMapRef'} and spec['containers'][0].get('env') == [{'name': 'USER', 'value': 'rag-api'}, {'name': 'TORCHINDUCTOR_CACHE_DIR', 'value': '/cache/torchinductor'}], 'Deployment có nguồn env khác dự kiến.')
     name = envfrom[0]['configMapRef']['name']
     require(re.fullmatch(r'rag-config-[a-z0-9]{10}', name) is not None, 'Sai ConfigMap.')
     cm = json.loads(run(['-n', 'rag-dev', 'get', 'configmap', name, '-o', 'json']))
-    require(cm.get('data', {}).get('LLM_PROVIDER') == 'mock' and cm['data'].get('USE_MOCK_EMBEDDING') == 'false', 'Không phải embedding thật + mock LLM.')
+    require(cm.get('data', {}).get('LLM_PROVIDER') == 'mock' and cm['data'].get('USE_MOCK_EMBEDDING') == 'false' and cm['data'].get('RELEASE_ID') == candidate.RELEASE_ID, 'Không phải embedding thật + mock LLM.')
     pods = json.loads(run(['-n', 'rag-dev', 'get', 'pods', '-l', 'app.kubernetes.io/name=rag-api', '-o', 'json']))['items']
     require(len(pods) == 1 and pods[0].get('status', {}).get('phase') == 'Running' and all(x.get('ready') for x in pods[0].get('status', {}).get('containerStatuses', [])) and pods[0].get('status', {}).get('containerStatuses'), 'Cần đúng một Pod Ready.')
     pod = pods[0]; owners = [x for x in pod['metadata'].get('ownerReferences', []) if x.get('kind') == 'ReplicaSet' and x.get('controller')]
-    require(len(owners) == 1 and pod['spec']['containers'][0].get('image') == stage.IMAGE, 'Pod sai image/owner.')
+    require(len(owners) == 1 and pod['spec']['containers'][0].get('image') == candidate.IMAGE, 'Pod sai image/owner.')
     rs = json.loads(run(['-n', 'rag-dev', 'get', 'replicaset', owners[0]['name'], '-o', 'json']))
     require(rs['metadata']['uid'] == owners[0]['uid'] and any(x.get('uid') == meta['uid'] and x.get('kind') == 'Deployment' and x.get('controller') for x in rs['metadata'].get('ownerReferences', [])), 'ReplicaSet không thuộc Deployment.')
     # Chỉ in metadata rút gọn; không in env, câu trả lời hay thông tin credential.
@@ -53,7 +54,7 @@ ready=get('/health/ready'); version=get('/version')
 body=json.dumps({'question':'Phạm vi điều chỉnh của Luật đấu thầu là gì?'},ensure_ascii=False).encode()
 req=urllib.request.Request(base+'/ask',data=body,headers={'Content-Type':'application/json; charset=utf-8'},method='POST')
 with urllib.request.urlopen(req,timeout=60) as r: answer=json.load(r)
-print(json.dumps({'ready':ready,'version':{'environment':version.get('environment'),'model_version':version.get('model_version'),'snapshot_id':version.get('snapshot_id')},'result':{'status':answer.get('status'),'snapshot_id':answer.get('snapshot_id'),'contexts':len(answer.get('retrieved_contexts') or []),'sources':len(answer.get('sources') or [])}}))
+print(json.dumps({'ready':ready,'version':{'environment':version.get('environment'),'release_id':version.get('release_id'),'model_version':version.get('model_version'),'snapshot_id':version.get('snapshot_id')},'result':{'status':answer.get('status'),'snapshot_id':answer.get('snapshot_id'),'contexts':len(answer.get('retrieved_contexts') or []),'sources':len(answer.get('sources') or [])}}))
 """
     output = run(['-n', 'rag-dev', 'exec', pod['metadata']['name'], '-c', 'rag-api', '--', 'python', '-c', code])
     return validate_response(json.loads(output))

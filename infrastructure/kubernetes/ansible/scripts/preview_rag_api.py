@@ -10,6 +10,7 @@ import tempfile
 
 import yaml
 import stage_kb_bundle as stage
+import rag_api_candidate as candidate
 
 ROOT = Path(__file__).resolve().parents[4]
 SOURCES = ('gitops/apps/rag/base/kustomization.yaml', 'gitops/apps/rag/base/deployment.yaml',
@@ -46,16 +47,8 @@ def render(root, kubectl, files):
         return [x for x in yaml.safe_load_all(raw) if x]
 
 
-def validate(objects, files):
-    require(len(objects) == 4 and [x['kind'] for x in objects].count('ConfigMap') == 2 and
-            {x['kind'] for x in objects} == {'ConfigMap', 'Service', 'Deployment'}, 'Overlay phải render đúng 4 object.')
-    require(all(x['metadata'].get('namespace') == 'rag-dev' for x in objects), 'Sai namespace.')
-    cms = [x for x in objects if x['kind'] == 'ConfigMap']
-    config = next((x for x in cms if re.fullmatch(r'rag-config-[a-z0-9]{10}', x['metadata']['name'])), None)
-    kb = next((x for x in cms if re.fullmatch(r'rag-kb-manifest-[a-z0-9]{10}', x['metadata']['name'])), None)
-    require(config is not None and kb is not None and set(kb.get('data', {})) == {'kb-full.json'}, 'Sai ConfigMap.')
-    values = config.get('data', {})
-    expected = {'ENVIRONMENT': 'dev', 'RELEASE_ID': 'candidate-9f7143694ff1', 'LLM_PROVIDER': 'mock',
+def expected_config(previous=False):
+    return {'ENVIRONMENT': 'dev', 'RELEASE_ID': candidate.PREVIOUS_RELEASE_ID if previous else candidate.RELEASE_ID, 'LLM_PROVIDER': 'mock',
         'LLM_MAX_TOKENS': '1024', 'AWS_REGION': 'us-east-1', 'BEDROCK_MODEL_ID': 'us.anthropic.claude-haiku-4-5-20251001-v1:0',
         'CORPUS_PATH': '/app/datasets_raw/bidding_knowledge_corpus.jsonl', 'QDRANT_MODE': 'docker',
         'QDRANT_URL': 'http://qdrant:6333', 'QDRANT_COLLECTION': 'bidding_prototype_v2',
@@ -65,6 +58,18 @@ def validate(objects, files):
         'RAG_TRAFFIC_CLASS': 'synthetic', 'OTEL_SERVICE_NAME': 'rag-api',
         'OTEL_EXPORTER_OTLP_TRACES_ENDPOINT': 'http://phoenix.observability.svc.cluster.local:6006/v1/traces',
         'OTEL_TRACES_SAMPLER_ARG': '0', 'RAG_LATENCY_TARGET_SECONDS': '15', 'LLM_PRICING_USD_PER_1M_TOKENS_JSON': '{}'}
+
+
+def validate(objects, files):
+    require(len(objects) == 4 and [x['kind'] for x in objects].count('ConfigMap') == 2 and
+            {x['kind'] for x in objects} == {'ConfigMap', 'Service', 'Deployment'}, 'Overlay phải render đúng 4 object.')
+    require(all(x['metadata'].get('namespace') == 'rag-dev' for x in objects), 'Sai namespace.')
+    cms = [x for x in objects if x['kind'] == 'ConfigMap']
+    config = next((x for x in cms if re.fullmatch(r'rag-config-[a-z0-9]{10}', x['metadata']['name'])), None)
+    kb = next((x for x in cms if re.fullmatch(r'rag-kb-manifest-[a-z0-9]{10}', x['metadata']['name'])), None)
+    require(config is not None and kb is not None and set(kb.get('data', {})) == {'kb-full.json'}, 'Sai ConfigMap.')
+    values = config.get('data', {})
+    expected = expected_config()
     require(values == expected, 'Cấu hình sai hoặc có key không được duyệt.')
     manifest = json.loads(kb['data']['kb-full.json'])
     canonical = json.dumps(manifest, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()
@@ -80,7 +85,7 @@ def validate(objects, files):
     pod['volumes'][0]['configMap']['name'] = kb['metadata']['name']
     require(deployment == desired, 'Deployment khác source/ref ConfigMap.')
     container = pod['containers'][0]
-    require(len(pod['containers']) == 1 and not pod.get('initContainers') and container['image'] == stage.IMAGE and
+    require(len(pod['containers']) == 1 and not pod.get('initContainers') and container['image'] == candidate.IMAGE and
             pod['automountServiceAccountToken'] is False and pod['securityContext'] == {'runAsNonRoot': True, 'runAsUser': 1000,
                 'runAsGroup': 1000, 'fsGroup': 1000, 'seccompProfile': {'type': 'RuntimeDefault'}} and
             container['securityContext'] == {'allowPrivilegeEscalation': False, 'readOnlyRootFilesystem': True, 'capabilities': {'drop': ['ALL']}} and
@@ -89,7 +94,7 @@ def validate(objects, files):
             not container.get('command') and not container.get('args') and
             desired['spec']['template']['metadata']['labels'].get('app.kubernetes.io/part-of') == 'nt548-rag', 'Sai image, hardening hoặc NetworkPolicy label.')
     return {'snapshot_id': manifest['snapshot_id'], 'documents': manifest['documents'], 'chunks': manifest['chunks'],
-            'image': stage.IMAGE, 'configmap': config['metadata']['name'], 'kb_configmap': kb['metadata']['name']}
+            'image': candidate.IMAGE, 'configmap': config['metadata']['name'], 'kb_configmap': kb['metadata']['name']}
 
 
 def main():

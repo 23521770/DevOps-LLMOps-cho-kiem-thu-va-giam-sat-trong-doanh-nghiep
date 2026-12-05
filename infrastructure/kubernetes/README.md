@@ -1354,9 +1354,29 @@ ansible-playbook infrastructure/kubernetes/ansible/playbooks/85-manage-rag-api.y
   -e rag_api_component=bootstrap -e rag_api_action=verify
 ```
 
-Sau bootstrap Verify, dùng `rag_api_component=sync` và ba action tương tự, với **hai SHA từ Plan Sync mới**. Cả ba action Sync cần report Trivy còn mới dưới 72 giờ: `-e "rag_trivy_report=$RAG_TRIVY_REPORT" -e "rag_oci_proof=$RAG_OCI_PROOF" -e "rag_trivy_db_metadata=$RAG_TRIVY_DB_METADATA"`, các biến là đường dẫn tuyệt đối WSL ngoài Git tới report/proof/metadata. Gate kiểm image, chuỗi digest, DB và không HIGH/CRITICAL. Khi bốn object chưa tồn tại, Plan chọn cả bốn; khi chúng đã tồn tại và đúng owner, ConfigMap, Service và image khớp, Plan có thể chỉ chọn cập nhật Deployment. Nếu thiếu một phần hoặc có drift thì dừng đối soát; không prune. Verify chỉ kiểm Argo, ConfigMap và Deployment Ready; chưa gọi API. Khi timeout hay báo `PARTIAL_APPLY_REVIEW_REQUIRED` / `SYNC_REQUEST_UNCERTAIN`, đối soát trạng thái trước khi thao tác lại.
+Sau bootstrap Verify, dùng `rag_api_component=sync` và ba action tương tự, với **hai SHA từ Plan Sync mới**. Source đường serving của đợt cập nhật dùng candidate RAG từ Jenkins, receipt publication đã Verify và report gốc của chính archive; không dùng report của image restore KB cũ. `rag_api_candidate.py` ghim commit, image/OCI config digest và Plan publication đã review; kiểm ECR theo tag/digest bằng STS đúng account, hash toàn bộ manifest trả về và kiểm inventory **Wolfi + Python**. Report/DB phải khớp byte/hash receipt, đúng Trivy 0.76.2, dưới 72 giờ, không HIGH/CRITICAL. Đây là gate an toàn image cho **dev integration**, chưa có report chất lượng candidate và luôn `release_eligible=false`.
 
-Sau Sync/Verify, `python3 infrastructure/kubernetes/ansible/scripts/smoke_rag_api.py --host <public-ip-control-plane> --known-hosts <file-known-hosts>` dùng SSH agent, kiểm owner/image/provider rồi gọi readiness, version và `/ask` mock trong Pod. `RAG_API_SMOKE_OK` kiểm snapshot và có kết quả truy xuất, không in câu trả lời; chưa kiểm truy cập qua Service hay Bedrock thật. Lỗi trả exit 2 và không tự sửa cụm. Fixture tests chạy `PYTHONPATH=infrastructure/kubernetes/tests python3 -m unittest test_preview_rag_api test_rag_runtime_manifest test_rag_api_gitops test_smoke_rag_api`.
+Lấy ba JSON bằng SSH CI đã pin, vào **thư mục mới ngoài Git**. Các biến dưới đây lấy từ receipt publication và phiên SSH đang vận hành; không chứa giá trị credential:
+
+```bash
+python3 infrastructure/kubernetes/ansible/scripts/fetch_frontend_publication.py --image-kind rag \
+  --host "$CI_IP" --host-alias "$CI_HOST_KEY_ALIAS" \
+  --known-hosts "$KNOWN_HOSTS" --key "$HOME/.ssh/nt548-g5-k8s-2026" \
+  --agent-sock "$SSH_AUTH_SOCK" --remote-receipt "$RAG_RECEIPT" \
+  --plan-sha "$RAG_PUBLISH_PLAN_SHA" --output "$RAG_PUBLICATION_DIR"
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/85-manage-rag-api.yml \
+  -e rag_api_component=sync -e rag_api_action=plan \
+  -e "rag_publication_evidence=$RAG_PUBLICATION_DIR" \
+  -e "rag_ca_bundle=$AWS_CA_BUNDLE"
+```
+
+Tên fetcher giữ để tương thích frontend; thiếu `--image-kind` vẫn là frontend và phải từ chối receipt RAG. Exit 0 khi lấy đúng ba file/hash; exit 1 khi lỗi, không lấy key/token hoặc ghi đè thư mục cũ. `rag_aws_profile` mặc định `nt548-new`, `rag_aws_cli` là AWS CLI Windows; có thể truyền đường dẫn CLI khác. Prepare chỉ đọc STS/ECR và Git; chặn context runtime/Dockerfile/corpus thay đổi sau publication. Source GitOps/automation chưa ở main thì chưa Sync; preview/draft không phải Plan vận hành có thể Apply.
+
+Với bản chuyển đổi đã review, Plan `WOULD_UPDATE_RAG_IMAGE_AND_CONFIG` nêu rõ **tạo ConfigMap mới, cập nhật image/ref ConfigMap của Deployment và prune đúng ConfigMap cũ sau cùng**. Chỉ `RELEASE_ID` đổi; Kustomize giữ hash, còn manifest KB, Service, Job restore, Qdrant/PVC và Secret không thay đổi. Helper chỉ nhận baseline image/config cũ đã ghim, so sánh toàn Deployment sau bỏ đúng default API; inventory chỉ được có bốn object mới và tối đa đúng một ConfigMap baseline do chính Application sở hữu. Không prune ngoài ba resource được chọn. Operation dùng [PruneLast=true](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/#prune-last), đợi resource mới khỏe trước khi dọn ConfigMap cũ; không dùng force, hooks hay thay trực tiếp object do Argo sở hữu. Selective Sync không ghi release history/hook: rollback bằng PR Git về bộ image/config/KB đã review và Plan mới, không dùng rollback CLI để bỏ qua Git.
+
+Apply riêng cần duyệt cả cập nhật và prune ConfigMap được liệt kê, dùng `rag_api_action=apply`, `rag_expected_source_sha`/`rag_expected_state_sha` từ Plan và cùng evidence directory/CA. Một replica `Recreate` có gián đoạn và tải lại model vào cache `emptyDir`; không cam kết zero downtime. Khi chuyển đổi đã bắt đầu/timeout hoặc ConfigMap mới đã có mà trạng thái chưa hoàn tất, helper dừng đối soát, không tự lặp Sync. Khi đã hoàn tất, Plan trả `RAG_API_ALREADY_CURRENT` và không patch. Verify yêu cầu Argo Synced/Healthy, ConfigMap/ref/image đúng, không còn ConfigMap baseline cũ; HTTP/retrieval vẫn cần smoke riêng. Job restore đã chạy thành công được giữ image cũ vì template Job bất biến; không restore lại hoặc ghi đè dữ liệu Qdrant để thử rollout serving.
+
+Sau Sync/Verify, `python3 infrastructure/kubernetes/ansible/scripts/smoke_rag_api.py --host <public-ip-control-plane> --known-hosts <file-known-hosts>` dùng SSH agent, kiểm owner/image/provider, `RELEASE_ID` đúng candidate rồi gọi readiness, version và `/ask` mock trong Pod. `RAG_API_SMOKE_OK` kiểm snapshot và có kết quả truy xuất, không in câu trả lời; chưa kiểm truy cập qua Service hay Bedrock thật. Lỗi trả exit 2 và không tự sửa cụm. Fixture tests chạy `PYTHONPATH=infrastructure/kubernetes/tests python3 -m unittest test_rag_api_candidate test_preview_rag_api test_rag_runtime_manifest test_rag_api_gitops test_smoke_rag_api test_fetch_frontend_publication test_smoke_frontend_dev`.
 
 ## Cập nhật image frontend dev qua Argo CD
 

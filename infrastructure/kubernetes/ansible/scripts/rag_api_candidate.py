@@ -1,0 +1,113 @@
+"""Ràng buộc RAG dev với candidate CI và publication đã review; không cấp phép production."""
+from datetime import datetime, timezone
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+
+import manage_ebs_csi_bootstrap as common
+
+ACCOUNT = '685623625363'
+REGION = 'ap-southeast-2'
+REPOSITORY = 'nt548-g5-rag-api'
+REVISION = '6f16bede4ad18326b6cae8c79b10655d56aece08'
+PUBLICATION_MAIN = 'cb60c468abd436a58349e96e893d53d30365434f'
+PUBLICATION_PLAN_SHA = 'ab74a8565a29c574bb0d0772a3c931ef2ae7652de67519a5bfaae6218029d9a4'
+DIGEST = 'sha256:78218c02698b7a701e29a6638ebdc3a8229a0fe3f012e521148d2a0eee3c7b00'
+CONFIG = 'sha256:61110a3a281c8f98a0afee0f817553d0e99e55df958abc55b2f2a16eb615d42c'
+DOCKER_CONFIG = 'sha256:27505fea8bce90f7057967c32ac628a92a5abd4b08da5e95d63b460ab2978332'
+IMAGE = f'{ACCOUNT}.dkr.ecr.{REGION}.amazonaws.com/{REPOSITORY}@{DIGEST}'
+PREVIOUS_IMAGE = IMAGE.split('@')[0] + '@sha256:e938ea6d1d11168741c679ba067d24048bcd03ec95c933b55994704f7640f5d5'
+RELEASE_ID = 'candidate-' + REVISION[:12]
+PREVIOUS_RELEASE_ID = 'candidate-9f7143694ff1'
+
+
+def sha(raw):
+    return 'sha256:' + hashlib.sha256(raw.encode()).hexdigest()
+
+
+def fresh(value):
+    stamp = datetime.fromisoformat(value.replace('Z', '+00:00'))
+    common.require(stamp.tzinfo is not None and 0 <= (datetime.now(timezone.utc) - stamp).total_seconds() < 72 * 3600,
+                   'Scan/DB thiếu thời gian hoặc quá 72 giờ.')
+    return stamp
+
+
+def check_ecr(aws_cli, profile, ca_bundle):
+    ca = str(ca_bundle)
+    if str(aws_cli).lower().endswith('.exe') and ca.startswith('/mnt/'):
+        ca = subprocess.check_output(['wslpath', '-w', ca], text=True, timeout=10).strip()
+    cli = [str(aws_cli), '--profile', profile, '--region', REGION, '--ca-bundle', ca, '--output', 'json']
+    def call(*args):
+        result = subprocess.run(cli + list(args), capture_output=True, text=True, timeout=60)
+        common.require(result.returncode == 0, 'Không đọc được AWS/ECR; kiểm profile và CA, không tắt TLS.')
+        return json.loads(result.stdout)
+    common.require(call('sts', 'get-caller-identity').get('Account') == ACCOUNT, 'Sai AWS account.')
+    details = call('ecr', 'describe-images', '--registry-id', ACCOUNT, '--repository-name', REPOSITORY,
+                   '--image-ids', 'imageTag=rag-' + REVISION[:12]).get('imageDetails', [])
+    common.require(len(details) == 1 and details[0].get('imageDigest') == DIGEST and
+        details[0].get('registryId') == ACCOUNT and details[0].get('repositoryName') == REPOSITORY,
+        'Tag RAG không trỏ tới digest đã review.')
+    result = call('ecr', 'batch-get-image', '--registry-id', ACCOUNT, '--repository-name', REPOSITORY,
+                  '--image-ids', 'imageDigest=' + DIGEST, '--accepted-media-types', 'application/vnd.oci.image.manifest.v1+json')
+    images = result.get('images') or []
+    common.require(not result.get('failures') and isinstance(images, list) and images, 'Không đọc được manifest ECR.')
+    for image in images:
+        raw = image.get('imageManifest')
+        common.require(isinstance(raw, str) and len(raw.encode()) <= 1024 * 1024 and sha(raw) == DIGEST and
+            image.get('registryId') == ACCOUNT and image.get('repositoryName') == REPOSITORY and
+            image.get('imageId', {}).get('imageDigest') == DIGEST and
+            image.get('imageManifestMediaType') == 'application/vnd.oci.image.manifest.v1+json', 'Manifest ECR khác digest/owner.')
+        manifest = json.loads(raw)
+        common.require(manifest.get('schemaVersion') == 2 and manifest.get('mediaType') == 'application/vnd.oci.image.manifest.v1+json'
+            and manifest.get('config', {}).get('digest') == CONFIG, 'Manifest ECR khác config OCI của candidate.')
+    return {'account': ACCOUNT, 'region': REGION, 'repository': REPOSITORY, 'digest': DIGEST, 'config_digest': CONFIG}
+
+
+def validate_scan(scan):
+    common.require(isinstance(scan, dict) and set(scan) == {'publication', 'report', 'db', 'ecr'}, 'Thiếu publication/report/DB/ECR RAG.')
+    receipt = scan['publication']; plan = receipt['plan']
+    canonical = json.dumps(plan, sort_keys=True, separators=(',', ':'), ensure_ascii=False)
+    common.require(receipt.get('state') == 'verified' and receipt.get('plan_sha256') == PUBLICATION_PLAN_SHA and
+        hashlib.sha256(canonical.encode()).hexdigest() == PUBLICATION_PLAN_SHA and plan.get('schema_version') == 1,
+        'Publication RAG chưa verified hoặc khác Plan đã duyệt.')
+    inputs, binding = plan['inputs'], plan['binding']; artifact, oci = binding['artifact'], binding['oci']
+    common.require(inputs.get('image_kind') == binding.get('image_kind') == 'rag' and
+        inputs.get('candidate') == binding['source'].get('candidate_commit') == artifact.get('source_commit') == REVISION and
+        inputs.get('main') == PUBLICATION_MAIN and binding.get('repository') == IMAGE.split('@')[0] and
+        binding.get('tag') == 'rag-' + REVISION[:12] and oci.get('oci_manifest_digest') == DIGEST and
+        oci.get('oci_config_digest') == CONFIG and artifact.get('config_digest') == DOCKER_CONFIG and
+        artifact.get('high_critical') == 0, 'Publication sai loại image/candidate/config/digest.')
+    common.require(scan['ecr'] == {'account': ACCOUNT, 'region': REGION, 'repository': REPOSITORY,
+        'digest': DIGEST, 'config_digest': CONFIG}, 'Thiếu Verify ECR hiện tại.')
+    for name, field in (('report', 'report_sha256'), ('db', 'db_metadata_sha256')):
+        raw = scan[name]
+        common.require(isinstance(raw, str) and 0 < len(raw.encode()) <= 8 * 1024 * 1024 and sha(raw) == artifact[field],
+                       'Byte report/DB khác publication RAG.')
+    report, db = json.loads(scan['report']), json.loads(scan['db'])
+    updated_at = db['VulnerabilityDB']['UpdatedAt']; created, updated = fresh(report['CreatedAt']), fresh(updated_at)
+    common.require(db.get('Version') == '0.76.2' and report.get('SchemaVersion') == 2 and updated <= created and
+        report.get('ArtifactType') == 'container_image' and report.get('Metadata', {}).get('ImageID') == DOCKER_CONFIG and
+        report['CreatedAt'] == artifact['scanned_at'] and updated_at == artifact['db_updated_at'], 'Scan khác image/DB/version.')
+    results = report.get('Results')
+    common.require(report.get('Metadata', {}).get('OS', {}).get('Family') == 'wolfi' and isinstance(results, list), 'Thiếu scan Wolfi.')
+    os_count = sum(len(x.get('Packages') or []) for x in results if x.get('Class') == 'os-pkgs' and x.get('Type') == 'wolfi')
+    py_count = sum(len(x.get('Packages') or []) for x in results if x.get('Class') == 'lang-pkgs' and x.get('Type') == 'python-pkg')
+    common.require(os_count > 0 and py_count > 0 and os_count == artifact['os_packages'] and py_count == artifact['python_packages'],
+                   'Thiếu inventory Wolfi/Python hoặc khác artifact.')
+    common.require(not any(v.get('Severity') in ('HIGH', 'CRITICAL') for x in results for v in (x.get('Vulnerabilities') or [])),
+                   'Image có HIGH/CRITICAL.')
+
+
+def evidence(directory, root, aws_cli, profile, ca_bundle):
+    common.require(directory.is_absolute() and directory.is_dir() and not directory.is_symlink() and
+                   not directory.resolve().is_relative_to(root.resolve()), 'Evidence cần ở ngoài Git.')
+    def read(name):
+        path = directory / name
+        common.require(path.is_file() and not path.is_symlink() and 0 < path.stat().st_size <= 8 * 1024 * 1024,
+                       'Thiếu evidence an toàn: ' + name)
+        return path.read_bytes().decode('utf-8')
+    scan = {'publication': json.loads(read('publication.json')), 'report': read('trivy-report.json'),
+            'db': read('trivy-db-metadata.json'), 'ecr': check_ecr(aws_cli, profile, ca_bundle)}
+    validate_scan(scan)
+    return scan

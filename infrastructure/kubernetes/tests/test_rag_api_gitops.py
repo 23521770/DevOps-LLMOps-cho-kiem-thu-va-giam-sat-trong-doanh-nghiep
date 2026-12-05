@@ -1,18 +1,21 @@
 """Fixture bootstrap/Sync RAG API; không dùng AWS, cluster hay Bedrock."""
 import copy
-from datetime import datetime, timezone
 import json
 from pathlib import Path
 import sys
+import subprocess
 import unittest
+from unittest.mock import patch
 
 import yaml
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'infrastructure/kubernetes/ansible/scripts'))
 from test_preview_rag_api import fixture as render_fixture
+from test_rag_api_candidate import scan_fixture
+SCAN = scan_fixture()
 import manage_rag_api_gitops as m
 
-HASHES = {'helper': 'a' * 64, 'common': 'b' * 64, 'stage': 'c' * 64, 'oci': 'd' * 64, 'preview': 'e' * 64}
+HASHES = {'helper': 'a' * 64, 'common': 'b' * 64, 'stage': 'c' * 64, 'oci': 'd' * 64, 'preview': 'e' * 64, 'candidate': 'f' * 64}
 
 
 def fixture(published=True):
@@ -21,8 +24,7 @@ def fixture(published=True):
     return {'docs': [yaml.safe_load(files[n]) for n in m.BOOT], 'files': files, 'resources': resources,
             'revision': 'f' * 40, 'published': published, 'missing': [] if published else ['local'], 'hashes': HASHES,
             'source_sha': m.common.checksum({'files': files, 'hashes': HASHES}),
-            'scan': {'sha256': '1' * 64, 'created_at': datetime.now(timezone.utc).isoformat(), 'image': m.stage.IMAGE_DIGEST,
-                     'report_image': m.stage.IMAGE_DIGEST, 'artifact': m.stage.IMAGE_DIGEST, 'proof': None, 'proof_sha': None, 'db_metadata': None, 'db_sha': None}}
+            'scan': copy.deepcopy(SCAN)}
 
 
 class Fake:
@@ -76,12 +78,87 @@ def existing_workloads(runner, bundle):
         runner.workloads[(kind + ('.' + group if group else ''), name)] = live
 
 
+def previous_workloads(runner, bundle):
+    existing_workloads(runner, bundle)
+    new_name = next(x['metadata']['name'] for x in bundle['resources'] if x['kind'] == 'ConfigMap' and x['metadata']['name'].startswith('rag-config-'))
+    previous = runner.workloads.pop(('ConfigMap', new_name))
+    old_name = 'rag-config-987654321a'
+    previous['metadata'].update(name=old_name, uid='old-config', annotations={'argocd.argoproj.io/tracking-id': f'{m.APP}:/ConfigMap:rag-dev/{old_name}'})
+    previous['data'] = m.preview.expected_config(previous=True)
+    runner.workloads[('ConfigMap', old_name)] = previous
+    container = runner.workloads[('Deployment.apps', 'rag-api')]['spec']['template']['spec']['containers'][0]
+    container.update(image=m.candidate.PREVIOUS_IMAGE, envFrom=[{'configMapRef': {'name': old_name}}])
+    runner.objects[m.APP]['status']['resources'].append({'group': '', 'kind': 'ConfigMap', 'namespace': 'rag-dev', 'name': old_name})
+    return previous
+
+
 class GitOpsTests(unittest.TestCase):
+    def setUp(self):
+        mocked = patch.object(m.candidate, 'PUBLICATION_PLAN_SHA', SCAN['publication']['plan_sha256'])
+        mocked.start(); self.addCleanup(mocked.stop)
+
     def test_bootstrap_plan_apply_verify(self):
         runner, bundle = Fake(), fixture(); p = bootstrap(runner, bundle)
         self.assertEqual(p['status'], 'RAG_API_BOOTSTRAP_PLAN')
         self.assertEqual(call('bootstrap', 'verify', bundle, runner)['status'], 'RAG_API_BOOTSTRAP_VERIFIED')
         self.assertFalse(any('patch' in args for args, _ in runner.calls))
+
+    def test_image_and_hashed_config_update_prunes_only_baseline_last(self):
+        runner, bundle = Fake(), fixture(); bootstrap(runner, bundle); old = previous_workloads(runner, bundle)
+        plan = call('sync', 'plan', bundle, runner)
+        self.assertEqual(plan['status'], 'WOULD_UPDATE_RAG_IMAGE_AND_CONFIG')
+        self.assertTrue(plan['prune']); self.assertEqual(plan['configmap_change']['changed_keys'], ['RELEASE_ID'])
+        self.assertEqual(len(plan['sync_resources']), 3)
+        self.assertEqual(plan['configmap_change']['prune'], old['metadata']['name'])
+        self.assertFalse(any(x['kind'] in ('Service', 'PersistentVolumeClaim', 'Secret', 'Job') for x in plan['sync_resources']))
+        result = call('sync', 'apply', bundle, runner, expected_source=plan['source_sha256'], expected_state=plan['cluster_state_sha256'])
+        self.assertEqual(result['status'], 'RAG_API_SYNC_REQUESTED')
+        command = next(a for a, _ in runner.calls if 'patch' in a and '--dry-run=server' not in a)
+        operation = json.loads(command[command.index('-p') + 1])[1]['value']['sync']
+        self.assertTrue(operation['prune']); self.assertIn('PruneLast=true', operation['syncOptions'])
+        self.assertEqual(operation['resources'], plan['sync_resources'])
+
+    def test_old_config_drift_foreign_owner_or_extra_inventory_never_prunes(self):
+        for issue in ('data', 'owner', 'inventory', 'deployment'):
+            runner, bundle = Fake(), fixture(); bootstrap(runner, bundle); old = previous_workloads(runner, bundle)
+            if issue == 'data': old['data']['LOG_LEVEL'] = 'DEBUG'
+            if issue == 'owner': old['metadata']['annotations']['argocd.argoproj.io/tracking-id'] = 'foreign'
+            if issue == 'inventory': runner.objects[m.APP]['status']['resources'].append({'kind': 'Secret', 'namespace': 'rag-dev', 'name': 'foreign'})
+            if issue == 'deployment': runner.workloads[('Deployment.apps', 'rag-api')]['spec']['template']['spec']['containers'][0]['securityContext']['readOnlyRootFilesystem'] = False
+            with self.subTest(issue=issue), self.assertRaises(ValueError): call('sync', 'plan', bundle, runner)
+            self.assertFalse(any('patch' in a and '--dry-run=server' not in a for a, _ in runner.calls))
+
+    def test_changed_live_state_and_partial_transition_block_apply(self):
+        runner, bundle = Fake(), fixture(); bootstrap(runner, bundle); old = previous_workloads(runner, bundle)
+        plan = call('sync', 'plan', bundle, runner); old['metadata']['resourceVersion'] = 'changed'
+        with self.assertRaises(ValueError): call('sync', 'apply', bundle, runner, expected_source=plan['source_sha256'], expected_state=plan['cluster_state_sha256'])
+        runner, bundle = Fake(), fixture(); bootstrap(runner, bundle); previous_workloads(runner, bundle)
+        new = copy.deepcopy(bundle['resources'][0]); new['metadata'].update(uid='new-config', resourceVersion='1',
+            annotations={'argocd.argoproj.io/tracking-id': f"{m.APP}:/ConfigMap:rag-dev/{new['metadata']['name']}"})
+        runner.workloads[('ConfigMap', new['metadata']['name'])] = new
+        with self.assertRaises(ValueError): call('sync', 'plan', bundle, runner)
+
+    def test_only_reviewed_api_defaults_are_ignored(self):
+        runner, bundle = Fake(), fixture(); bootstrap(runner, bundle); previous_workloads(runner, bundle)
+        spec = runner.workloads[('Deployment.apps', 'rag-api')]['spec']; spec['progressDeadlineSeconds'] = 600
+        pod = spec['template']['spec']; pod['dnsPolicy'] = 'ClusterFirst'
+        pod['containers'][0]['startupProbe']['httpGet']['scheme'] = 'HTTP'
+        self.assertEqual(call('sync', 'plan', bundle, runner)['mode'], 'UPDATE_IMAGE_AND_CONFIG')
+        pod['containers'][0]['startupProbe']['httpGet']['scheme'] = 'HTTPS'
+        with self.assertRaises(ValueError): call('sync', 'plan', bundle, runner)
+
+    def test_ansible_embedded_loader_imports_new_candidate_without_cloud_calls(self):
+        play = yaml.safe_load((ROOT / 'infrastructure/kubernetes/ansible/playbooks/85-manage-rag-api.yml').read_text(encoding='utf-8'))[1]
+        task = next(t for t in play['tasks'] if t['name'] == 'Điều phối bootstrap hoặc Sync đúng Plan')
+        code = task['ansible.builtin.command']['argv'][2]
+        modules = {'common':'manage_ebs_csi_bootstrap', 'inspect':'inspect_kb_handoff', 'oci':'rag_image_proof',
+                   'stage':'stage_kb_bundle', 'candidate':'rag_api_candidate', 'preview':'preview_rag_api', 'helper':'manage_rag_api_gitops'}
+        sources = {key:(ROOT / ('infrastructure/kubernetes/ansible/scripts/' + name + '.py')).read_text(encoding='utf-8') for key,name in modules.items()}
+        line = next(line for line in code.splitlines() if line.startswith('sources = '))
+        code = code.replace(line, 'sources = ' + json.dumps(sources)).replace("'__name__': '__main__'", "'__name__': 'fixture_import_only'")
+        self.assertNotIn('{{', code)
+        result = subprocess.run([sys.executable, '-'], input=code, text=True, capture_output=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_unpublished_and_changed_plan_do_not_apply(self):
         runner, bundle = Fake(), fixture(False); p = call('bootstrap', 'plan', bundle, runner)
@@ -113,7 +190,7 @@ class GitOpsTests(unittest.TestCase):
 
     def test_sync_rejects_stale_scan_and_secret(self):
         runner, bundle = Fake(), fixture(); bootstrap(runner, bundle)
-        bundle['scan']['created_at'] = '2020-01-01T00:00:00Z'
+        bundle['scan']['report'] += ' '
         with self.assertRaises(ValueError): call('sync', 'plan', bundle, runner)
         runner, bundle = Fake(), fixture(); bootstrap(runner, bundle)
         bundle['resources'][0]['data']['AWS_BEARER_TOKEN_BEDROCK'] = 'fixture'
@@ -130,18 +207,14 @@ class GitOpsTests(unittest.TestCase):
         config['data']['unexpected'] = 'changed'
         with self.assertRaises(ValueError): call('sync', 'verify', bundle, runner)
 
-    def test_existing_owned_workload_updates_only_deployment(self):
+    def test_already_current_does_not_patch_and_drift_is_rejected(self):
         runner, bundle = Fake(), fixture(); bootstrap(runner, bundle); existing_workloads(runner, bundle)
-        runner.workloads[('Deployment.apps', 'rag-api')]['spec']['template']['spec']['containers'][0].pop('env')
+        runner.objects[m.APP]['status'].update(sync={'revision': bundle['revision'], 'status': 'Synced'}, health={'status': 'Healthy'})
         p = call('sync', 'plan', bundle, runner)
-        self.assertEqual(p['mode'], 'UPDATE_DEPLOYMENT')
-        self.assertEqual(p['sync_resources'], [{'group': 'apps', 'kind': 'Deployment', 'namespace': 'rag-dev', 'name': 'rag-api'}])
-        result = call('sync', 'apply', bundle, runner, expected_source=p['source_sha256'], expected_state=p['cluster_state_sha256'])
-        self.assertEqual(result['status'], 'RAG_API_SYNC_REQUESTED')
-        patch_args = next(a for a, _ in runner.calls if 'patch' in a and '--dry-run=server' not in a)
-        operation = json.loads(patch_args[patch_args.index('-p') + 1])[1]['value']
-        self.assertFalse(operation['sync']['prune'])
-        self.assertEqual(operation['sync']['resources'], p['sync_resources'])
+        self.assertEqual(p['status'], 'RAG_API_ALREADY_CURRENT')
+        self.assertFalse(any('patch' in a for a, _ in runner.calls))
+        runner.workloads[('Deployment.apps', 'rag-api')]['spec']['template']['spec']['containers'][0].pop('env')
+        with self.assertRaises(ValueError): call('sync', 'plan', bundle, runner)
 
     def test_existing_workload_drift_or_partial_is_rejected(self):
         runner, bundle = Fake(), fixture(); bootstrap(runner, bundle); existing_workloads(runner, bundle)
