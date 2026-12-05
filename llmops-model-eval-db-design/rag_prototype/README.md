@@ -76,6 +76,8 @@ Kiểm FAIL cùng image: chạy lệnh trên với output/project mới, thêm `
 
 Nhánh review dùng Wolfi/Python 3.11 pin version, Torch `2.10.0+cpu`, FastAPI/Starlette và các dependency đã cập nhật; Dockerfile chạy test fixture/mock và bỏ pip khỏi runtime cuối. Đây là source đang review, không phải bằng chứng image mới đã build, scan hoặc phát hành. Kết quả scan cũ trên agent khác cần được chạy lại cho đúng image và dữ liệu lỗ hổng hiện tại.
 
+Ngày 05/12, Jenkins #18 build RAG thành công nhưng Trivy chặn 4 HIGH ở hai thư viện OpenSSL `4.0.3-r8`. Dockerfile bổ sung pin `openssl-4.0-libcrypto` và `openssl-4.0-libssl` ở `4.0.4-r0`, đã có trong APK index Wolfi qua HTTPS. Python/Torch, model và recipe KB giữ nguyên; cần build/quét lại toàn image bằng Jenkins sau khi bản vá được review/merge. Không bỏ finding hoặc đổi ngưỡng scan để phát hành.
+
 Nếu mạng build có CA nội bộ đã được tổ chức tin cậy, truyền tùy chọn BuildKit `--secret id=build_ca,src=<CA_BUNDLE>` khi build; CA chỉ được mount ở hai bước tải dependency và không được copy vào runtime. Khi không dùng CA riêng, build dùng trust store mặc định. Không tắt xác minh TLS.
 
 **KB cũ chưa dùng được với runtime này:** recipe của snapshot ghi phiên bản Torch và `load_manifest()` kiểm tra khớp. Bundle `65c7ce8fa7e2d77edb28` ghi Torch 2.7.1; runtime 2.10.0 sẽ từ chối bundle đó. Phú là owner KB/model: cần quyết định và tạo/kiểm bundle mới với runtime đã vá, không sửa tay recipe/snapshot ID hoặc bỏ guard. Dùng generator mock khi ingest/test, không cần gọi Bedrock. Việc build/scan và đánh giá retrieval phải kiểm riêng.
