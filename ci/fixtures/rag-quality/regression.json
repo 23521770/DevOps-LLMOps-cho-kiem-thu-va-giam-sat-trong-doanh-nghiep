@@ -1,0 +1,591 @@
+{
+  "schema_version": "nt548-evaluation-v1",
+  "command": "score",
+  "status": "FAIL",
+  "mock": false,
+  "split": "ci",
+  "dataset_manifest_sha256": "40bb3fe040790248dbfc6ac789cae6d2d12316056e2ae4620a5eb6570c11764c",
+  "config_sha256": "5ca3093eebd363732271edfde9fae7188e48be516dbc8e5d5fdee1ab3c13dd0f",
+  "evaluator_id": "nt548-ragas-haiku-ci-v1",
+  "selected_ids": [
+    "VIBID_TEST_0847",
+    "VIBID_TEST_0144",
+    "VIBID_TEST_0490",
+    "VIBID_TEST_0491",
+    "VIBID_TEST_0142",
+    "VIBID_TEST_0282",
+    "VIBID_TEST_0563",
+    "VIBID_TEST_0280",
+    "VIBID_TEST_0281",
+    "VIBID_TEST_0284",
+    "VIBID_TEST_0452",
+    "VIBID_TEST_0721",
+    "VIBID_TEST_0060",
+    "VIBID_TEST_0061",
+    "VIBID_TEST_0062",
+    "VIBID_TEST_0063",
+    "VIBID_TEST_0064",
+    "VIBID_TEST_0322",
+    "VIBID_TEST_0821",
+    "VIBID_TEST_0589",
+    "VIBID_TEST_0320",
+    "VIBID_TEST_0742",
+    "VIBID_TEST_0965",
+    "VIBID_TEST_0757",
+    "VIBID_TEST_0756",
+    "VIBID_TEST_0754",
+    "VIBID_TEST_0755",
+    "VIBID_TEST_0759",
+    "VIBID_TEST_0770",
+    "VIBID_TEST_0771",
+    "VIBID_TEST_0012",
+    "VIBID_TEST_0768",
+    "VIBID_TEST_0432",
+    "VIBID_TEST_0718",
+    "VIBID_TEST_0837",
+    "VIBID_TEST_0475",
+    "VIBID_TEST_0110",
+    "VIBID_TEST_0959",
+    "VIBID_TEST_0111",
+    "VIBID_TEST_0109",
+    "VIBID_TEST_0070",
+    "VIBID_TEST_0463",
+    "VIBID_TEST_0843",
+    "VIBID_TEST_0071",
+    "VIBID_TEST_0068",
+    "VIBID_TEST_0804",
+    "VIBID_TEST_0255",
+    "VIBID_TEST_0857",
+    "VIBID_TEST_0542",
+    "VIBID_TEST_0253"
+  ],
+  "selected_metrics": [
+    "faithfulness",
+    "answer_relevancy",
+    "context_precision",
+    "context_recall"
+  ],
+  "cases": [
+    {
+      "id": "VIBID_TEST_0847",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 0.21428571428571427,
+        "answer_relevancy": 0.7250283266945751,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0144",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 0.6,
+        "answer_relevancy": 0.7442776425147238,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0490",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 0.30434782608695654,
+        "answer_relevancy": 0.759296916281941,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0491",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 0.38461538461538464,
+        "answer_relevancy": 0.7705198827142334,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0142",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 0.6666666666666666,
+        "answer_relevancy": 0.8062445790449736,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0282",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 0.3333333333333333,
+        "answer_relevancy": 0.7616129572426588,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0563",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 0.5,
+        "answer_relevancy": 0.7771111625579286,
+        "context_precision": 0.49999999995,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0280",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 0.25,
+        "answer_relevancy": 0.680867374685333,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0281",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7142571052287087,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0284",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.6363767679489577,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0452",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 0.8571428571428571,
+        "answer_relevancy": 0.6876927871827156,
+        "context_precision": 0.3333333333,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0721",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7227517154568209,
+        "context_precision": 0.249999999975,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0060",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 0.75,
+        "answer_relevancy": 0.578238268083135,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0061",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7253968666975222,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0062",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 0.875,
+        "answer_relevancy": 0.6327744988971578,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0063",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.5300807807549887,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0064",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.6248574964063757,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0322",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 0.25,
+        "answer_relevancy": 0.6693659091431036,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0821",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.6914797468231532,
+        "context_precision": 0.249999999975,
+        "context_recall": 0.6666666666666666
+      }
+    },
+    {
+      "id": "VIBID_TEST_0589",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7898298396324934,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0320",
+      "kind": "answerable",
+      "status": "FAIL",
+      "metrics": null,
+      "reason": "ANSWERABLE_REFUSED"
+    },
+    {
+      "id": "VIBID_TEST_0742",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.0,
+        "context_precision": 0.0,
+        "context_recall": 0.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0965",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.6816712488868154,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0757",
+      "kind": "answerable",
+      "status": "FAIL",
+      "metrics": null,
+      "reason": "ANSWERABLE_REFUSED"
+    },
+    {
+      "id": "VIBID_TEST_0756",
+      "kind": "answerable",
+      "status": "FAIL",
+      "metrics": null,
+      "reason": "ANSWERABLE_REFUSED"
+    },
+    {
+      "id": "VIBID_TEST_0754",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 0.875,
+        "answer_relevancy": 0.6877786283604896,
+        "context_precision": 0.249999999975,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0755",
+      "kind": "answerable",
+      "status": "FAIL",
+      "metrics": null,
+      "reason": "ANSWERABLE_REFUSED"
+    },
+    {
+      "id": "VIBID_TEST_0759",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 0.75,
+        "answer_relevancy": 0.6437088994194289,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0770",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 0.8333333333333334,
+        "answer_relevancy": 0.56315705039436,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0771",
+      "kind": "answerable",
+      "status": "FAIL",
+      "metrics": null,
+      "reason": "ANSWERABLE_REFUSED"
+    },
+    {
+      "id": "VIBID_TEST_0012",
+      "kind": "answerable",
+      "status": "FAIL",
+      "metrics": null,
+      "reason": "ANSWERABLE_REFUSED"
+    },
+    {
+      "id": "VIBID_TEST_0768",
+      "kind": "answerable",
+      "status": "FAIL",
+      "metrics": null,
+      "reason": "ANSWERABLE_REFUSED"
+    },
+    {
+      "id": "VIBID_TEST_0432",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 0.7777777777777778,
+        "answer_relevancy": 0.6000205705002114,
+        "context_precision": 0.0,
+        "context_recall": 0.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0718",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 0.875,
+        "answer_relevancy": 0.5754130617382249,
+        "context_precision": 0.49999999995,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0837",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 0.2857142857142857,
+        "answer_relevancy": 0.7498982963078648,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0475",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 0.6666666666666666,
+        "answer_relevancy": 0.6118570425428054,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0110",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.6708853429207983,
+        "context_precision": 0.8333333332916666,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0959",
+      "kind": "answerable",
+      "status": "FAIL",
+      "metrics": null,
+      "reason": "ANSWERABLE_REFUSED"
+    },
+    {
+      "id": "VIBID_TEST_0111",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.656254026995375,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0109",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 0.8333333333333334,
+        "answer_relevancy": 0.7196201402636797,
+        "context_precision": 0.49999999995,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0070",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7414904052801923,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0463",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7886220200109585,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0843",
+      "kind": "answerable",
+      "status": "FAIL",
+      "metrics": null,
+      "reason": "ANSWERABLE_REFUSED"
+    },
+    {
+      "id": "VIBID_TEST_0071",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7758643433798166,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0068",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.7534632435111565,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0804",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.6530494905067648,
+        "context_precision": 0.3333333333,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0255",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.6676261644119236,
+        "context_precision": 0.9999999999,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0857",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.6712589714902869,
+        "context_precision": 0.49999999995,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0542",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 0.8,
+        "answer_relevancy": 0.63429671356518,
+        "context_precision": 0.3333333333,
+        "context_recall": 1.0
+      }
+    },
+    {
+      "id": "VIBID_TEST_0253",
+      "kind": "answerable",
+      "status": "SCORED",
+      "metrics": {
+        "faithfulness": 1.0,
+        "answer_relevancy": 0.6944059601235933,
+        "context_precision": 0.49999999995,
+        "context_recall": 1.0
+      }
+    }
+  ],
+  "projection": {
+    "kind": "historical_score_projection",
+    "source_commit": "6ca23676b5f194725a575cff6925a08b586eca92",
+    "source_path": "llmops-model-eval-db-design/results/mutant_experiment/score_report_composite50.json",
+    "source_sha256": "b62ce68c06622d75aaa9afbefd48108d41e5279be92fd783759313abfc4c5a43",
+    "runtime_image_binding_verified": false
+  }
+}

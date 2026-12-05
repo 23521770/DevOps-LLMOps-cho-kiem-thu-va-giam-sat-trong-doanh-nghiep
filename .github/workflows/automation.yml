@@ -6,6 +6,8 @@ on:
       - ops.ps1
       - Jenkinsfile
       - ci/**
+      - llmops-model-eval-db-design/rag_prototype/**
+      - llmops-model-eval-db-design/evaluation/quality_gate.py
       - frontend/**
       - scripts/**
       - infrastructure/**
@@ -18,6 +20,8 @@ on:
       - ops.ps1
       - Jenkinsfile
       - ci/**
+      - llmops-model-eval-db-design/rag_prototype/**
+      - llmops-model-eval-db-design/evaluation/quality_gate.py
       - frontend/**
       - scripts/**
       - infrastructure/**
@@ -113,6 +117,8 @@ jobs:
           "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s ci/tests -p 'test_prepare_frontend_oci.py' -v
           "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s ci/tests -p 'test_publish_frontend_ecr.py' -v
           "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s ci/tests -p 'test_jenkins_frontend_publish.py' -v
+          "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s ci/tests -p 'test_build_scan_rag.py' -v
+          "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s ci/tests -p 'test_rag_quality.py' -v
           "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s frontend/tests -p 'test_ci_image_runtime.py' -v
 
       - name: Preview pinned ESO chart and GitOps scope without cluster access

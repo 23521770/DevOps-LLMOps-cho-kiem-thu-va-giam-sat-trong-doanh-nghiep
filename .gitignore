@@ -9,6 +9,7 @@ dist/
 /modified-files.patch
 # Metadata không bí mật của từng build Jenkins; receipt publish thật ở ngoài checkout.
 /.ci-frontend-publication/
+/.ci-rag-review/
 # Giữ cấu hình có secret ngoài Git; mẫu điền thông tin vẫn được theo dõi.
 .env.*
 !.env.example

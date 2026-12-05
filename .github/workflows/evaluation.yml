@@ -18,7 +18,14 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
 
-      - name: Run evaluation placeholder
-        run: echo "Add Ragas and benchmark commands here."
+      - name: Test offline gate validation without model credentials
+        run: python3 -m unittest discover -s ci/tests -p test_rag_quality.py -v
+
+      - name: Replay PASS, regression FAIL and incomplete ERROR
+        run: python3 ci/check-rag-quality.py --action replay --output "$RUNNER_TEMP/rag-gate-replay.json"
+
+      - name: Explain the scope of this check
+        run: |
+          printf '%s\n' 'Gate contract replay only: historical scores, no provider calls, release_eligible=false. This check does not evaluate the PR image or approve promotion.' >> "$GITHUB_STEP_SUMMARY"
