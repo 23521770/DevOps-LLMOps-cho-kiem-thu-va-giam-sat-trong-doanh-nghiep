@@ -136,6 +136,42 @@ class PublishTests(unittest.TestCase):
         with self.assertRaises(ValueError): MODULE.execute(self.session, self.path, expected, 'verify')
         self.assertEqual(MODULE.read_receipt(self.path, expected)['state'], 'ready')
 
+    def test_multiple_tags_for_same_digest_reconcile_without_copy(self):
+        expected = self.plan()
+        self.tag = self.expected
+        receipt = MODULE.read_receipt(self.path, expected)
+        receipt['state'] = 'needs_reconcile'
+        MODULE.write_receipt(self.path, receipt)
+        images = self.ecr.batch_get_image.return_value['images']
+        images.append(copy.deepcopy(images[0]))
+        for image, tag in zip(images, ('frontend-old', self.binding['tag'])):
+            image['imageId']['imageTag'] = tag
+        with mock.patch.object(MODULE, 'copy_once') as send:
+            result = MODULE.execute(self.session, self.path, expected, 'verify')
+            self.assertEqual(result['registry_digest'], self.expected)
+            self.assertEqual(MODULE.read_receipt(self.path, expected)['state'], 'verified')
+            send.assert_not_called()
+
+    def test_every_record_for_digest_must_match_and_failures_are_rejected(self):
+        self.tag = self.expected
+        expected = self.plan()
+        valid = copy.deepcopy(self.ecr.batch_get_image.return_value['images'][0])
+        bad_records = []
+        for field, value in (('registryId', '000000000000'), ('repositoryName', 'other'),
+                             ('imageManifest', '{"tampered":true}'),
+                             ('imageManifestMediaType', 'application/vnd.docker.distribution.manifest.v2+json'),
+                             ('imageId', {'imageDigest': 'sha256:' + '0' * 64})):
+            bad = copy.deepcopy(valid)
+            bad[field] = value
+            bad_records.append({'images': [valid, bad]})
+        bad_records.extend(({'images': []}, {'images': [valid], 'failures': [{'failureCode': 'ImageNotFound'}]}))
+        for response in bad_records:
+            with self.subTest(response=response), mock.patch.object(MODULE, 'copy_once') as send:
+                self.ecr.batch_get_image.return_value = response
+                with self.assertRaises(ValueError):
+                    MODULE.execute(self.session, self.path, expected, 'verify')
+                send.assert_not_called()
+
     def test_token_is_private_not_in_args_and_removed_on_success_or_failure(self):
         for code in (0, 1, 'timeout'):
             paths = []

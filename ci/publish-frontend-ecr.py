@@ -116,15 +116,19 @@ def registry_proof(session, binding):
     result = ecr.batch_get_image(registryId=PLAN.ACCOUNT, repositoryName=PLAN.REPOSITORY,
                                 imageIds=[{'imageDigest': expected}], acceptedMediaTypes=[OCI.OCI_MANIFEST])
     images = result.get('images') or []
-    require(not result.get('failures') and len(images) == 1, 'Không đọc được đúng manifest registry.')
-    image = images[0]
-    manifest = image.get('imageManifest')
-    require(image.get('registryId') == PLAN.ACCOUNT and image.get('repositoryName') == PLAN.REPOSITORY
-            and image.get('imageId', {}).get('imageDigest') == expected
-            and image.get('imageManifestMediaType') == OCI.OCI_MANIFEST
-            and isinstance(manifest, str) and len(manifest) <= 1024 * 1024
-            and 'sha256:' + hashlib.sha256(manifest.encode()).hexdigest() == expected,
-            'Manifest registry khác OCI đã kiểm; không coi là Verify đạt.')
+    require(not result.get('failures') and isinstance(images, list) and images,
+            'Không đọc được đúng manifest registry.')
+    # ECR có thể trả một bản ghi cho mỗi tag của cùng digest; kiểm toàn bộ.
+    first_manifest = images[0].get('imageManifest')
+    for image in images:
+        manifest = image.get('imageManifest')
+        require(image.get('registryId') == PLAN.ACCOUNT and image.get('repositoryName') == PLAN.REPOSITORY
+                and image.get('imageId', {}).get('imageDigest') == expected
+                and image.get('imageManifestMediaType') == OCI.OCI_MANIFEST
+                and isinstance(manifest, str) and len(manifest) <= 1024 * 1024
+                and manifest == first_manifest
+                and 'sha256:' + hashlib.sha256(manifest.encode()).hexdigest() == expected,
+                'Manifest registry khác OCI đã kiểm; không coi là Verify đạt.')
     return expected
 
 
