@@ -60,6 +60,8 @@ Hai lệnh này dùng fixtures/mock, không tải BKAI hoặc gọi model có ph
 
 ## Chạy job CI local
 
+Build trên Jenkins rootless dùng runner riêng `ci/build-scan-rag.py` và cờ `BUILD_RAG_IMAGE`, không thay đường Compose/Docker local bên dưới. [Runbook RAG CI](../../infrastructure/jenkins/README.md#910-buildquét-rag-và-thử-quality-gate-không-gọi-model) mô tả Plan, guard RAM/disk, quét Wolfi/Python và metadata. Runner chưa publish hoặc restore/smoke bundle thật; không suy từ image build PASS thành chất lượng RAG hay nghiệm thu toàn job 4 GiB.
+
 Từ `llmops-model-eval-db-design/`, sau khi nhận bundle KB theo GUIDE_HANDOFF, chạy:
 
 ```powershell

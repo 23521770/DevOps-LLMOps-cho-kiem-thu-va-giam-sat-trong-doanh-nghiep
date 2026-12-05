@@ -4,14 +4,16 @@ pipeline {
   agent { label 'ci-linux' }
 
   options {
-    // Bao gồm cold build + scan; từng stage image vẫn có timeout riêng.
-    timeout(time: 75, unit: 'MINUTES')
+    // Gồm RAG CPU build tùy chọn, frontend và publication; từng stage có giới hạn riêng.
+    timeout(time: 120, unit: 'MINUTES')
     disableConcurrentBuilds()
     disableRestartFromStage()
     skipDefaultCheckout()
   }
 
   parameters {
+    booleanParam(name: 'BUILD_RAG_IMAGE', defaultValue: false,
+      description: 'Build/quét RAG CPU trên agent; chưa push, restore KB hoặc gọi model.')
     booleanParam(name: 'PUBLISH_FRONTEND', defaultValue: false,
       description: 'Chuẩn bị Plan ECR sau test/scan; vẫn phải duyệt Plan trong Jenkins trước khi push.')
   }
@@ -45,6 +47,7 @@ pipeline {
           .venv/bin/python -m pytest -q
           # Fixture runner build/publish không dùng AWS hoặc model thật.
           .venv/bin/python -m unittest discover -s ci/tests -p 'test_*frontend*.py' -q
+          .venv/bin/python -m unittest discover -s ci/tests -p 'test_*rag*.py' -q
         '''
       }
     }
@@ -56,6 +59,28 @@ pipeline {
           .venv/bin/python -m pip install --disable-pip-version-check -r ci/requirements-prototype-tests.txt
           # Cho cả test con gọi python -m tìm thấy package RAG trong source checkout.
           PYTHONPATH="$PWD/llmops-model-eval-db-design" .venv/bin/python -m pytest -q llmops-model-eval-db-design/rag_prototype/tests
+        '''
+      }
+    }
+
+    stage('RAG quality gate replay') {
+      steps {
+        // PASS/FAIL/ERROR trên report lịch sử của Phú; không coi là chất lượng image mới.
+        sh 'python3 ci/check-rag-quality.py --action replay --output ".ci-rag-review/build-${BUILD_NUMBER}-quality.json"'
+      }
+    }
+
+    stage('RAG image build and scan') {
+      when { expression { params.BUILD_RAG_IMAGE } }
+      options { timeout(time: 45, unit: 'MINUTES') }
+      steps {
+        // Không cần Docker daemon hoặc model credential; build đúng Git objects.
+        sh '''
+          python3 ci/build-scan-rag.py --action run \
+            --repo "$PWD" --expected-commit "$CI_SOURCE_COMMIT" \
+            --buildctl /opt/jenkins/tools/buildkit-0.35.0/bin/buildctl \
+            --trivy /opt/jenkins/tools/trivy-0.76.2/trivy \
+            --summary-output ".ci-rag-review/build-${BUILD_NUMBER}-image.json"
         '''
       }
     }
@@ -161,7 +186,7 @@ pipeline {
 
   post {
     always {
-      archiveArtifacts artifacts: ".ci-frontend-publication/build-${env.BUILD_NUMBER}-*.json", allowEmptyArchive: true
+      archiveArtifacts artifacts: ".ci-frontend-publication/build-${env.BUILD_NUMBER}-*.json,.ci-rag-review/build-${env.BUILD_NUMBER}-*.json", allowEmptyArchive: true
     }
   }
 }

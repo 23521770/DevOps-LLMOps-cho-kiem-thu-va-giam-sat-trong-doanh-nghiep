@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "policy_id": "rag-haiku-ci50-trial-20261205",
+  "approval": "user-approved-trial",
+  "approved_for_production": false,
+  "case_count": 50,
+  "max_refusals": 10,
+  "maximum_regression": 0.05,
+  "metric_minimums": {
+    "faithfulness": 0.7,
+    "context_recall": 0.75
+  },
+  "dataset_manifest_sha256": "40bb3fe040790248dbfc6ac789cae6d2d12316056e2ae4620a5eb6570c11764c",
+  "config_sha256": "5ca3093eebd363732271edfde9fae7188e48be516dbc8e5d5fdee1ab3c13dd0f",
+  "evaluator_id": "nt548-ragas-haiku-ci-v1",
+  "case_ids_sha256": "0ef8dc53b99353655cb6c55a683d9d82df1d32d0cc1589735095e93e39a00758",
+  "baseline_sha256": "099f1101139edd2578a31341f7bc3e23487814eaf71dc8818f39af7c8184259d",
+  "proposal_pr": 28
+}

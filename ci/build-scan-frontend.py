@@ -81,7 +81,7 @@ def image_identity(path):
     return 'sha256:' + hashlib.sha256(content).hexdigest()
 
 
-def scan_summary(report_path, image_id, database_path):
+def scan_summary(report_path, image_id, database_path, *, os_family='alpine', package_type='alpine', require_python=False):
     report = json.loads(report_path.read_text(encoding='utf-8'))
     database = json.loads(database_path.read_text(encoding='utf-8'))
     require(report.get('SchemaVersion') == 2 and report.get('ArtifactType') == 'container_image'
@@ -96,18 +96,24 @@ def scan_summary(report_path, image_id, database_path):
             'Timestamp scan/DB không hợp lệ hoặc quá 72 giờ.')
     family = report.get('Metadata', {}).get('OS', {}).get('Family')
     rows = report.get('Results')
-    require(family == 'alpine' and isinstance(rows, list), 'Report thiếu hệ điều hành Alpine hoặc Results.')
+    require(family == os_family and isinstance(rows, list), 'Report thiếu hệ điều hành đã chọn hoặc Results.')
     packages = sum(len(row.get('Packages') or []) for row in rows
-                   if row.get('Class') == 'os-pkgs' and row.get('Type') == 'alpine')
+                   if row.get('Class') == 'os-pkgs' and row.get('Type') == package_type)
     require(packages > 0, 'Report không có inventory OS; không coi scan rỗng là PASS.')
+    python_packages = sum(len(row.get('Packages') or []) for row in rows
+                          if row.get('Class') == 'lang-pkgs' and row.get('Type') == 'python-pkg')
+    require(not require_python or python_packages > 0, 'Report thiếu inventory Python của RAG.')
     findings = [v for row in rows for v in row.get('Vulnerabilities') or []
                 if v.get('Severity') in {'HIGH', 'CRITICAL'}]
-    return {'os_family': family, 'os_packages': packages, 'high_critical': len(findings),
+    summary = {'os_family': family, 'os_packages': packages, 'high_critical': len(findings),
             'scanned_at': report['CreatedAt'], 'db_updated_at': database['VulnerabilityDB']['UpdatedAt'],
             'severity_counts': dict(Counter(v['Severity'] for v in findings)),
             'findings': [{k: v.get(k, '') for k in
                           ('VulnerabilityID', 'PkgName', 'InstalledVersion', 'FixedVersion', 'Severity')}
                          for v in findings]}
+    if require_python:
+        summary['python_packages'] = python_packages
+    return summary
 
 
 def command(argv, log, cwd, env, timeout):

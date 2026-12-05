@@ -257,7 +257,7 @@ Fixture local: `python -m unittest discover -s ci/tests -p test_build_scan_front
 
 ### 9.3. Stage frontend image trong Jenkinsfile
 
-Source [Jenkinsfile](../../Jenkinsfile) bổ sung stage `Frontend image build and scan` sau Gitleaks và frontend checks: dùng đúng SHA checkout, gọi runner mục 9.2, scanner FAIL/ERROR làm build thất bại. Timeout stage 35 phút bao phủ giới hạn build 20 phút và scan 11 phút; timeout toàn pipeline hiện là 75 phút để bao gồm luồng publication tùy chọn ở mục 9.9. Riêng stage này chỉ build/scan archive ở agent, chưa push ECR, cập nhật GitOps hay gọi model. Archive image và report Trivy nằm trên agent, **chưa được Jenkins archive**; metadata publication ở mục 9.9 được archive riêng. Cần cơ chế retention/bàn giao artifact trước release tự động.
+Source [Jenkinsfile](../../Jenkinsfile) bổ sung stage `Frontend image build and scan` sau Gitleaks và frontend checks: dùng đúng SHA checkout, gọi runner mục 9.2, scanner FAIL/ERROR làm build thất bại. Timeout stage 35 phút bao phủ giới hạn build 20 phút và scan 11 phút; timeout toàn pipeline hiện là 120 phút để bao gồm build RAG tùy chọn ở mục 9.10 và publication ở mục 9.9. Riêng stage này chỉ build/scan archive ở agent, chưa push ECR, cập nhật GitOps hay gọi model. Archive image và report Trivy nằm trên agent, **chưa được Jenkins archive**; metadata publication ở mục 9.9 được archive riêng. Cần cơ chế retention/bàn giao artifact trước release tự động.
 
 ECR Sydney đang dùng chung một repository cho RAG, Qdrant và frontend. Quyền ECR cấp theo repository không tách biệt được riêng tag `frontend-*`; gắn IAM role push vào EC2 agent làm code có quyền truy cập metadata trên máy có thể dùng role. Chỉ đưa publish vào CI sau khi chọn ranh giới job tin cậy và review quyền, kiểm đúng image/digest, tag immutable và hành vi retry; không cấp profile/admin hay thêm secret vào pipeline chỉ để vượt bước. Với registry chung, quyền ghi đồng thời bao phủ repository chứa image các thành phần còn lại. Xem [AWS ECR actions](https://docs.aws.amazon.com/service-authorization/latest/reference/list_ecr.html) và [EC2 instance metadata credentials](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/instance-metadata-security-credentials.html).
 
@@ -382,7 +382,7 @@ Mặc định `PUBLISH_FRONTEND=false`: job giữ luồng test/build/scan. Lần
 1. **Frontend publication plan:** refresh checkout bằng credential SCM đã có; chặn khi main khác commit đã build. Helper chỉ nhận job/branch/workspace/repository đã định, build PASS của chính lượt này; tạo OCI và receipt riêng ngoài Git rồi đối chiếu ECR. Plan chưa push.
 2. **Approve frontend publication:** Jenkins hiển thị commit, tag, digest và Plan SHA của chính candidate. `input` chỉ định `admin`, chờ tối đa 10 phút; Abort/timeout dừng trước publish. Không nhập key hoặc password vào form. [Jenkins Input Step](https://www.jenkins.io/doc/pipeline/steps/pipeline-input-step/) lưu ý Jenkins administrator vẫn có thể duyệt; đây chưa phải tách nhiệm vụ hai người.
 3. **Publish frontend candidate:** sau duyệt, refresh SCM lại, chặn main đổi rồi Apply đúng Plan SHA được controller giữ từ trước input. Không build lại image. Runner kiểm lại source/artifact/report và hạn Plan hai giờ; chỉ dùng credential tạm của EC2 role đúng repository.
-4. **Verify frontend publication:** đọc ECR theo tag/digest và kiểm byte manifest riêng. `disableConcurrentBuilds()` xếp hàng build kế tiếp; `disableRestartFromStage()` chặn bỏ qua các stage trước bằng chức năng restart. Tổng timeout 75 phút bao gồm cold build, Plan, thời gian duyệt, copy và Verify. [Jenkins Pipeline syntax](https://www.jenkins.io/doc/book/pipeline/syntax/).
+4. **Verify frontend publication:** đọc ECR theo tag/digest và kiểm byte manifest riêng. `disableConcurrentBuilds()` xếp hàng build kế tiếp; `disableRestartFromStage()` chặn bỏ qua các stage trước bằng chức năng restart. Tổng timeout 120 phút bao gồm cold build RAG tùy chọn, frontend, Plan, thời gian duyệt, copy và Verify. [Jenkins Pipeline syntax](https://www.jenkins.io/doc/book/pipeline/syntax/).
 
 Job còn `IN_PROGRESS` khi chờ duyệt hoặc publish; các stage trước đạt không phải final `SUCCESS`. Giữ nguyên `jenkins_job_success_verified=false` trong kết quả runner. Chỉ sau khi job kết thúc `SUCCESS` và kiểm lại candidate/evidence mới được đi tiếp GitOps. Image đã có trong ECR nhưng job FAIL/ABORTED không đủ điều kiện promotion; không xóa image hay tự rollback.
 
@@ -391,3 +391,34 @@ Metadata không bí mật từng build nằm ở `.ci-frontend-publication/build
 Các guard job/branch và input là kiểm soát của pipeline tin cậy, không phải attestation hay sandbox chống administrator/agent bị xâm nhập. Agent hiện dùng chung Unix user và instance role; chỉ chạy main đã review, chưa dùng cho PR không tin cậy. RAG candidate/evaluation, publish identity tách biệt, promotion staging/production và enforcement trên repo vẫn là việc tiếp theo; không nghiệm thu full CI/CD từ frontend.
 
 Fixture Linux user thường, không AWS: `python3 -m unittest discover -s ci/tests -p test_jenkins_frontend_publish.py -v`. Lỗi helper trả exit 1 với thông báo không chứa lỗi SDK nhạy cảm; Jenkins dừng stage. Cú pháp DSL/controller được kiểm riêng, không thay việc chạy build, input, publish và Verify thật sau merge.
+
+### 9.10. Build/quét RAG và thử quality gate không gọi model
+
+**Owner:** Vân tích hợp CI, Phú sở hữu runtime/evaluator, Phúc vận hành. Cùng job `ci-root-tests`, không thêm EC2 hoặc publisher thứ hai. [Runner RAG](../../ci/build-scan-rag.py) dùng BuildKit/Trivy đã có; [gate adapter](../../ci/check-rag-quality.py) dùng logic [gate của Phú](../../llmops-model-eval-db-design/evaluation/quality_gate.py). Kết quả chạy thật và phần chưa đạt xem [CI-02/EVAL-02](../../docs/evidence/README.md).
+
+Sau khi source được review/merge, chạy một build mặc định để Jenkins đăng ký `BUILD_RAG_IMAGE=false`. Gate replay chạy ở mọi build; RAG image được skip. Khi cần build RAG, chọn **Build with Parameters → BUILD_RAG_IMAGE=true, PUBLISH_FRONTEND=false**. RAG build stage giới hạn 45 phút: build tối đa 30 phút, scan tối đa 11 phút và thời gian lưu/dọn context. Không publish RAG, restore KB, gọi Bedrock hoặc sửa GitOps.
+
+Runner lấy Git blobs của đúng commit, chỉ đưa `rag_prototype/`, Docker ignore và corpus vào context; không dùng `.env`, cache, KB hay evaluator. Base ngoài phải pin digest. Dockerfile hiện tại chạy fixture/mock trong image và kiểm CPU runtime; runner thêm revision label, kiểm command/platform/config digest rồi quét chính archive đó. Report phải có inventory **Wolfi và Python**, đúng image, Trivy 0.76.2 và scan/DB dưới 72 giờ. HIGH/CRITICAL trả exit 1; thiếu evidence, scanner/build lỗi hoặc mismatch trả exit 2. Guard trước build yêu cầu tối thiểu **2 GiB RAM khả dụng và 20 GiB disk trống**; đây là điều kiện khởi chạy, không bảo đảm peak RAM hoặc thời gian. Dùng chung lock frontend; không tự xóa artifact/cache để vượt guard.
+
+Người vận hành Ubuntu trên CI, bằng user `jenkins`, có thể đọc Plan trước từ root checkout:
+
+```bash
+python3 ci/build-scan-rag.py --action plan --repo "$PWD" \
+  --expected-commit "$(git rev-parse HEAD)" \
+  --buildctl /opt/jenkins/tools/buildkit-0.35.0/bin/buildctl \
+  --trivy /opt/jenkins/tools/trivy-0.76.2/trivy
+```
+
+Chỉ đổi `--action run` khi chủ động build. Artifact ở `/var/lib/jenkins-agent/rag-image-reviews/run-*`; lỗi giữ log/report, context tạm được dọn. Không ghi đè run cũ, không tự retry build lỗi. JSON stdout có `config_digest` (Docker config), `archive_sha256` (file) và flags `runtime_smoke_verified=false`, `quality_verified=false`; chúng **không phải registry manifest digest hoặc release đã đạt chất lượng**. Jenkins archive metadata `.ci-rag-review/build-<number>-*.json`; image/report gốc vẫn trên agent, chưa có retention tự động.
+
+Gate replay dùng **policy thử được người dùng duyệt ngày 05/12**, từ [đề xuất Phú trong PR #28](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/pull/28): 50 ca, từ chối sai tối đa 10, Faithfulness ≥0.70, Recall ≥0.75, mức giảm mỗi metric tối đa 0.05 điểm. Ca từ chối sai tính 0, mẫu số giữ 50. Policy và baseline byte hash nằm ở [rag-trial.v1.json](../../ci/policies/rag-trial.v1.json); hash dataset/config/evaluator/ID list phải khớp, không dùng subset.
+
+```bash
+python3 ci/check-rag-quality.py --action replay
+python3 ci/check-rag-quality.py --action assess \
+  --candidate ci/fixtures/rag-quality/regression.json
+```
+
+Lệnh đầu exit 0 khi tái lập đúng **baseline PASS/0, regression FAIL/1, incomplete ERROR/2**. Lệnh thứ hai phải exit 1. Fixtures là projection 50 ca từ hai report thật tại head Phú `6ca23676b5f194725a575cff6925a08b586eca92`, bỏ câu hỏi/đáp án và lưu nguồn/hash gốc. Chỉ nhận riêng module gate/projection, **chưa merge toàn PR #28**. Module gốc được giữ API, thêm dung sai float 1e-12 tại biên regression. `ci/quality_gate.py` cũ dùng schema khác, không đưa report này vào gate cũ.
+
+Replay chỉ kiểm logic và cách xử lý lỗi, luôn `release_eligible=false`; report lịch sử chưa gắn image RAG mới, dataset manifest thật chưa được tái xác minh và không có evaluation mới. GitHub workflow `evaluation.yml` cũng chạy replay này thay echo placeholder, không phải Ragas thật trên PR. Để gate chặn promotion phải có report candidate đúng digest/runtime/KB/dataset/evaluator và policy được owner review; không dùng self-compare hoặc approval thay evidence đó. Fixtures: `python3 -m unittest discover -s ci/tests -p 'test_*rag*.py' -v`.

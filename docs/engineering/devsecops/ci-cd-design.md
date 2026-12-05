@@ -1,6 +1,6 @@
 # Thiết kế CI/CD cho dev, staging và production
 
-**Cập nhật:** 11/11/2026. **Trạng thái:** Contract triển khai; từng stage chỉ được coi là đạt khi checklist có run thật. Vân sở hữu CI/security; Phú evaluator/RAG; Lân registry/identity/foundation; Phúc Argo/rollout; Kiệt observability/cost.
+**Cập nhật:** 05/12/2026. **Trạng thái:** Contract triển khai; từng stage chỉ được coi là đạt khi checklist có run thật. Vân sở hữu CI/security; Phú evaluator/RAG; Lân registry/identity/foundation; Phúc Argo/rollout; Kiệt observability/cost.
 
 Nguồn thống nhất là [thiết kế ba môi trường](../../architecture/environments.md): một cluster Kubernetes tự quản lý trên ba EC2 tổng cộng, ba app namespaces `rag-dev`, `rag-staging`, `rag-production`; không EKS. Production là môi trường demo/người dùng thử có kiểm soát, chưa có cam kết HA thương mại.
 
@@ -154,6 +154,8 @@ Rollback qua Git về bộ image/config/KB tốt của env đích, không rebuil
 Theo quyết định Jenkins của nhóm, pipeline kiểm tra ở `Jenkinsfile`/`ci/`; cấu hình agent và Terraform CI ở `infrastructure/jenkins/`, `infrastructure/terraform/enviroment/ci/`; controller/JCasC ở `gitops/platform/jenkins/`. Các tên workflow candidate/promotion ở phần thiết kế trên chưa đồng nghĩa đã được tạo hoặc chạy. Không dựng đồng thời một publisher GitHub Actions và một publisher Jenkins cho cùng candidate.
 
 Luồng frontend trong source J4 là test → build/scan → Plan ECR → input duyệt → publish → Verify; mặc định publish tắt. Chỉ trusted main và EC2 role đúng repo. Source/Plan SHA được giữ qua bước duyệt, refresh SCM trước Apply; final job `SUCCESS` được kiểm riêng trước GitOps. Argo tiếp tục nhận manifest đã review, Jenkins không có quyền sửa live workload. Hướng dẫn, timeout/rerun và giới hạn tại [runbook Jenkins](../../../infrastructure/jenkins/README.md#99-publish-frontend-trong-job-jenkins).
+
+Phần RAG bổ sung gate contract replay nhẹ và build/scan image CPU tùy chọn bằng `BUILD_RAG_IMAGE=false` mặc định. Policy thử 05/12 theo đề xuất Phú và người dùng duyệt: tối đa 10/50 từ chối sai, Faithfulness ≥0.70, Recall ≥0.75, giảm tối đa 0.05 điểm. Replay từ report lịch sử giữ `release_eligible=false`, không chứng minh image mới đã được evaluate; workflow Evaluation cũng chỉ kiểm contract này. RAG build chưa publish, restore KB hoặc gọi model. Hướng dẫn nguồn/provenance và điều kiện đi tiếp ở [RAG CI](../../../infrastructure/jenkins/README.md#910-buildquét-rag-và-thử-quality-gate-không-gọi-model).
 
 Source mới/DSL hợp lệ không phải bằng chứng publish trong Jenkins đã chạy. Agent vẫn dùng chung Unix user/instance role; chưa có isolation cho PR không tin cậy hoặc attestation. CI-02 và J5 vẫn mở cho RAG candidate/evaluation, identity tách biệt, promotion và enforcement staging/production; không tạo ba pipeline build theo ba app env. Trạng thái vận hành dùng [checklist chung](../../evidence/README.md).
 

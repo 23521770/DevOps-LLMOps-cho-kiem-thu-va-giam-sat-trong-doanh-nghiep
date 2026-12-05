@@ -14,9 +14,11 @@
 | GĐ4 — chạy và lưu | `__main__.py`, `runner.py` | CLI, checkpoint từng ca/metric, exit code thật; không tự retry ca lỗi |
 | GĐ4 — ngân sách/nguồn chạy | `budget.py`, `ledger_sync.py`, `provenance.py`, `package_worker.py` | Reserve trước mỗi request, giữ lịch sử ledger, chặn nhầm checkout và đóng gói source an toàn |
 | GĐ4 — phiên bản và kiểm thử | `config/`, `requirements.cpu.lock`, `tests/` | Config JSON có version, dependencies pin và fixtures không gọi model |
-| GĐ5 — policy/gate | `../../ci/quality_gate.py` hiện có | Cần adapter/report/baseline và policy được chốt; chưa nối report GĐ4 thẳng vào gate cũ |
+| GĐ5 — policy/gate | `quality_gate.py`, `../../ci/check-rag-quality.py` | Tích hợp thử trên report lịch sử theo policy 05/12; chưa gắn image candidate để cho phép promotion. `../../ci/quality_gate.py` cũ dùng schema khác |
 
 ## Điều kiện và cài đặt
+
+Gate số liệu/replay không cần cài Ragas/Torch hoặc API key. Từ root repo, `python3 ci/check-rag-quality.py --action replay` dùng projection baseline/regression của Phú; [runbook Jenkins](../../infrastructure/jenkins/README.md#910-buildquét-rag-và-thử-quality-gate-không-gọi-model) ghi policy thử, nguồn dữ liệu, exit code và giới hạn. `release_eligible=false` luôn được giữ; replay PASS chưa phải quality PASS của image mới. Module gate được nhận riêng từ PR #28, không xác nhận phần còn lại của PR đã merge. Các bước collect/score bên dưới là quy trình paid riêng, chưa chạy trong đợt nối gate này.
 
 Chạy từ **`llmops-model-eval-db-design/`**, nơi chứa cả `rag_prototype` và `evaluation`. Linux amd64/Python 3.11 là môi trường mục tiêu của lock. Tạo venv evaluator riêng, giữ môi trường API độc lập:
 
