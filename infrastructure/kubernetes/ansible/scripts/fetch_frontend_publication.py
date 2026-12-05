@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lấy ba JSON evidence frontend từ CI qua SSH; không lấy credential hoặc đổi cluster."""
+"""Lấy ba JSON evidence image từ CI qua SSH; mặc định frontend, chọn rõ rag khi cần."""
 import argparse
 import hashlib
 import ipaddress
@@ -54,7 +54,11 @@ def fetch(args):
     require(os.name == 'posix', 'Chạy trong Ubuntu WSL.')
     ipaddress.IPv4Address(args.host)
     ipaddress.IPv4Address(args.host_alias)
-    require(RECEIPT.fullmatch(args.remote_receipt or '') and re.fullmatch(r'[a-f0-9]{64}', args.plan_sha or '')
+    kind = getattr(args, 'image_kind', 'frontend')
+    require(kind in ('frontend', 'rag'), 'Sai loại image.')
+    receipt_pattern = RECEIPT if kind == 'frontend' else re.compile(r'^/var/lib/jenkins-agent/rag-publish-reviewed-[A-Za-z0-9_-]+/publish-plan\.json$')
+    run_pattern = RUN if kind == 'frontend' else re.compile(r'^/var/lib/jenkins-agent/rag-image-reviews/run-[A-Za-z0-9_-]+$')
+    require(receipt_pattern.fullmatch(args.remote_receipt or '') and re.fullmatch(r'[a-f0-9]{64}', args.plan_sha or '')
             and all(PATH.fullmatch(x) for x in (args.known_hosts, args.key, args.agent_sock)), 'Sai input SSH/receipt/hash.')
     key = Path(args.key).resolve()
     require(not str(key).startswith('/mnt/') and not key.is_relative_to(ROOT), 'SSH private key phải ở filesystem Linux, ngoài Git.')
@@ -66,8 +70,10 @@ def fetch(args):
     require(receipt.get('state') == 'verified' and receipt.get('plan_sha256') == args.plan_sha
             and plan_hash(receipt['plan']) == args.plan_sha, 'Publication chưa verified hoặc Plan hash không khớp.')
     plan = receipt['plan']
+    require(plan['inputs'].get('image_kind', 'frontend') == kind and
+            plan['binding'].get('image_kind', 'frontend') == kind, 'Receipt khác loại image đã chọn.')
     run_dir = plan['inputs']['run_dir']
-    require(RUN.fullmatch(run_dir or ''), 'Đường dẫn report ngoài namespace CI frontend.')
+    require(run_pattern.fullmatch(run_dir or ''), 'Đường dẫn report ngoài namespace CI đã chọn.')
     artifact = plan['binding']['artifact']
     requests = [('trivy-report.json', run_dir + '/trivy.json', artifact['report_sha256'], 8 * 1024 * 1024),
                 ('trivy-db-metadata.json', run_dir + '/trivy-db-version.json', artifact['db_metadata_sha256'], 1024 * 1024)]
@@ -90,7 +96,7 @@ def fetch(args):
             with path.open('xb') as output:
                 created.append(path)
                 output.write(payload)
-        return {'status': 'FRONTEND_PUBLICATION_EVIDENCE_FETCHED', 'directory': str(target),
+        return {'status': kind.upper() + '_PUBLICATION_EVIDENCE_FETCHED', 'directory': str(target),
                 'plan_sha256': args.plan_sha, 'files': 3, 'cluster_changed': False}
     except Exception:
         for path in created:
@@ -104,6 +110,7 @@ def fetch(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--image-kind', choices=('frontend', 'rag'), default='frontend')
     for flag in ('host', 'host-alias', 'known-hosts', 'key', 'agent-sock', 'remote-receipt', 'plan-sha', 'output'):
         parser.add_argument('--' + flag, required=True)
     try:

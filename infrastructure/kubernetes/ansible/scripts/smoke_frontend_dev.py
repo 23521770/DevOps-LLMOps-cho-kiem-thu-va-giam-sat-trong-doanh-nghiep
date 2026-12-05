@@ -48,7 +48,8 @@ def smoke(run):
     ready = json.loads(wget(base + '/api/health/ready'))
     version = json.loads(wget(base + '/api/version'))
     require(ready.get('status') == 'ready' and ready.get('snapshot_id') == stage.SNAPSHOT and version.get('environment') == 'dev' and
-            version.get('model_version') == 'mock' and version.get('snapshot_id') == stage.SNAPSHOT, 'Proxy không tới RAG mock đúng snapshot; chưa gửi câu hỏi.')
+            version.get('model_version') == 'mock' and version.get('snapshot_id') == stage.SNAPSHOT and
+            version.get('release_id') == rag.candidate.RELEASE_ID, 'Proxy không tới RAG mock đúng snapshot/release; chưa gửi câu hỏi.')
     body = json.dumps({'question': 'Pham vi dieu chinh cua Luat dau thau la gi?'}, separators=(',', ':'))
     answer = json.loads(wget('--header=Content-Type: application/json', '--post-data=' + body, base + '/api/ask'))
     contexts, sources = answer.get('retrieved_contexts') or [], answer.get('sources') or []

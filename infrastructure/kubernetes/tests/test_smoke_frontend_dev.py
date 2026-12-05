@@ -11,7 +11,7 @@ import smoke_frontend_dev as m
 
 
 class Fake:
-    def __init__(self): self.posts = 0; self.urls = []; self.model = 'mock'; self.bad_owner = False
+    def __init__(self): self.posts = 0; self.urls = []; self.model = 'mock'; self.bad_owner = False; self.release = m.rag.candidate.RELEASE_ID
     def __call__(self, args):
         if args[:4] == ['-n', 'argocd', 'get', 'application']:
             return json.dumps({'status': {'sync': {'status': 'Synced'}, 'health': {'status': 'Healthy'}}})
@@ -33,7 +33,7 @@ class Fake:
                 self.posts += 1
                 return json.dumps({'status': 'DEMO_MOCK', 'snapshot_id': m.stage.SNAPSHOT, 'retrieved_contexts': ['fixture'], 'sources': ['fixture']})
             if '/api/health/ready' in url: return json.dumps({'status': 'ready', 'snapshot_id': m.stage.SNAPSHOT})
-            if '/api/version' in url: return json.dumps({'environment': 'dev', 'model_version': self.model, 'snapshot_id': m.stage.SNAPSHOT})
+            if '/api/version' in url: return json.dumps({'environment': 'dev', 'model_version': self.model, 'snapshot_id': m.stage.SNAPSHOT, 'release_id': self.release})
             if url.endswith('/healthz'): return 'ok'
             return '<html></html>'
         raise AssertionError(args)
@@ -50,10 +50,11 @@ class SmokeTests(unittest.TestCase):
 
     @patch.object(m.rag, 'smoke', return_value={'status': 'RAG_API_SMOKE_OK', 'model_version': 'mock'})
     def test_non_mock_or_wrong_owner_stops_before_post(self, _):
-        for issue in ('model', 'owner'):
+        for issue in ('model', 'owner', 'release'):
             fake = Fake()
             if issue == 'model': fake.model = 'bedrock'
-            else: fake.bad_owner = True
+            elif issue == 'owner': fake.bad_owner = True
+            else: fake.release = m.rag.candidate.PREVIOUS_RELEASE_ID
             with self.assertRaises(ValueError): m.smoke(fake)
             self.assertEqual(fake.posts, 0)
 

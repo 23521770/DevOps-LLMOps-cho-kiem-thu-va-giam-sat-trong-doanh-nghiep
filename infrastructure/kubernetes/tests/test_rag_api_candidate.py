@@ -1,0 +1,101 @@
+"""Fixture publication RAG/ECR giả; chặn sai artifact, scan thiếu hoặc credential account khác."""
+import copy
+from datetime import datetime, timezone
+import hashlib
+import json
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'ansible/scripts'))
+import rag_api_candidate as m
+
+
+def seal(scan):
+    artifact = scan['publication']['plan']['binding']['artifact']
+    artifact['report_sha256'] = m.sha(scan['report']); artifact['db_metadata_sha256'] = m.sha(scan['db'])
+    raw = json.dumps(scan['publication']['plan'], sort_keys=True, separators=(',', ':'), ensure_ascii=False)
+    scan['publication']['plan_sha256'] = hashlib.sha256(raw.encode()).hexdigest()
+    return scan
+
+
+def scan_fixture():
+    now = datetime.now(timezone.utc).isoformat()
+    report = {'SchemaVersion': 2, 'ArtifactType': 'container_image', 'CreatedAt': now,
+        'Metadata': {'ImageID': m.DOCKER_CONFIG, 'OS': {'Family': 'wolfi'}},
+        'Results': [{'Class': 'os-pkgs', 'Type': 'wolfi', 'Packages': [{'Name': 'fixture-os'}]},
+                    {'Class': 'lang-pkgs', 'Type': 'python-pkg', 'Packages': [{'Name': 'fixture-python'}]}]}
+    artifact = {'source_commit': m.REVISION, 'config_digest': m.DOCKER_CONFIG, 'high_critical': 0,
+                'os_packages': 1, 'python_packages': 1, 'scanned_at': now, 'db_updated_at': now}
+    plan = {'schema_version': 1, 'inputs': {'candidate': m.REVISION, 'main': m.PUBLICATION_MAIN, 'image_kind': 'rag'},
+        'binding': {'image_kind': 'rag', 'source': {'candidate_commit': m.REVISION}, 'artifact': artifact,
+        'repository': m.IMAGE.split('@')[0], 'tag': 'rag-' + m.REVISION[:12],
+        'oci': {'oci_manifest_digest': m.DIGEST, 'oci_config_digest': m.CONFIG}}}
+    return seal({'publication': {'state': 'verified', 'plan': plan}, 'report': json.dumps(report),
+        'db': json.dumps({'Version': '0.76.2', 'VulnerabilityDB': {'UpdatedAt': now}}),
+        'ecr': {'account': m.ACCOUNT, 'region': m.REGION, 'repository': m.REPOSITORY, 'digest': m.DIGEST, 'config_digest': m.CONFIG}})
+
+
+class CandidateTests(unittest.TestCase):
+    def validate(self, scan):
+        with patch.object(m, 'PUBLICATION_PLAN_SHA', scan['publication']['plan_sha256']): m.validate_scan(scan)
+
+    def test_valid_wolfi_and_python_inventory(self):
+        self.validate(scan_fixture())
+
+    def test_wrong_kind_source_or_registry_is_rejected_even_with_matching_hash(self):
+        for field, value in (('image_kind', 'frontend'), ('candidate', 'a' * 40), ('main', 'b' * 40)):
+            scan = scan_fixture(); scan['publication']['plan']['inputs'][field] = value; seal(scan)
+            with self.subTest(field=field), self.assertRaises(ValueError): self.validate(scan)
+        scan = scan_fixture(); scan['ecr']['account'] = '000000000000'
+        with self.assertRaises(ValueError): self.validate(scan)
+
+    def test_unverified_or_tampered_receipt_report_is_rejected(self):
+        scan = scan_fixture(); scan['publication']['state'] = 'needs_reconcile'
+        with self.assertRaises(ValueError): self.validate(scan)
+        scan = scan_fixture(); scan['report'] += ' '
+        with self.assertRaises(ValueError): self.validate(scan)
+        scan = scan_fixture(); scan['publication']['plan']['inputs']['image_kind'] = 'frontend'
+        with self.assertRaises(ValueError): self.validate(scan)
+
+    def test_high_critical_and_missing_python_inventory_block(self):
+        for issue in ('HIGH', 'CRITICAL', 'inventory'):
+            scan = scan_fixture(); report = json.loads(scan['report'])
+            if issue == 'inventory': report['Results'].pop()
+            else: report['Results'][1]['Vulnerabilities'] = [{'Severity': issue}]
+            scan['report'] = json.dumps(report); seal(scan)
+            with self.subTest(issue=issue), self.assertRaises(ValueError): self.validate(scan)
+
+    def test_old_or_wrong_image_report_block(self):
+        for issue in ('old', 'image'):
+            scan = scan_fixture(); report = json.loads(scan['report'])
+            if issue == 'old':
+                report['CreatedAt'] = '2020-01-01T00:00:00Z'
+                scan['publication']['plan']['binding']['artifact']['scanned_at'] = report['CreatedAt']
+            else: report['Metadata']['ImageID'] = 'sha256:' + '0' * 64
+            scan['report'] = json.dumps(report); seal(scan)
+            with self.subTest(issue=issue), self.assertRaises(ValueError): self.validate(scan)
+
+    def test_ecr_reads_all_records_and_blocks_wrong_account_before_ecr(self):
+        class Result:
+            returncode = 0
+            def __init__(self, data): self.stdout = json.dumps(data)
+        raw = json.dumps({'schemaVersion': 2, 'mediaType': 'application/vnd.oci.image.manifest.v1+json', 'config': {'digest': m.CONFIG}})
+        digest = m.sha(raw)
+        item = {'registryId': m.ACCOUNT, 'repositoryName': m.REPOSITORY, 'imageId': {'imageDigest': digest},
+                'imageManifest': raw, 'imageManifestMediaType': 'application/vnd.oci.image.manifest.v1+json'}
+        detail = {'registryId': m.ACCOUNT, 'repositoryName': m.REPOSITORY, 'imageDigest': digest}
+        replies = [Result({'Account': m.ACCOUNT}), Result({'imageDetails': [detail]}), Result({'images': [item, copy.deepcopy(item)]})]
+        with patch.object(m, 'DIGEST', digest), patch.object(m.subprocess, 'run', side_effect=replies):
+            self.assertEqual(m.check_ecr(Path('/aws'), 'fixture', Path('/ca'))['digest'], digest)
+        bad = copy.deepcopy(item); bad['registryId'] = '000000000000'
+        replies[-1] = Result({'images': [item, bad]})
+        with patch.object(m, 'DIGEST', digest), patch.object(m.subprocess, 'run', side_effect=replies):
+            with self.assertRaises(ValueError): m.check_ecr(Path('/aws'), 'fixture', Path('/ca'))
+        with patch.object(m.subprocess, 'run', return_value=Result({'Account': '000000000000'})) as run:
+            with self.assertRaises(ValueError): m.check_ecr(Path('/aws'), 'fixture', Path('/ca'))
+            self.assertEqual(run.call_count, 1)
+
+
+if __name__ == '__main__': unittest.main()
