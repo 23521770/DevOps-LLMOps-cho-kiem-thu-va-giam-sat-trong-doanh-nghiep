@@ -1460,3 +1460,42 @@ Các lần chạy dùng cùng inventory/inputs. Nếu cần CA/cache riêng, th�
 Trước Sync cần quét đúng digest bằng Trivy và review báo cáo còn hạn, thêm quy trình Sync/Verify qua Argo cùng kiểm quyền thực (được patch rag-api, bị chặn workload/môi trường khác). Trước khi opt-in RAG cần source/ref Secret, narrow ignore đúng annotation `/spec/template/metadata/annotations/reloader.stakater.com~1last-reloaded-from` trên duy nhất Deployment RAG và `RespectIgnoreDifferences`, cập nhật guard tương ứng; kiểm self-heal không gây vòng lặp. **Đợt bootstrap này chưa sửa Application/Deployment RAG, chưa gắn Secret vào container và chưa thêm ignore.** Sau đó mới thử rotation bằng giá trị giả, readiness/Argo stable và phục hồi nguồn. Không thay giá trị giả thành key thật hoặc gọi Bedrock chỉ vì bootstrap/controller khỏe. Cần phối hợp Phú trước khi dùng key thật và duyệt smoke có ngân sách riêng; 50 USD không phải hard cap do ESO/Reloader cung cấp. [Argo diffing](https://argo-cd.readthedocs.io/en/stable/user-guide/diffing/).
 
 Kiểm offline: `python3 -m unittest discover -s infrastructure/kubernetes/tests -p test_reloader_bootstrap.py -v`. Fixture chặn sai cluster/node/API endpoint, owner/operation, source chưa publish/hash đổi, mở rộng quyền, race/partial apply và replay Plan cũ; loader Ansible được chạy bằng kubectl giả. Không dùng kết quả này thay phép thử controller hoặc rotation trên cụm thật.
+
+### Sync Reloader dev: image gate và quyền hiệu lực
+
+**Owner:** Phúc vận hành, Lân/Vân review quyền và gate. `89-sync-reloader-dev.yml` dùng cùng inventory/SSH đã kiểm trên **Ubuntu WSL**. Playbook 88 phải Verify trước. Playbook 89 chỉ đề nghị Argo quản lý **ServiceAccount, Deployment, Role, RoleBinding, NetworkPolicy** của controller; không sửa Deployment RAG, Secret, PVC hoặc CRD. Đây là một đợt Plan/Apply/Verify riêng.
+
+Trên **CI agent, user `jenkins`**, từ checkout chứa source đã review, quét image pin bằng:
+
+```bash
+python3 infrastructure/kubernetes/ansible/scripts/reloader_image.py --action scan
+```
+
+Script giữ lock chung với builder, dùng Trivy 0.76.2 do root cài, bỏ môi trường AWS/model/Trivy tùy chỉnh; chỉ tải image từ GHCR để scan, không chạy container. Cần ít nhất 1 GiB RAM khả dụng/disk, DB hiện có còn hạn 72 giờ. Nếu DB cũ, dừng để cập nhật DB có kiểm soát rồi quét lại. Không bỏ qua finding chưa có bản vá. Thư mục artifact 0700 trong `/var/lib/jenkins-agent/reloader-scan-*` có `scan-bundle.json`, report và log; exit 0 khi scan/gate đạt, 2 khi lỗi/gate chặn. Chạy lại tạo thư mục mới, không ghi đè report cũ. Không tự khởi động scan khi builder đang giữ lock.
+
+Chuyển **chỉ artifact scan**, không credential, về một đường tuyệt đối trong Linux home của WSL **ngoài Git** và đặt `RELOADER_SCAN_BUNDLE` là đường tới `scan-bundle.json`. Đây là artifact từ máy CI tin cậy, **chưa phải attestation có chữ ký**: hash ràng buộc nội dung với Plan, không chứng minh người tạo artifact. Gate kiểm lại ở laptop và control plane: raw manifest đúng digest → config digest đúng report linux/amd64, Trivy pin, inventory Debian + Go đầy đủ, 0 HIGH/CRITICAL, report/DB không quá 72 giờ và DB không mới hơn report. Có thể kiểm riêng bằng `reloader_image.py --action verify --scan-bundle "$RELOADER_SCAN_BUNDLE"`. Artifact scan chẩn đoán trước đó chỉ được dùng nếu đã đối soát byte/hash report và metadata/hash DB trên agent; không đổi timestamp hoặc điền kết quả đạt giả.
+
+Trên **WSL**, Plan với cùng artifact/cache trong mọi action:
+
+```bash
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/89-sync-reloader-dev.yml \
+  -e "reloader_sync_scan_bundle=$RELOADER_SCAN_BUNDLE"
+```
+
+Nếu dùng cache/CA riêng, thêm `reloader_sync_artifact_dir` và `reloader_sync_ca_bundle`. Plan draft được phép khi source mới chưa có trên main; Apply/Verify bị chặn cho đến khi source merge và đã Plan lại. `WOULD_CREATE_RELOADER` liệt kê đúng năm object, image/scan/source/state SHA, `changed=false`, không gửi operation thật. Plan kiểm nguồn Argo đã compare đúng ba revision, cluster UID/node/API, inventory, owner và server dry-run. Chỉ cài khi cả năm object còn thiếu; nếu đã có đủ và runtime đúng thì trả no-op. Trạng thái dở dang/owner lạ phải đối soát, không takeover hay Sync lại tự động.
+
+Sau khi duyệt Plan mới, chạy **Apply riêng**, dùng đúng hai SHA từ Plan:
+
+```bash
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/89-sync-reloader-dev.yml \
+  -e "reloader_sync_scan_bundle=$RELOADER_SCAN_BUNDLE" \
+  -e reloader_sync_action=apply \
+  -e "reloader_sync_expected_source_sha=$RELOADER_SYNC_SOURCE_SHA" \
+  -e "reloader_sync_expected_state_sha=$RELOADER_SYNC_STATE_SHA"
+```
+
+`RELOADER_SYNC_REQUESTED` chỉ xác nhận operation đã gửi; không phải controller đã khỏe. Apply pin đúng revisions, không prune/force và kiểm resourceVersion để tránh operation chạy chồng. Exit 1 với `SYNC_REQUEST_UNCERTAIN` nghĩa là có thể đã gửi thành công trước timeout: đọc Argo/Verify trước khi cân nhắc Plan mới, không tự lặp Apply. Exit 2 khi guard/input lỗi.
+
+Chạy Verify riêng cùng inputs với `-e reloader_sync_action=verify`. Verify đợi tối đa 300 giây (0–600 qua `reloader_sync_wait_seconds`), dừng nếu Argo Failed/Error; kiểm Synced/Healthy, năm manifest và các default API đã biết, Deployment/Pod đúng image/SA/Ready, metadata runtime thuộc đúng UID và **17 kiểm quyền impersonation**. Không đọc Secret value để thử quyền. `RELOADER_SYNC_VERIFIED` chưa chứng minh fake rotation, network deny hoặc self-heal của RAG; các bài thử đó là bước tiếp theo. ConfigMap runtime `reloader-meta-info` do controller tạo, theo [source upstream bản pin](https://github.com/stakater/Reloader/blob/v1.4.25/pkg/common/metainfo.go), không thêm vào danh sách Argo.
+
+Kiểm fixture: `python3 -m unittest discover -s infrastructure/kubernetes/tests -p 'test_reloader_*.py' -v`. Trên Windows dùng `python -X utf8` vì source/comments tiếng Việt; walkthrough thực chạy trên WSL. Fixture YAML dưới `tests/fixtures/reloader-2.2.21.yaml` là render chart pin và access Git để thử drift/defaults, không dùng làm nguồn deploy. **Chưa gắn Secret vào RAG hoặc gọi Bedrock ở bước Sync controller này.**
