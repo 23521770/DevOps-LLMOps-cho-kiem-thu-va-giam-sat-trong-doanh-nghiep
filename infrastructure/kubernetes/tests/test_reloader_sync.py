@@ -31,6 +31,7 @@ class FakeKube(BootstrapKube):
     def __init__(self, source):
         super().__init__(); self.workloads = {}; self.syncs = []; self.rbac_failure = False
         self.counter = 0; self.app_race = False; self.metadata_foreign = False
+        self.replica_owner_uid = 'uid-Deployment'; self.bad_runtime_metadata = False
         for name in preview.BOOT:
             obj = yaml.safe_load(source['bootstrap']['files'][name])
             obj['metadata'].update(uid='fixture-' + obj['kind'], resourceVersion='10')
@@ -56,11 +57,14 @@ class FakeKube(BootstrapKube):
             self.calls.append((args, payload))
             if args[3] == 'pods':
                 dep = self.workloads[('Deployment', preview.NAME)]
-                return json.dumps({'items': [{'metadata': {'name': 'controller-pod'}, 'spec': dep['spec']['template']['spec'],
+                return json.dumps({'items': [{'metadata': {'name': 'controller-pod', 'ownerReferences': [{'apiVersion': 'apps/v1', 'kind': 'ReplicaSet', 'name': preview.NAME + '-fixture', 'uid': 'uid-rs', 'controller': True}]}, 'spec': dep['spec']['template']['spec'],
                     'status': {'phase': 'Running', 'containerStatuses': [{'ready': True, 'imageID': preview.IMAGE}]}}]})
+            if args[3] == 'replicaset.apps':
+                return json.dumps({'metadata': {'uid': 'uid-rs', 'ownerReferences': [{'apiVersion': 'apps/v1', 'kind': 'Deployment', 'name': preview.NAME, 'uid': self.replica_owner_uid, 'controller': True}]}})
             if args[3:5] == ['configmap', 'reloader-meta-info']:
                 if args[-1] == 'name': return 'configmap/old' if self.metadata_foreign else ''
-                return json.dumps({'metadata': {'labels': {'reloader.stakater.com/meta-info': 'reloader'}}, 'data': {'deploymentInfo': json.dumps({'uid': 'uid-Deployment', 'name': preview.NAME, 'namespace': 'rag-dev'})}})
+                options = {'autoReloadAll': self.bad_runtime_metadata, 'reloadStrategy': 'annotations', 'reloadOnCreate': False, 'reloadOnDelete': False, 'syncAfterRestart': False, 'enableHA': False, 'enableCSIIntegration': False, 'resourcesToIgnore': ['configmaps'], 'workloadTypesToIgnore': ['jobs', 'cronjobs'], 'enablePProf': False}
+                return json.dumps({'metadata': {'name': 'reloader-meta-info', 'namespace': 'rag-dev', 'labels': {'reloader.stakater.com/meta-info': 'reloader'}}, 'data': {'deploymentInfo': json.dumps({'name': preview.NAME, 'namespace': 'rag-dev'}), 'buildInfo': json.dumps({'releaseVersion': 'v1.4.25'}), 'reloaderOptions': json.dumps(options)}})
             obj = self.workloads.get((args[3].split('.')[0], args[4]))
             return json.dumps(obj) if obj else ''
         if args[:3] == ['-n', 'argocd', 'patch']:
@@ -180,6 +184,33 @@ class SyncTests(unittest.TestCase):
             return original(args, payload)
         result = sync.operate('apply', self.bundle, self.bundle['hashes'], run, expected_source=plan['source_sha256'], expected_state=plan['cluster_state_sha256'])
         self.assertEqual(result['status'], 'SYNC_REQUEST_UNCERTAIN'); self.assertTrue(result['sync_requested'])
+
+    def test_network_policy_omitted_empty_ingress_is_same_deny_all(self):
+        desired = fixture()[4]; actual = copy.deepcopy(desired)
+        actual['spec'].pop('ingress')
+        self.assertEqual(sync.normalized(actual, desired)['spec']['ingress'], [])
+        # Cả luồng Verify cũng phải đạt mà không thay policy/Sync lại.
+        self.kube.make_ready(self.bundle)
+        self.kube.workloads[('NetworkPolicy', preview.NAME + '-api-only')]['spec'].pop('ingress')
+        self.assertEqual(self.run_action('verify')['status'], 'RELOADER_SYNC_VERIFIED')
+        self.assertEqual(self.kube.syncs, [])
+
+    def test_network_policy_widened_ingress_or_missing_isolation_still_blocked(self):
+        desired = fixture()[4]
+        for scenario in ('allow-all', 'null', 'no-ingress-type', 'extra-egress'):
+            actual = copy.deepcopy(desired)
+            if scenario == 'allow-all': actual['spec']['ingress'] = [{}]
+            if scenario == 'null': actual['spec']['ingress'] = None
+            if scenario == 'no-ingress-type': actual['spec'].pop('ingress'); actual['spec']['policyTypes'] = ['Egress']
+            if scenario == 'extra-egress': actual['spec']['egress'].append({})
+            with self.subTest(scenario=scenario), self.assertRaises(ValueError): sync.normalized(actual, desired)
+
+    def test_pod_owner_chain_and_runtime_flags_must_match(self):
+        for scenario in ('foreign-replicaset', 'reload-all'):
+            self.kube = FakeKube(self.bundle); self.kube.make_ready(self.bundle)
+            if scenario == 'foreign-replicaset': self.kube.replica_owner_uid = 'other-deployment'
+            if scenario == 'reload-all': self.kube.bad_runtime_metadata = True
+            with self.subTest(scenario=scenario), self.assertRaises(ValueError): self.run_action('verify')
 
     def test_remote_loader_runs_plan_without_local_files(self):
         play = yaml.safe_load((ROOT / 'infrastructure/kubernetes/ansible/playbooks/89-sync-reloader-dev.yml').read_text())[1]
