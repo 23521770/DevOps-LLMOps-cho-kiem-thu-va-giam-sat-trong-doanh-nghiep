@@ -1,0 +1,233 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  annotations:
+    meta.helm.sh/release-namespace: rag-dev
+    meta.helm.sh/release-name: nt548-reloader-dev
+  labels:
+    app: nt548-reloader-dev
+    release: nt548-reloader-dev
+    app.kubernetes.io/name: reloader
+    app.kubernetes.io/instance: nt548-reloader-dev
+    helm.sh/chart: reloader-2.2.21
+    chart: reloader-2.2.21
+    heritage: Helm
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: v1.4.25
+  name: nt548-reloader-dev
+  namespace: rag-dev
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    meta.helm.sh/release-namespace: rag-dev
+    meta.helm.sh/release-name: nt548-reloader-dev
+  labels:
+    app: nt548-reloader-dev
+    release: nt548-reloader-dev
+    app.kubernetes.io/name: reloader
+    app.kubernetes.io/instance: nt548-reloader-dev
+    helm.sh/chart: reloader-2.2.21
+    chart: reloader-2.2.21
+    heritage: Helm
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/version: v1.4.25
+    group: com.stakater.platform
+    provider: stakater
+    version: v1.4.25
+  name: nt548-reloader-dev
+  namespace: rag-dev
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app: nt548-reloader-dev
+      release: nt548-reloader-dev
+  template:
+    metadata:
+      labels:
+        app: nt548-reloader-dev
+        release: nt548-reloader-dev
+        app.kubernetes.io/name: reloader
+        app.kubernetes.io/instance: nt548-reloader-dev
+        helm.sh/chart: reloader-2.2.21
+        chart: reloader-2.2.21
+        heritage: Helm
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/version: v1.4.25
+        group: com.stakater.platform
+        provider: stakater
+        version: v1.4.25
+    spec:
+      containers:
+      - image: ghcr.io/stakater/reloader@sha256:790c567fb89e65022f26da2591497c6ead74ba439ec1022a1d64e3bba45bca55
+        imagePullPolicy: IfNotPresent
+        name: nt548-reloader-dev
+        env:
+        - name: GOMAXPROCS
+          value: '1'
+        - name: GOMEMLIMIT
+          valueFrom:
+            resourceFieldRef:
+              resource: limits.memory
+              divisor: '1'
+        - name: KUBERNETES_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        - name: RELOADER_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        - name: RELOADER_DEPLOYMENT_NAME
+          value: nt548-reloader-dev
+        ports:
+        - name: http
+          containerPort: 9090
+        livenessProbe:
+          httpGet:
+            path: /live
+            port: http
+          timeoutSeconds: 5
+          failureThreshold: 5
+          periodSeconds: 10
+          successThreshold: 1
+          initialDelaySeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /metrics
+            port: http
+          timeoutSeconds: 5
+          failureThreshold: 5
+          periodSeconds: 10
+          successThreshold: 1
+          initialDelaySeconds: 10
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        volumeMounts:
+        - mountPath: /tmp/
+          name: tmp-volume
+        args:
+        - --log-format=json
+        - --log-level=info
+        - --resources-to-ignore=configmaps
+        - --ignored-workload-types=jobs,cronjobs
+        - --reload-strategy=annotations
+        resources:
+          limits:
+            cpu: 200m
+            memory: 256Mi
+          requests:
+            cpu: 20m
+            memory: 64Mi
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: nt548-reloader-dev
+      volumes:
+      - emptyDir: {}
+        name: tmp-volume
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: nt548-reloader-dev
+  namespace: rag-dev
+rules:
+- apiGroups:
+  - ''
+  resources:
+  - secrets
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - apps
+  resources:
+  - deployments
+  - daemonsets
+  - statefulsets
+  verbs:
+  - get
+  - list
+- apiGroups:
+  - apps
+  resources:
+  - deployments
+  resourceNames:
+  - rag-api
+  verbs:
+  - patch
+  - update
+- apiGroups:
+  - ''
+  resources:
+  - events
+  verbs:
+  - create
+  - patch
+- apiGroups:
+  - ''
+  resources:
+  - configmaps
+  resourceNames:
+  - reloader-meta-info
+  verbs:
+  - get
+  - update
+- apiGroups:
+  - ''
+  resources:
+  - configmaps
+  verbs:
+  - create
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: nt548-reloader-dev
+  namespace: rag-dev
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: nt548-reloader-dev
+subjects:
+- kind: ServiceAccount
+  name: nt548-reloader-dev
+  namespace: rag-dev
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nt548-reloader-dev-api-only
+  namespace: rag-dev
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: nt548-reloader-dev
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress: []
+  egress:
+  - to:
+    - ipBlock:
+        cidr: 10.96.0.1/32
+    ports:
+    - protocol: TCP
+      port: 443
+  - to:
+    - ipBlock:
+        cidr: 10.50.0.98/32
+    ports:
+    - protocol: TCP
+      port: 6443

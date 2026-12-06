@@ -1,0 +1,91 @@
+---
+# Chỉ năm object controller; không opt-in RAG hoặc cập nhật Secret.
+- import_playbook: 00-preflight.yml
+
+- name: Plan, Sync hoặc Verify Reloader dev qua Argo CD
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  vars:
+    reloader_sync_action: plan
+    reloader_sync_expected_source_sha: ''
+    reloader_sync_expected_state_sha: ''
+    reloader_sync_scan_bundle: ''
+    reloader_sync_artifact_dir: "{{ lookup('env', 'HOME') }}/.local/share/nt548/reloader-chart-preview"
+    reloader_sync_ca_bundle: ''
+    reloader_sync_wait_seconds: 300
+    reloader_common: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/manage_ebs_csi_bootstrap.py', rstrip=False) }}"
+    reloader_preview: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/preview_reloader_chart.py', rstrip=False) }}"
+    reloader_bootstrap: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/manage_reloader_bootstrap.py', rstrip=False) }}"
+    reloader_image: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/reloader_image.py', rstrip=False) }}"
+    reloader_sync: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/manage_reloader_sync.py', rstrip=False) }}"
+  tasks:
+    - name: Chặn sai action hoặc thiếu artifact và hash Plan
+      ansible.builtin.assert:
+        that:
+          - not ansible_check_mode
+          - groups['control_plane'] | length == 1
+          - reloader_sync_action in ['plan', 'apply', 'verify']
+          - reloader_sync_scan_bundle is match('^/')
+          - reloader_sync_wait_seconds | int >= 0
+          - reloader_sync_wait_seconds | int <= 600
+          - reloader_sync_action != 'apply' or reloader_sync_expected_source_sha is match('^[a-f0-9]{64}$')
+          - reloader_sync_action != 'apply' or reloader_sync_expected_state_sha is match('^[a-f0-9]{64}$')
+        quiet: true
+
+    - name: Kiểm source main, render chart và bằng chứng scan ngoài Git
+      ansible.builtin.command:
+        argv: "{{ [ansible_playbook_python, playbook_dir + '/../scripts/manage_reloader_sync.py', '--prepare', '--artifact-dir', reloader_sync_artifact_dir, '--scan-bundle', reloader_sync_scan_bundle] + (['--ca-bundle', reloader_sync_ca_bundle] if reloader_sync_ca_bundle | length > 0 else []) }}"
+      delegate_to: localhost
+      become: false
+      changed_when: false
+      failed_when: false
+      register: reloader_sync_bundle
+      no_log: true
+
+    - name: Dừng nếu source hoặc scan chưa đạt
+      ansible.builtin.assert:
+        that: reloader_sync_bundle.rc == 0
+        fail_msg: "{{ (reloader_sync_bundle.stdout | default('{}', true) | from_json).message | default('Chưa chuẩn bị được Sync bundle.') }}"
+        quiet: true
+
+    - name: Điều phối Argo operation có source và state guard
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - |
+            import hashlib, sys, types
+            sources = {{ {'common': reloader_common, 'preview': reloader_preview, 'bootstrap': reloader_bootstrap, 'image': reloader_image, 'sync': reloader_sync} | to_json }}
+            modules = [('manage_ebs_csi_bootstrap', 'common'), ('preview_reloader_chart', 'preview'), ('manage_reloader_bootstrap', 'bootstrap'), ('reloader_image', 'image')]
+            for module_name, key in modules:
+                module = types.ModuleType(module_name)
+                module.__file__ = '/tmp/nt548/a/b/c/d/' + module_name + '.py'
+                exec(sources[key], module.__dict__)
+                sys.modules[module_name] = module
+            hashes = {key: hashlib.sha256(value.replace('\r\n', '\n').encode()).hexdigest() for key, value in sources.items()}
+            exec(sources['sync'], {'__name__': '__main__', '__file__': '/tmp/manage_reloader_sync.py', '_module_hashes': hashes})
+          - --action
+          - '{{ reloader_sync_action }}'
+          - --expected-source-sha
+          - '{{ reloader_sync_expected_source_sha }}'
+          - --expected-state-sha
+          - '{{ reloader_sync_expected_state_sha }}'
+          - --wait-seconds
+          - '{{ reloader_sync_wait_seconds | string }}'
+        stdin: '{{ reloader_sync_bundle.stdout }}'
+      changed_when: "(reloader_sync_result.stdout | default('{}', true) | from_json).changed | default(false)"
+      failed_when: false
+      register: reloader_sync_result
+      no_log: true
+
+    - name: Báo metadata Plan và giới hạn kết quả
+      ansible.builtin.debug:
+        msg: "{{ reloader_sync_result.stdout | default('{}', true) | from_json }}"
+
+    - name: Dừng khi lỗi hoặc chưa rõ operation đã nhận
+      ansible.builtin.assert:
+        that: reloader_sync_result.rc == 0
+        fail_msg: 'Đối soát Argo/Verify trước khi chạy lại; không force, prune hoặc gửi Sync chồng.'
+        quiet: true
