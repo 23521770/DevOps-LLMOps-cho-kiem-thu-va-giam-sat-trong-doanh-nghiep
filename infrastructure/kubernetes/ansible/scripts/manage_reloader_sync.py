@@ -117,6 +117,10 @@ def normalized(obj, desired):
         for port, wport in zip(c['ports'], wc['ports']): default(port, wport, 'protocol', 'TCP')
     if obj['kind'] == 'RoleBinding':
         for subject, wanted in zip(result['subjects'], expected['subjects']): default(subject, wanted, 'apiGroup', '')
+    if obj['kind'] == 'NetworkPolicy':
+        # API bỏ slice rỗng khi serialize; chỉ khôi phục ingress deny-all đã có trong Git.
+        if expected['spec'].get('ingress') == [] and 'ingress' not in result['spec']:
+            result['spec']['ingress'] = []
     common.require(result == expected, 'Runtime khác manifest đã review: ' + obj['kind'])
     for field in ('labels', 'annotations'):
         common.require(all(obj['metadata'].get(field, {}).get(k) == v for k, v in desired['metadata'].get(field, {}).items()), 'Metadata chart khác source.')
@@ -139,6 +143,12 @@ def verify_runtime(objects, resources, run, can):
     common.require(len(pods) == 1 and not pods[0]['metadata'].get('deletionTimestamp'), 'Cần đúng một Pod controller đang chạy.')
     pod = pods[0]; containers = pod['spec']['containers']; statuses = pod.get('status', {}).get('containerStatuses', [])
     common.require(pod['status']['phase'] == 'Running' and pod['spec']['serviceAccountName'] == preview.NAME and len(containers) == len(statuses) == 1 and containers[0]['image'] == preview.IMAGE and statuses[0].get('ready') and statuses[0].get('imageID', '').endswith(preview.IMAGE.split('@')[1]), 'Pod chưa Ready đúng digest/danh tính.')
+    parents = pod['metadata'].get('ownerReferences', [])
+    common.require(len(parents) == 1 and parents[0].get('controller') is True and parents[0].get('kind') == 'ReplicaSet' and parents[0].get('apiVersion') == 'apps/v1', 'Pod không thuộc ReplicaSet của controller.')
+    rs = json.loads(run(['-n', preview.NAMESPACE, 'get', 'replicaset.apps', parents[0]['name'], '-o', 'json']))
+    ancestors = rs['metadata'].get('ownerReferences', [])
+    common.require(rs['metadata']['uid'] == parents[0]['uid'] and len(ancestors) == 1 and ancestors[0].get('controller') is True and
+        ancestors[0].get('apiVersion') == 'apps/v1' and ancestors[0].get('kind') == 'Deployment' and ancestors[0].get('name') == preview.NAME and ancestors[0].get('uid') == dep['metadata']['uid'], 'Chuỗi owner Pod/ReplicaSet/Deployment không khớp UID.')
     identity = ['--as=system:serviceaccount:rag-dev:' + preview.NAME, '--as-group=system:serviceaccounts', '--as-group=system:serviceaccounts:rag-dev', '--as-group=system:authenticated']
     checks = [(verb, target, ns, allowed) for verb, target, ns, allowed in (
         ('get', 'secrets', 'rag-dev', True), ('list', 'secrets', 'rag-dev', True), ('watch', 'secrets', 'rag-dev', True),
@@ -153,9 +163,17 @@ def verify_runtime(objects, resources, run, can):
     common.require(not can(['list', 'secrets', '--all-namespaces', *identity]), 'Không được list Secret toàn cluster.')
     common.require(not can(['create', 'serviceaccounts/' + preview.NAME, '--subresource=token', '-n', preview.NAMESPACE, *identity]), 'Không được tạo TokenRequest.')
     meta = json.loads(run(['-n', preview.NAMESPACE, 'get', 'configmap', 'reloader-meta-info', '-o', 'json']))
-    common.require(not meta['metadata'].get('annotations', {}).get('argocd.argoproj.io/tracking-id') and meta['metadata'].get('labels', {}).get('reloader.stakater.com/meta-info') == 'reloader', 'ConfigMap runtime có owner khác.')
+    common.require(meta['metadata'].get('name') == 'reloader-meta-info' and meta['metadata'].get('namespace') == preview.NAMESPACE and not meta['metadata'].get('ownerReferences') and not meta['metadata'].get('finalizers') and not meta['metadata'].get('annotations', {}).get('argocd.argoproj.io/tracking-id') and meta['metadata'].get('labels', {}).get('reloader.stakater.com/meta-info') == 'reloader', 'ConfigMap runtime có owner khác.')
+    common.require(set(meta.get('data', {})) == {'buildInfo', 'reloaderOptions', 'deploymentInfo'} and not meta.get('binaryData'), 'ConfigMap metadata ngoài schema upstream.')
     deployment_info = json.loads(meta['data']['deploymentInfo'])
-    common.require(deployment_info.get('uid') == dep['metadata']['uid'] and deployment_info.get('name') == preview.NAME and deployment_info.get('namespace') == preview.NAMESPACE, 'Metadata runtime không thuộc Deployment vừa cài.')
+    # Upstream chỉ ghi hai tên từ env; đây không phải bằng chứng UID/attestation.
+    common.require(deployment_info == {'name': preview.NAME, 'namespace': preview.NAMESPACE}, 'Metadata runtime sai tên/namespace controller.')
+    common.require(json.loads(meta['data']['buildInfo']).get('releaseVersion') == 'v1.4.25', 'Metadata runtime sai version Reloader.')
+    options = json.loads(meta['data']['reloaderOptions'])
+    expected_options = {'autoReloadAll': False, 'reloadStrategy': 'annotations', 'reloadOnCreate': False, 'reloadOnDelete': False,
+        'syncAfterRestart': False, 'enableHA': False, 'enableCSIIntegration': False, 'resourcesToIgnore': ['configmaps'],
+        'workloadTypesToIgnore': ['jobs', 'cronjobs'], 'enablePProf': False}
+    common.require(all(key in options and options[key] == value and type(options[key]) is type(value) for key, value in expected_options.items()), 'Metadata runtime khác flags Secret-only đã review.')
     return {'runtime_verified': True, 'ready_replicas': 1, 'rbac_impersonation_checks': len(checks) + 2, 'rag_opt_in_changed': False}
 
 
