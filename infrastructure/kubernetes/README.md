@@ -1339,7 +1339,7 @@ Corpus của snapshot hiện tại được tạo trên Windows với CRLF (SHA 
 
 Preflight mới kiểm cả corpus source hash trong publication và phiên bản PyVi/Sentence Transformers/Transformers/Tokenizers/Torch trong report so với recipe KB. Corpus được chuyển byte chỉ khi checksum chứng minh tương đương; thay nội dung hoặc đổi model/dependency cần candidate/KB tương thích mới. Bài kiểm `test_rag_corpus_compat` dùng cả corpus 405 văn bản thật để tái lập và khắc phục lỗi LF/CRLF.
 
-Lần đầu chỉ dùng `LLM_PROVIDER=mock` và embedding BKAI thật đúng revision của KB. Không mount Secret hay gọi Bedrock. Pod cần tải model và ghi cache vào `emptyDir`; mạng/tài nguyên thực tế cần kiểm khi chạy, cache mất khi Pod bị thay thế. Một replica với chiến lược `Recreate` có thể gián đoạn khi cập nhật. Các probe không phải bằng chứng chất lượng câu trả lời. Muốn dùng Bedrock thật phải có bước riêng kiểm credential ESO, cấu hình, thông báo Phú và chi phí.
+Lần đầu chỉ dùng `LLM_PROVIDER=mock` và embedding BKAI thật đúng revision của KB, chưa nạp Secret hay gọi Bedrock. Bước nối Secret giả được tách riêng tại [hướng dẫn bên dưới](#nạp-secret-giả-vào-rag-dev); không suy trạng thái live từ source. Pod cần tải model và ghi cache vào `emptyDir`; mạng/tài nguyên thực tế cần kiểm khi chạy, cache mất khi Pod bị thay thế. Một replica với chiến lược `Recreate` có thể gián đoạn khi cập nhật. Các probe không phải bằng chứng chất lượng câu trả lời. Muốn dùng Bedrock thật phải có bước riêng kiểm credential ESO, cấu hình, thông báo Phú và chi phí.
 
 Image chạy UID 1000 không có tên trong `/etc/passwd`. Deployment cấp `USER=rag-api` để thư viện Python nhận tên người dùng và `TORCHINDUCTOR_CACHE_DIR=/cache/torchinductor` để PyTorch ghi cache vào volume cho phép ghi; không chuyển sang root hoặc sửa image. Trạng thái khởi động thật xem checklist, không suy từ việc thêm cấu hình.
 
@@ -1499,3 +1499,59 @@ ansible-playbook infrastructure/kubernetes/ansible/playbooks/89-sync-reloader-de
 Chạy Verify riêng cùng inputs với `-e reloader_sync_action=verify`. Verify đợi tối đa 300 giây (0–600 qua `reloader_sync_wait_seconds`), dừng nếu Argo Failed/Error; kiểm Synced/Healthy, năm manifest và các default API đã biết, Deployment/Pod đúng image/SA/Ready, chuỗi owner Pod → ReplicaSet → Deployment đúng UID và **17 kiểm quyền impersonation**. API có thể bỏ trường `ingress: []` rỗng; checker chỉ coi trường bị bỏ này tương đương deny-all trong Git khi toàn bộ policy còn lại (gồm policyTypes) khớp, không chấp nhận rule mở ingress/egress. Không đọc Secret value để thử quyền. `RELOADER_SYNC_VERIFIED` chưa chứng minh fake rotation, network deny hoặc self-heal của RAG; các bài thử đó là bước tiếp theo. ConfigMap runtime `reloader-meta-info` do controller tạo, theo [source upstream bản pin](https://github.com/stakater/Reloader/blob/v1.4.25/pkg/common/metainfo.go), không thêm vào danh sách Argo. [Hàm tạo metadata](https://github.com/stakater/Reloader/blob/v1.4.25/pkg/common/common.go) chỉ ghi tên/namespace từ env, **không có UID**: checker xác nhận schema, build version và flags; ConfigMap này không phải attestation hay bằng chứng owner UID.
 
 Kiểm fixture: `python3 -m unittest discover -s infrastructure/kubernetes/tests -p 'test_reloader_*.py' -v`. Trên Windows dùng `python -X utf8` vì source/comments tiếng Việt; walkthrough thực chạy trên WSL. Fixture YAML dưới `tests/fixtures/reloader-2.2.21.yaml` là render chart pin và access Git để thử drift/defaults, không dùng làm nguồn deploy. **Chưa gắn Secret vào RAG hoặc gọi Bedrock ở bước Sync controller này.**
+
+## Nạp Secret giả vào RAG dev
+
+**Owner:** Phúc vận hành; Phú review cấu hình ứng dụng, Lân/Vân review quyền và automation. Bước này nối Secret đã có từ ESO vào container để chuẩn bị bài thử đổi Secret. Không thay model/provider, image, ConfigMap hoặc dữ liệu Qdrant; `LLM_PROVIDER=mock` vẫn bắt buộc. Trạng thái thật xem [SEC-02 và nhật ký](../../docs/evidence/README.md), không suy đã triển khai từ patch trong Git.
+
+Patch Kustomize **chỉ dev** ở `gitops/environments/dev/rag-provider-secret.yaml`: khai báo một biến `AWS_BEARER_TOKEN_BEDROCK` qua `secretKeyRef` tới `rag-dev/rag-provider-credentials`, bật `secret.reloader.stakater.com/reload` cho đúng Secret. Base không đổi để tránh áp dụng ngầm sang môi trường khác. Hai biến USER/cache giữ nguyên. App không cần RBAC đọc Secret hoặc ServiceAccount token; kubelet cấp env lúc tạo container. Không chép nguyên `.env` vào YAML hoặc image.
+
+Application `rag-api-dev` chỉ ignore `/spec/template/metadata/annotations/reloader.stakater.com~1last-reloaded-from` trên đúng Deployment `rag-api` trong `rag-dev`, thêm `RespectIgnoreDifferences=true`, vẫn Sync thủ công. Argo giữ ownership workload; Reloader chỉ cập nhật annotation runtime đó. Không ignore toàn bộ Pod template, env, image, annotations hoặc mọi Deployment. `RespectIgnoreDifferences` cần có để giữ field runtime khi Sync, không chỉ khi tính diff; xem [Argo diffing](https://argo-cd.readthedocs.io/en/stable/user-guide/diffing/) và [sync option](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/#respect-ignore-differences-configs).
+
+`rag_fake_secret.py` là thư viện guard của playbook 85 và smoke, không có CLI nhận key. Chỉ chấp nhận **hai chuỗi fixture công khai cố định** baseline/rotated, không chấp nhận giá trị chỉ có prefix giống fixture. Kiểm ESO Ready, source dev/region/identity, Secret Owner đúng UID ExternalSecret, một key duy nhất và controller Reloader Ready/đúng image/flags. Data chỉ so trong tiến trình; report chỉ có UID/resourceVersion và tên generation, không giá trị hay hash credential. ESO hiện sao chép tracking annotation của ExternalSecret xuống Secret: chỉ chấp nhận đúng token không tự tham chiếu đó hoặc không có token, vẫn bắt buộc owner UID; chặn token tự nhận Secret là object của Argo. [Quy tắc tracking không tự tham chiếu](https://argo-cd.readthedocs.io/en/stable/user-guide/resource_tracking/#non-self-referencing-annotations).
+
+Tại **Ubuntu WSL**, dùng Ansible venv, inventory và SSH đã xác minh. Đầu tiên Plan phần Application:
+
+```bash
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/85-manage-rag-api.yml \
+  -e rag_api_component=bootstrap -e rag_api_action=plan
+```
+
+Plan trên baseline hiện có phải là Project NO_CHANGE, Application UPDATE riêng ignore/syncOptions; chưa restart RAG hoặc mount Secret. Bản local chưa lên main là draft `published=false`. Sau review/merge phải Plan lại; chỉ Apply khi người vận hành duyệt đúng source/state SHA. Dùng `rag_api_action=apply`, `rag_expected_source_sha`, `rag_expected_state_sha` như phần RAG API ở trên, rồi Verify bootstrap riêng. Với object đã có, cập nhật dùng JSON Patch có test UID/resourceVersion/spec cũ; tránh xung đột giữa create và SSA cùng field manager mà không dùng `force-conflicts`. Object mới dùng create, không takeover.
+
+Sau bootstrap Verify, Plan Sync bằng publication evidence **ngoài Git** của image đang chạy (thư mục chứa `publication.json`, `trivy-report.json`, `trivy-db-metadata.json`), AWS CLI profile/CA đã kiểm:
+
+```bash
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/85-manage-rag-api.yml \
+  -e rag_api_component=sync -e rag_api_action=plan \
+  -e "rag_publication_evidence=$RAG_PUBLICATION_EVIDENCE" \
+  -e "rag_ca_bundle=$CA_BUNDLE" -e rag_aws_profile=nt548-new
+```
+
+Nếu scan hoặc DB gốc quá hạn 72 giờ, Phúc/Vân chạy lại từ checkout đã review trên CI agent, bằng user `jenkins`. Hai biến lấy từ receipt publication đã Verify và Plan SHA đã duyệt lúc publish.
+
+```bash
+python3 ci/refresh-rag-image-scan.py \
+  --publication "$RAG_PUBLISH_RECEIPT" \
+  --expected-plan-sha "$RAG_PUBLISH_PLAN_SHA"
+```
+
+Script đọc đúng archive đã publish, kiểm checksum và config trước scan, giữ lock chung với builder. Trivy tải DB vào cache riêng, chạy quét với môi trường không AWS/model credential. Exit 0 nếu 0 HIGH/CRITICAL, 1 nếu có finding, 2 nếu lỗi hoặc đầu vào sai. Mỗi lần tạo thư mục `rescan-*` mới trong `/var/lib/jenkins-agent/rag-image-reviews`, có thể chạy lại khi DB hết hạn. Script cần archive gốc còn trên agent, không khôi phục archive đã bị xóa.
+
+Chuyển ba file `rescan.json`, `rescan-report.json` và `rescan-db-metadata.json` qua SSH đã xác minh host key vào thư mục evidence mới cùng `publication.json` gốc. Đối chiếu checksum với output của lần quét. Giữ nguyên receipt/report lịch sử. Plan đọc lại ECR, kiểm quan hệ giữa archive, publication và digest đang chạy, so checksum report/DB metadata, kiểm tuổi DB và scan, inventory Wolfi/Python, dependencies của KB và 0 HIGH/CRITICAL. Nếu bộ quét lại thiếu file thì dừng. Source SHA của Plan ràng buộc toàn bộ evidence hiện dùng. Bằng chứng này dựa vào CI agent tin cậy và host key đã kiểm, chưa có attestation ký số.
+
+Trên baseline image/config/corpus đã hiện hành nhưng chưa nối Secret, Plan trả `WOULD_CONNECT_RAG_FAKE_SECRET`, mode `CONNECT_FAKE_SECRET`, chỉ chọn Deployment `rag-api`, không prune/đụng Secret, Service, Job hoặc PVC. Sau khi compare Git mới, Argo có thể báo `OutOfSync`; chỉ chấp nhận trạng thái đó khi baseline kiểm đầy đủ và app vẫn Healthy, không chấp nhận diff lạ hoặc trạng thái Unknown. State SHA gồm UID/resourceVersion Secret và danh tính ESO/Reloader; Apply so lại ngay trước operation. Nếu đã nối, khớp và Synced thì no-op; nếu ref/opt-in dở dang hoặc drift thì dừng. Các mode phục hồi corpus cũ vẫn cần review phạm vi riêng, không dùng để giả nghiệm thu bước nối Secret.
+
+Sau khi duyệt Plan mới, Apply Sync riêng bằng cùng evidence/CA và hai SHA; Verify riêng dùng `rag_api_action=verify`. Một replica `Recreate` **có gián đoạn**, tải lại model vào `emptyDir`; chờ Pod mới Ready, không gửi Sync chồng khi đang tải. Exit 0 khi action đạt, 1 khi guard lỗi hoặc kết quả Apply không chắc chắn; giữ log và đối soát trước khi chạy lại, không force/rollback tự động. Verify chỉ kiểm refs/runtime; để chứng minh env đã được cấp và retrieval mock hoạt động, chạy smoke riêng:
+
+```bash
+python3 infrastructure/kubernetes/ansible/scripts/smoke_rag_api.py \
+  --host "$CONTROL_PLANE_PUBLIC_IP" --known-hosts "$KNOWN_HOSTS_FILE" \
+  --require-fake-secret
+```
+
+Smoke kiểm owner Pod/ReplicaSet, so env container với fixture **trước HTTP**, rồi kiểm readiness/version và `/ask` mock. Không in env hoặc đáp án. `fake_secret_loaded=true` mới xác nhận container nhận fixture; smoke không chứng minh Bedrock thật hoặc chất lượng trả lời. Không gửi key qua argv, chat hoặc file Git.
+
+Trong cửa sổ thử không để người khác thay giá trị trên Secrets Manager. Secret env không ghim resourceVersion khi kubelet tạo Pod, nên kiểm trước Sync không khóa được writer đồng thời; giữ provider mock và smoke sau rollout để phát hiện sai giá trị. Đợt nối này **chưa có thao tác đổi phiên bản AWS**, chưa chứng minh Reloader tự restart khi ESO đổi Secret hoặc chống lặp khi manual Sync. Phải bổ sung/kiểm runner rotation Plan/Apply/Verify và restore fixture trước khi chạy bài thử đó; script khởi tạo fake cũ không được dùng để ghi đè version hiện có. Chỉ sau fake flow đạt mới phối hợp Phú nhập key thật ngoài Git và duyệt smoke có ngân sách.
+
+Kiểm offline trên WSL: `python3 -m unittest discover -s infrastructure/kubernetes/tests -p 'test_rag_fake_secret.py' -v` cùng các suite preview/GitOps/smoke liên quan. Fixture chặn key không phải mẫu, owner/ref sai, ESO/Reloader chưa ready, ignore quá rộng, field drift, Secret đổi version và Plan cũ. Một test preview mô phỏng Linux `pwd`, nên bộ đầy đủ chạy WSL; Windows có thể chạy các suite fake/GitOps bằng `python -X utf8`.

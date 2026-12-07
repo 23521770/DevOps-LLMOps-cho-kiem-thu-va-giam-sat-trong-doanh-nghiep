@@ -15,7 +15,7 @@ from test_rag_api_candidate import scan_fixture
 SCAN = scan_fixture()
 import manage_rag_api_gitops as m
 
-HASHES = {'helper': 'a' * 64, 'common': 'b' * 64, 'stage': 'c' * 64, 'oci': 'd' * 64, 'preview': 'e' * 64, 'candidate': 'f' * 64, 'corpus': '0' * 64}
+HASHES = {'helper': 'a' * 64, 'common': 'b' * 64, 'stage': 'c' * 64, 'oci': 'd' * 64, 'preview': 'e' * 64, 'candidate': 'f' * 64, 'corpus': '0' * 64, 'fake': '1' * 64}
 
 
 def fixture(published=True):
@@ -52,7 +52,11 @@ class Fake:
             obj = copy.deepcopy(payload); obj['metadata'].update(uid='uid-' + obj['metadata']['name'], resourceVersion='1')
             self.objects[obj['metadata']['name']] = obj
             return obj['kind'] + '/' + obj['metadata']['name']
-        if 'patch' in args: return 'application/' + m.APP
+        if 'patch' in args:
+            operations = json.loads(args[args.index('-p') + 1])
+            for op in operations:
+                if op['op'] == 'replace' and op['path'] == '/spec': self.objects[args[4]]['spec'] = copy.deepcopy(op['value'])
+            return 'application/' + m.APP
         raise AssertionError(args)
 
 
@@ -71,7 +75,8 @@ def existing_workloads(runner, bundle):
     for obj in bundle['resources']:
         live = copy.deepcopy(obj)
         group, kind, _, name = m.key(obj)
-        live['metadata'].update(uid='uid-' + name, resourceVersion='1', annotations={'argocd.argoproj.io/tracking-id': f'{m.APP}:{group}/{kind}:rag-dev/{name}'})
+        live['metadata'].update(uid='uid-' + name, resourceVersion='1')
+        live['metadata'].setdefault('annotations', {})['argocd.argoproj.io/tracking-id'] = f'{m.APP}:{group}/{kind}:rag-dev/{name}'
         if kind == 'Deployment':
             live['metadata']['generation'] = 1
             live['status'] = {'observedGeneration': 1, 'readyReplicas': 1, 'updatedReplicas': 1}
@@ -91,6 +96,8 @@ def previous_workloads(runner, bundle):
     pod['volumes'] = [v for v in pod['volumes'] if v['name'] != 'runtime-corpus']
     pod['containers'][0]['volumeMounts'] = [v for v in pod['containers'][0]['volumeMounts'] if v['name'] != 'runtime-corpus']
     container = runner.workloads[('Deployment.apps', 'rag-api')]['spec']['template']['spec']['containers'][0]
+    container['env'] = copy.deepcopy(m.fake.BASE_ENV)
+    runner.workloads[('Deployment.apps', 'rag-api')]['metadata']['annotations'].pop(m.fake.OPT_IN, None)
     container.update(image=m.candidate.PREVIOUS_IMAGE, envFrom=[{'configMapRef': {'name': old_name}}])
     runner.objects[m.APP]['status']['resources'].append({'group': '', 'kind': 'ConfigMap', 'namespace': 'rag-dev', 'name': old_name})
     return previous
@@ -100,6 +107,8 @@ class GitOpsTests(unittest.TestCase):
     def setUp(self):
         mocked = patch.object(m.candidate, 'PUBLICATION_PLAN_SHA', SCAN['publication']['plan_sha256'])
         mocked.start(); self.addCleanup(mocked.stop)
+        secret = patch.object(m.fake, 'prerequisite', return_value={'secret_uid': 'fixture-secret', 'secret_version': '1', 'fixture_generation': 'baseline'})
+        secret.start(); self.addCleanup(secret.stop)
 
     def test_bootstrap_plan_apply_verify(self):
         runner, bundle = Fake(), fixture(); p = bootstrap(runner, bundle)
@@ -173,10 +182,11 @@ class GitOpsTests(unittest.TestCase):
         task = next(t for t in play['tasks'] if t['name'] == 'Điều phối bootstrap hoặc Sync đúng Plan')
         code = task['ansible.builtin.command']['argv'][2]
         modules = {'common':'manage_ebs_csi_bootstrap', 'inspect':'inspect_kb_handoff', 'oci':'rag_image_proof',
-                   'stage':'stage_kb_bundle', 'corpus':'rag_corpus_compat', 'candidate':'rag_api_candidate', 'preview':'preview_rag_api', 'helper':'manage_rag_api_gitops'}
+                   'stage':'stage_kb_bundle', 'corpus':'rag_corpus_compat', 'candidate':'rag_api_candidate', 'fake':'rag_fake_secret', 'preview':'preview_rag_api', 'helper':'manage_rag_api_gitops'}
         sources = {key:(ROOT / ('infrastructure/kubernetes/ansible/scripts/' + name + '.py')).read_text(encoding='utf-8') for key,name in modules.items()}
         line = next(line for line in code.splitlines() if line.startswith('sources = '))
         code = code.replace(line, 'sources = ' + json.dumps(sources)).replace("'__name__': '__main__'", "'__name__': 'fixture_import_only'")
+        self.assertLess(len(code.encode()), 131072, 'Loader vượt giới hạn một argv của Linux.')
         self.assertNotIn('{{', code)
         result = subprocess.run([sys.executable, '-'], input=code, text=True, capture_output=True, timeout=30)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -256,7 +266,7 @@ class GitOpsTests(unittest.TestCase):
     def test_partial_bootstrap_reports_attempted(self):
         runner, bundle = Fake(), fixture(); p = call('bootstrap', 'plan', bundle, runner)
         def timeout(args, payload=None):
-            if 'create' in args and payload['kind'] == 'Application': raise ValueError('timeout')
+            if 'create' in args and '--dry-run=server' not in args and payload['kind'] == 'Application': raise ValueError('timeout')
             return runner(args, payload)
         result = call('bootstrap', 'apply', bundle, timeout, expected_source=p['source_sha256'], expected_state=p['cluster_state_sha256'])
         self.assertEqual(result['status'], 'PARTIAL_APPLY_REVIEW_REQUIRED')

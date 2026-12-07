@@ -15,13 +15,14 @@ import stage_kb_bundle as stage
 import preview_rag_api as preview
 import rag_api_candidate as candidate
 import rag_corpus_compat as corpus
+import rag_fake_secret as fake
 
 BOOT = ('gitops/bootstrap/rag-api-dev-project.yaml', 'gitops/bootstrap/rag-api-dev-application.yaml')
 SCRIPT = 'infrastructure/kubernetes/ansible/scripts/'
 FILES = BOOT + preview.SOURCES + (SCRIPT + 'manage_ebs_csi_bootstrap.py', SCRIPT + 'inspect_kb_handoff.py',
     SCRIPT + 'rag_image_proof.py', SCRIPT + 'stage_kb_bundle.py', SCRIPT + 'preview_rag_api.py',
     SCRIPT + 'prepare_rag_runtime_manifest.py', SCRIPT + 'smoke_rag_api.py', SCRIPT + 'manage_rag_api_gitops.py',
-    SCRIPT + 'rag_api_candidate.py', SCRIPT + 'rag_corpus_compat.py', SCRIPT + 'fetch_frontend_publication.py',
+    SCRIPT + 'rag_api_candidate.py', SCRIPT + 'rag_corpus_compat.py', SCRIPT + 'rag_fake_secret.py', SCRIPT + 'fetch_frontend_publication.py',
     'infrastructure/kubernetes/ansible/playbooks/85-manage-rag-api.yml')
 APP = 'rag-api-dev'
 PROJECT = 'nt548-rag-api-dev'
@@ -41,7 +42,7 @@ def prepare(root, hashes, component, kubectl, evidence_dir=None, aws_cli=None, p
         files[name] = path.read_text(encoding='utf-8').replace('\r\n', '\n')
     for key, name in [('helper', 'manage_rag_api_gitops.py'), ('common', 'manage_ebs_csi_bootstrap.py'),
                       ('stage', 'stage_kb_bundle.py'), ('oci', 'rag_image_proof.py'), ('preview', 'preview_rag_api.py'),
-                      ('candidate', 'rag_api_candidate.py'), ('corpus', 'rag_corpus_compat.py')]:
+                      ('candidate', 'rag_api_candidate.py'), ('corpus', 'rag_corpus_compat.py'), ('fake', 'rag_fake_secret.py')]:
         common.require(digest(files[SCRIPT + name]) == hashes[key], 'Helper khác source: ' + key)
     git = common.git_reader(root)
     common.require(git('remote', 'get-url', 'origin').strip() in (common.REPO, common.HTTPS_REPO), 'Sai repo.')
@@ -82,7 +83,7 @@ def validate(bundle, hashes):
     project, app = (x['spec'] for x in docs)
     dest = {'server': 'https://kubernetes.default.svc', 'namespace': 'rag-dev'}
     common.require(project.get('sourceRepos') == [common.REPO] and project.get('destinations') == [dest] and project.get('clusterResourceWhitelist') == [] and project.get('namespaceResourceWhitelist') == [{'group': '', 'kind': 'ConfigMap'}, {'group': '', 'kind': 'Service'}, {'group': 'apps', 'kind': 'Deployment'}], 'Project ngoài phạm vi.')
-    common.require(app.get('project') == PROJECT and app.get('destination') == dest and app.get('source') == {'repoURL': common.REPO, 'targetRevision': 'main', 'path': 'gitops/environments/dev'} and app.get('syncPolicy') == {'syncOptions': ['FailOnSharedResource=true']}, 'Application sai nguồn/policy.')
+    common.require(app.get('project') == PROJECT and app.get('destination') == dest and app.get('source') == {'repoURL': common.REPO, 'targetRevision': 'main', 'path': 'gitops/environments/dev'} and app.get('syncPolicy') == {'syncOptions': ['FailOnSharedResource=true', 'RespectIgnoreDifferences=true']} and app.get('ignoreDifferences') == fake.IGNORE and set(app) == {'project', 'destination', 'source', 'syncPolicy', 'ignoreDifferences'}, 'Application sai nguồn/policy hoặc ignore quá rộng.')
     preview.validate(bundle['resources'], files)
     return docs
 
@@ -115,10 +116,22 @@ def validate_scan(scan):
     candidate.validate_scan(scan)
 
 
+def bootstrap_update(current, desired):
+    # Object được bootstrap bằng create; cập nhật có CAS, không chiếm field bằng force SSA.
+    meta = current['metadata']
+    common.require(meta.get('uid') and meta.get('resourceVersion'), 'Bootstrap thiếu UID/resourceVersion.')
+    patch = [{'op': 'test', 'path': '/metadata/uid', 'value': meta['uid']},
+             {'op': 'test', 'path': '/metadata/resourceVersion', 'value': meta['resourceVersion']},
+             {'op': 'test', 'path': '/spec', 'value': current['spec']},
+             {'op': 'replace', 'path': '/spec', 'value': desired['spec']}]
+    return ['-n', 'argocd', 'patch', desired['kind'], desired['metadata']['name'], '--type=json',
+            '--field-manager=nt548-gitops-bootstrap', '-p', json.dumps(patch), '-o', 'name']
+
+
 def operate(component, action, bundle, hashes, run=common.kubectl, expected_source='', expected_state=''):
     common.require(component in ('bootstrap', 'sync') and action in ('plan', 'apply', 'verify'), 'Sai component/action.')
     docs = validate(bundle, hashes)
-    if action != 'plan' or component == 'sync': common.require(bundle['published'], 'Source chưa khớp main.')
+    if action != 'plan': common.require(bundle['published'], 'Source chưa khớp main.')
     kb = prerequisite(run)
     states = [common.get_object(run, obj) for obj in docs]
     for item in states:
@@ -136,7 +149,11 @@ def operate(component, action, bundle, hashes, run=common.kubectl, expected_sour
         if action == 'verify':
             common.require(all(x['operation'] == 'NO_CHANGE' for x in ops), 'Bootstrap chưa khớp.')
             return dict(out, status='RAG_API_BOOTSTRAP_VERIFIED')
-        run(['apply', '--server-side', '--dry-run=server', '--field-manager=nt548-gitops-bootstrap', '-f', '-', '-o', 'name'], {'apiVersion': 'v1', 'kind': 'List', 'items': docs})
+        for want, current, op in zip(docs, states, ops):
+            if op['operation'] == 'CREATE':
+                run(['create', '--dry-run=server', '--field-manager=nt548-gitops-bootstrap', '-f', '-', '-o', 'name'], want)
+            elif op['operation'] == 'UPDATE':
+                run(bootstrap_update(current, want) + ['--dry-run=server'])
         if action == 'plan': return out
         common.require(expected_source == bundle['source_sha'] and expected_state == state, 'Source/state khác Plan.')
         attempted, applied = [], []
@@ -147,10 +164,11 @@ def operate(component, action, bundle, hashes, run=common.kubectl, expected_sour
                 common.require(common.state_hash([current]) == common.state_hash([previous]), 'Object đổi sau Plan.')
                 obj = copy.deepcopy(want); attempted.append(common.identity(obj))
                 if current is None: run(['create', '--field-manager=nt548-gitops-bootstrap', '-f', '-', '-o', 'name'], obj)
-                else:
-                    obj['metadata']['resourceVersion'] = current['metadata']['resourceVersion']
-                    run(['apply', '--server-side', '--field-manager=nt548-gitops-bootstrap', '-f', '-', '-o', 'name'], obj)
+                else: run(bootstrap_update(current, want))
                 applied.append(common.identity(obj))
+            for want in docs:
+                current = common.get_object(run, want); common.owned(current)
+                common.require(current is not None and current['spec'] == want['spec'], 'Bootstrap sau Apply chưa khớp source; đối soát, không retry.')
         except (ValueError, OSError, subprocess.SubprocessError) as exc:
             return dict(out, status='PARTIAL_APPLY_REVIEW_REQUIRED', changed=bool(attempted), attempted=attempted, applied=applied, message=str(exc))
         return dict(out, status='RAG_API_BOOTSTRAP_APPLIED', changed=bool(applied), applied=applied)
@@ -159,7 +177,7 @@ def operate(component, action, bundle, hashes, run=common.kubectl, expected_sour
 
 def normalized_deployment(spec):
     """Bỏ đúng các default API đã biết; giữ drift thật để chặn."""
-    result = copy.deepcopy(spec)
+    result = fake.strip_marker(spec)
     def default(obj, name, value):
         if name in obj:
             common.require(obj[name] == value, 'Deployment khác default đã review: ' + name)
@@ -182,7 +200,7 @@ def normalized_deployment(spec):
     return result
 
 
-def check_workloads(objects, resources, previous_config=None):
+def check_workloads(objects, resources, previous_config=None, allow_disconnected=False):
     wanted = {key(x): x for x in resources}; live = {key(x): x for x in objects if x}
     for ident, want in wanted.items():
         current = live.get(ident)
@@ -201,6 +219,10 @@ def check_workloads(objects, resources, previous_config=None):
     common.require(status.get('observedGeneration', 0) >= deploy['metadata']['generation'], 'Deployment chưa nhận generation hiện tại.')
     desired = copy.deepcopy(next(x for x in resources if x['kind'] == 'Deployment')['spec'])
     spec = normalized_deployment(deploy['spec']); container = spec['template']['spec']['containers'][0]
+    connected = fake.connected(deploy)
+    if not connected:
+        common.require(allow_disconnected or previous_config is not None, 'RAG chưa nạp Secret giả.')
+        desired['template']['spec']['containers'][0]['env'] = copy.deepcopy(fake.BASE_ENV)
     if previous_config is not None:
         name = previous_config['metadata']['name']
         failed_baseline = name == 'rag-config-m5d4828dhk'
@@ -217,12 +239,14 @@ def check_workloads(objects, resources, previous_config=None):
     else:
         common.require(status.get('readyReplicas') == 1 and status.get('updatedReplicas') == 1, 'RAG chưa Ready ổn định.')
     common.require(spec == desired, 'Deployment drift ngoài bản chuyển đổi corpus đã review; dừng đối soát.')
+    return connected
 
 
 def sync(action, bundle, docs, states, kb, run, expected_source, expected_state):
     common.require(all(c is not None and c['spec'] == w['spec'] for w, c in zip(docs, states)), 'Bootstrap chưa Verify.')
     validate_scan(bundle['scan'])
     candidate.validate_manifest(bundle['scan'], json.loads(bundle['files']['gitops/environments/dev/kb-manifest.json']))
+    fake_state = fake.prerequisite(run)
     resources = bundle['resources']; app = states[1]
     common.require(not app.get('operation') or action == 'verify', 'Application đang Sync.')
     common.require(app.get('status', {}).get('sync', {}).get('revision') == bundle['revision'], 'Argo chưa compare revision.')
@@ -253,16 +277,17 @@ def sync(action, bundle, docs, states, kb, run, expected_source, expected_state)
     previous = next((x for x in previous_objects if refs == [{'configMapRef': {'name': x['metadata']['name']}}]), None)
     common.require(not extra or previous is not None, 'Chuyển đổi đang dở; không tự lặp Sync.')
     state = common.checksum({'app_uid': app['metadata']['uid'], 'revision': bundle['revision'], 'kb': kb,
-        'objects': [None if x is None else {'uid': x['metadata']['uid'], 'version': x['metadata']['resourceVersion']} for x in objects]})
+        'objects': [None if x is None else {'uid': x['metadata']['uid'], 'version': x['metadata']['resourceVersion']} for x in objects], 'fake_secret': fake_state})
     source = common.checksum({'source': bundle['source_sha'], 'scan': bundle['scan'], 'resources': resources})
     out = {'status': 'WOULD_SYNC_RAG_API', 'changed': False, 'source_sha256': source, 'cluster_state_sha256': state,
            'revision': bundle['revision'], 'prune': False, 'provider': 'mock', 'bedrock_called': False, 'new_pvc': False,
-           'image': candidate.IMAGE, 'quality_verified': False, 'release_eligible': False}
+           'image': candidate.IMAGE, 'quality_verified': False, 'release_eligible': False, 'published': bundle['published'],
+           'fake_secret': fake_state, 'secret_value_logged': False}
     if action == 'verify':
         common.require(not extra and all(objects) and app.get('status', {}).get('sync', {}).get('status') == 'Synced' and
             app.get('status', {}).get('health', {}).get('status') == 'Healthy', 'API chưa Synced/Healthy hoặc còn ConfigMap cũ.')
         check_workloads(objects, resources)
-        return dict(out, status='RAG_API_DEPLOYMENT_VERIFIED', readiness_http_tested=False, retrieval_tested=False)
+        return dict(out, status='RAG_API_DEPLOYMENT_VERIFIED', readiness_http_tested=False, retrieval_tested=False, secret_env_tested=False)
     if all(x is None for x in objects):
         selected = desired; mode = 'CREATE_ALL'; prune = False
     elif previous is not None:
@@ -279,15 +304,23 @@ def sync(action, bundle, docs, states, kb, run, expected_source, expected_state)
             corpus_source_sha256=corpus.SOURCE_SHA, corpus_kb_sha256=corpus.KB_SHA,
             configmap_change={'create': new_cm['name'], 'prune': [x['name'] for x in prune_resources], 'changed_keys': changed_keys},
             operations=[{'kind':'ConfigMap','name':new_cm['name'],'operation':'CREATE'},
-                        {'kind':'Deployment','name':'rag-api','operation':'UPDATE_IMAGE_CONFIG_AND_CORPUS_INIT'}] +
+                        {'kind':'Deployment','name':'rag-api','operation':'UPDATE_IMAGE_CONFIG_CORPUS_AND_FAKE_SECRET'}] +
                        [{'kind':'ConfigMap','name':x['name'],'operation':'PRUNE_LAST'} for x in prune_resources])
 
     else:
         common.require(all(objects), 'Workload chỉ tồn tại một phần; đối soát trước.')
-        check_workloads(objects, resources)
-        common.require(app.get('status', {}).get('sync', {}).get('status') == 'Synced' and
-            app.get('status', {}).get('health', {}).get('status') == 'Healthy', 'Bản mới chưa ổn định; không Sync lại.')
-        return dict(out, status='RAG_API_ALREADY_CURRENT', sync_resources=[], mode='NO_CHANGE')
+        connected = check_workloads(objects, resources, allow_disconnected=True)
+        sync_status = app.get('status', {}).get('sync', {}).get('status')
+        common.require(app.get('status', {}).get('health', {}).get('status') == 'Healthy', 'Bản đang chạy chưa khỏe; không Sync lại.')
+        if connected:
+            common.require(sync_status == 'Synced', 'Bản đã nối Secret chưa Synced; đối soát trước.')
+            return dict(out, status='RAG_API_ALREADY_CURRENT', sync_resources=[], mode='NO_CHANGE')
+        # Argo compare revision mới sẽ báo OutOfSync trước khi nối env/opt-in.
+        # check_workloads ở trên đã đối chiếu toàn bộ baseline, chỉ chừa đúng bước chuyển này.
+        common.require(sync_status in ('Synced', 'OutOfSync'), 'Argo chưa xác định diff của baseline; không Sync.')
+        selected = [next(x for x in desired if x['kind'] == 'Deployment')]; mode = 'CONNECT_FAKE_SECRET'; prune = False
+        out.update(status='WOULD_CONNECT_RAG_FAKE_SECRET', restart_required=True,
+            operations=[{'kind': 'Deployment', 'name': 'rag-api', 'operation': 'ADD_SECRET_REF_AND_RELOADER_OPT_IN'}])
     out.update(mode=mode, sync_resources=selected, prune=prune)
     options = docs[1]['spec']['syncPolicy']['syncOptions'] + (['PruneLast=true'] if prune else [])
     operation = {'initiatedBy': {'username': 'nt548-operator', 'automated': False}, 'sync': {'prune': prune,
@@ -297,6 +330,7 @@ def sync(action, bundle, docs, states, kb, run, expected_source, expected_state)
     run(args + ['--dry-run=server'])
     if action == 'plan': return out
     common.require(expected_source == source and expected_state == state, 'Source/state khác Plan.')
+    common.require(fake.prerequisite(run) == fake_state, 'Secret/ESO/Reloader đổi sau Plan; dừng trước Sync.')
     try: run(args)
     except (ValueError, OSError, subprocess.SubprocessError): return dict(out, status='SYNC_REQUEST_UNCERTAIN', changed=True)
     return dict(out, status='RAG_API_SYNC_REQUESTED', changed=True)
@@ -316,7 +350,8 @@ def main():
               'oci': globals().get('_oci_sha') or digest(Path(stage.oci.__file__).read_text(encoding='utf-8')),
               'preview': globals().get('_preview_sha') or digest(Path(preview.__file__).read_text(encoding='utf-8')),
               'candidate': globals().get('_candidate_sha') or digest(Path(candidate.__file__).read_text(encoding='utf-8')),
-              'corpus': globals().get('_corpus_sha') or digest(Path(corpus.__file__).read_text(encoding='utf-8'))}
+              'corpus': globals().get('_corpus_sha') or digest(Path(corpus.__file__).read_text(encoding='utf-8')),
+              'fake': globals().get('_fake_sha') or digest(Path(fake.__file__).read_text(encoding='utf-8'))}
     if a.prepare:
         common.require(a.kubectl is not None, 'Cần kubectl để render.')
         result = prepare(Path(__file__).resolve().parents[4], hashes, a.component, a.kubectl, a.evidence_dir, a.aws_cli, a.aws_profile, a.ca_bundle)

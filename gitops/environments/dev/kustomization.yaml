@@ -3,6 +3,8 @@ kind: Kustomization
 namespace: rag-dev
 resources:
   - ../../apps/rag/base
+patches:
+  - path: rag-provider-secret.yaml
 configMapGenerator:
   - name: rag-config
     envs:

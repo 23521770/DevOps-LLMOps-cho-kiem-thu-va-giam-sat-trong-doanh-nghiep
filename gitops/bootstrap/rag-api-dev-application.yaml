@@ -14,6 +14,14 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: rag-dev
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      name: rag-api
+      namespace: rag-dev
+      jsonPointers:
+        - /spec/template/metadata/annotations/reloader.stakater.com~1last-reloaded-from
   syncPolicy:
     syncOptions:
       - FailOnSharedResource=true
+      - RespectIgnoreDifferences=true
