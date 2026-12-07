@@ -25,6 +25,7 @@
     rag_preview: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/preview_rag_api.py', rstrip=False) }}"
     rag_corpus: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/rag_corpus_compat.py', rstrip=False) }}"
     rag_candidate: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/rag_api_candidate.py', rstrip=False) }}"
+    rag_fake: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/rag_fake_secret.py', rstrip=False) }}"
   tasks:
     - name: Chặn sai action, thiếu hash hoặc check mode
       ansible.builtin.assert:
@@ -62,14 +63,14 @@
           - -c
           - |
             import hashlib, sys, types
-            sources = {{ {'common': rag_common, 'inspect': rag_inspect, 'oci': rag_oci, 'stage': rag_stage, 'corpus': rag_corpus, 'candidate': rag_candidate, 'preview': rag_preview, 'helper': rag_helper} | to_json }}
-            for name, key in [('manage_ebs_csi_bootstrap', 'common'), ('inspect_kb_handoff', 'inspect'), ('rag_image_proof', 'oci'), ('stage_kb_bundle', 'stage'), ('rag_corpus_compat', 'corpus'), ('rag_api_candidate', 'candidate'), ('preview_rag_api', 'preview')]:
+            sources = {{ {'common': rag_common, 'inspect': rag_inspect, 'oci': rag_oci, 'stage': rag_stage, 'corpus': rag_corpus, 'candidate': rag_candidate, 'fake': rag_fake, 'preview': rag_preview, 'helper': rag_helper} | to_json }}
+            for name, key in [('manage_ebs_csi_bootstrap', 'common'), ('inspect_kb_handoff', 'inspect'), ('rag_image_proof', 'oci'), ('stage_kb_bundle', 'stage'), ('rag_corpus_compat', 'corpus'), ('rag_api_candidate', 'candidate'), ('rag_fake_secret', 'fake'), ('preview_rag_api', 'preview')]:
                 module = types.ModuleType(name)
                 module.__file__ = '/tmp/nt548/a/b/c/d/' + name + '.py'
                 exec(sources[key], module.__dict__)
                 sys.modules[name] = module
             sha = lambda x: hashlib.sha256(x.replace('\r\n', '\n').encode()).hexdigest()
-            exec(sources['helper'], {'__name__': '__main__', '_common_sha': sha(sources['common']), '_oci_sha': sha(sources['oci']), '_stage_sha': sha(sources['stage']), '_corpus_sha': sha(sources['corpus']), '_candidate_sha': sha(sources['candidate']), '_preview_sha': sha(sources['preview']), '_helper_sha': sha(sources['helper'])})
+            exec(sources['helper'], {'__name__': '__main__', '_common_sha': sha(sources['common']), '_oci_sha': sha(sources['oci']), '_stage_sha': sha(sources['stage']), '_corpus_sha': sha(sources['corpus']), '_candidate_sha': sha(sources['candidate']), '_fake_sha': sha(sources['fake']), '_preview_sha': sha(sources['preview']), '_helper_sha': sha(sources['helper'])})
           - --component
           - '{{ rag_api_component }}'
           - --action

@@ -12,11 +12,13 @@ import yaml
 import stage_kb_bundle as stage
 import rag_api_candidate as candidate
 import rag_corpus_compat as corpus
+import rag_fake_secret as fake
 
 ROOT = Path(__file__).resolve().parents[4]
 SOURCES = ('gitops/apps/rag/base/kustomization.yaml', 'gitops/apps/rag/base/deployment.yaml',
            'gitops/apps/rag/base/service.yaml', 'gitops/environments/dev/kustomization.yaml',
-           'gitops/environments/dev/.env.config', 'gitops/environments/dev/kb-manifest.json')
+           'gitops/environments/dev/.env.config', 'gitops/environments/dev/kb-manifest.json',
+           'gitops/environments/dev/rag-provider-secret.yaml')
 CANONICAL = '21ab8e0e72a4a46dc3e1ef0c323702e3ca39f82be48c878119d51e6f52614a09'
 
 
@@ -62,6 +64,11 @@ def expected_config(previous=False):
 
 
 def validate(objects, files):
+    require(yaml.safe_load(files['gitops/environments/dev/rag-provider-secret.yaml']) == fake.patch(), 'Patch Secret dev ngoài hợp đồng.')
+    require(yaml.safe_load(files['gitops/environments/dev/kustomization.yaml']) ==
+        {'apiVersion': 'kustomize.config.k8s.io/v1beta1', 'kind': 'Kustomization', 'namespace': 'rag-dev',
+         'resources': ['../../apps/rag/base'], 'patches': [{'path': 'rag-provider-secret.yaml'}],
+         'configMapGenerator': [{'name': 'rag-config', 'envs': ['.env.config']}, {'name': 'rag-kb-manifest', 'files': ['kb-full.json=kb-manifest.json']}]}, 'Overlay có nguồn/patch ngoài phạm vi.')
     require(len(objects) == 4 and [x['kind'] for x in objects].count('ConfigMap') == 2 and
             {x['kind'] for x in objects} == {'ConfigMap', 'Service', 'Deployment'}, 'Overlay phải render đúng 4 object.')
     require(all(x['metadata'].get('namespace') == 'rag-dev' for x in objects), 'Sai namespace.')
@@ -81,6 +88,7 @@ def validate(objects, files):
     require(service == desired_svc, 'Service khác source.')
     deployment = next(x for x in objects if x['kind'] == 'Deployment')
     desired = yaml.safe_load(files['gitops/apps/rag/base/deployment.yaml']); desired['metadata']['namespace'] = 'rag-dev'
+    desired = fake.apply_patch(desired)
     pod = desired['spec']['template']['spec']
     pod['containers'][0]['envFrom'][0]['configMapRef']['name'] = config['metadata']['name']
     pod['volumes'][0]['configMap']['name'] = kb['metadata']['name']
@@ -105,10 +113,11 @@ def validate(objects, files):
             pod['automountServiceAccountToken'] is False and pod['securityContext'] == {'runAsNonRoot': True, 'runAsUser': 1000,
                 'runAsGroup': 1000, 'fsGroup': 1000, 'seccompProfile': {'type': 'RuntimeDefault'}} and
             container['securityContext'] == {'allowPrivilegeEscalation': False, 'readOnlyRootFilesystem': True, 'capabilities': {'drop': ['ALL']}} and
-            container.get('env') == [{'name': 'USER', 'value': 'rag-api'}, {'name': 'TORCHINDUCTOR_CACHE_DIR', 'value': '/cache/torchinductor'}] and
+            container.get('env') == fake.BASE_ENV + [fake.ENV] and
             container.get('envFrom') == [{'configMapRef': {'name': config['metadata']['name']}}] and
             not container.get('command') and not container.get('args') and
             desired['spec']['template']['metadata']['labels'].get('app.kubernetes.io/part-of') == 'nt548-rag', 'Sai image, hardening hoặc NetworkPolicy label.')
+    require(desired['metadata'].get('annotations') == {fake.OPT_IN: fake.SECRET} and not desired['spec']['template']['metadata'].get('annotations'), 'Source khai báo annotation ngoài opt-in hoặc chứa marker runtime.')
     return {'snapshot_id': manifest['snapshot_id'], 'documents': manifest['documents'], 'chunks': manifest['chunks'],
             'image': candidate.IMAGE, 'configmap': config['metadata']['name'], 'kb_configmap': kb['metadata']['name']}
 

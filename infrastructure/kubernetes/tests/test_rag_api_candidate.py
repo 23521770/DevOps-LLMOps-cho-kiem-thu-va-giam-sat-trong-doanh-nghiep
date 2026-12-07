@@ -1,6 +1,6 @@
 """Fixture publication RAG/ECR giả; chặn sai artifact, scan thiếu hoặc credential account khác."""
 import copy
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -85,6 +85,45 @@ class CandidateTests(unittest.TestCase):
             else: report['Metadata']['ImageID'] = 'sha256:' + '0' * 64
             scan['report'] = json.dumps(report); seal(scan)
             with self.subTest(issue=issue), self.assertRaises(ValueError): self.validate(scan)
+
+    def test_rescan_refreshes_expired_publication_but_keeps_image_binding(self):
+        scan = scan_fixture()
+        old = (datetime.now(timezone.utc) - timedelta(days=4)).isoformat()
+        artifact = scan['publication']['plan']['binding']['artifact']
+        artifact.update(scanned_at=old, db_updated_at=old, archive_sha256='sha256:' + 'a' * 64)
+        new_report, new_db = scan['report'], scan['db']
+        report = json.loads(new_report)
+        report['CreatedAt'] = old
+        scan['report'] = json.dumps(report)
+        scan['db'] = json.dumps({'Version': '0.76.2', 'VulnerabilityDB': {'UpdatedAt': old}})
+        seal(scan)
+        with self.assertRaises(ValueError): self.validate(scan)
+        scan.update(report=new_report, db=new_db, rescan={
+            'schema_version': 1, 'publication_plan_sha256': scan['publication']['plan_sha256'],
+            'archive_sha256': artifact['archive_sha256'], 'registry_digest': m.DIGEST,
+            'config_digest': m.DOCKER_CONFIG, 'report_sha256': m.sha(new_report),
+            'db_metadata_sha256': m.sha(new_db), 'db_sha256': 'sha256:' + 'b' * 64})
+        self.validate(scan)
+        for key in ('publication_plan_sha256', 'archive_sha256', 'registry_digest', 'config_digest',
+                    'report_sha256', 'db_metadata_sha256', 'db_sha256'):
+            changed = copy.deepcopy(scan)
+            changed['rescan'][key] = 'wrong'
+            with self.subTest(key=key), self.assertRaises(ValueError): self.validate(changed)
+        report = json.loads(new_report)
+        report['Results'][0]['Vulnerabilities'] = [{'Severity': 'HIGH'}]
+        scan['report'] = json.dumps(report)
+        scan['rescan']['report_sha256'] = m.sha(scan['report'])
+        with self.assertRaisesRegex(ValueError, 'HIGH/CRITICAL'): self.validate(scan)
+
+    def test_rescan_directory_cannot_fall_back_when_incomplete(self):
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            (directory / 'rescan.json').write_text('{}', encoding='utf-8')
+            with patch.object(m, 'check_ecr') as ecr:
+                with self.assertRaisesRegex(ValueError, 'thiếu file'):
+                    m.evidence(directory, directory / 'repo', Path('/aws'), 'fixture', Path('/ca'))
+                ecr.assert_not_called()
 
     def test_ecr_reads_all_records_and_blocks_wrong_account_before_ecr(self):
         class Result:

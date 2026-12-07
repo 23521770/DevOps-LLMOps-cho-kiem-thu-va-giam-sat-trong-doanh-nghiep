@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
+import re
 import subprocess
 
 import manage_ebs_csi_bootstrap as common
@@ -66,7 +67,9 @@ def check_ecr(aws_cli, profile, ca_bundle):
 
 
 def validate_scan(scan):
-    common.require(isinstance(scan, dict) and set(scan) == {'publication', 'report', 'db', 'ecr'}, 'Thiếu publication/report/DB/ECR RAG.')
+    original_keys = {'publication', 'report', 'db', 'ecr'}
+    common.require(isinstance(scan, dict) and set(scan) in (original_keys, original_keys | {'rescan'}),
+                   'Thiếu publication/report/DB/ECR RAG hoặc schema sai.')
     receipt = scan['publication']; plan = receipt['plan']
     canonical = json.dumps(plan, sort_keys=True, separators=(',', ':'), ensure_ascii=False)
     common.require(receipt.get('state') == 'verified' and receipt.get('plan_sha256') == PUBLICATION_PLAN_SHA and
@@ -81,15 +84,33 @@ def validate_scan(scan):
         artifact.get('high_critical') == 0, 'Publication sai loại image/candidate/config/digest.')
     common.require(scan['ecr'] == {'account': ACCOUNT, 'region': REGION, 'repository': REPOSITORY,
         'digest': DIGEST, 'config_digest': CONFIG}, 'Thiếu Verify ECR hiện tại.')
+    evidence = artifact
+    if 'rescan' in scan:
+        evidence = scan['rescan']
+        common.require(isinstance(evidence, dict) and set(evidence) == {
+            'schema_version', 'publication_plan_sha256', 'archive_sha256', 'registry_digest',
+            'config_digest', 'report_sha256', 'db_metadata_sha256', 'db_sha256',
+        } and evidence['schema_version'] == 1 and evidence['publication_plan_sha256'] == PUBLICATION_PLAN_SHA
+            and re.fullmatch('sha256:[a-f0-9]{64}', evidence['archive_sha256'])
+            and evidence['archive_sha256'] == artifact['archive_sha256'] and evidence['registry_digest'] == DIGEST
+            and evidence['config_digest'] == DOCKER_CONFIG and re.fullmatch('sha256:[a-f0-9]{64}', evidence['db_sha256']),
+            'Bằng chứng quét lại sai publication, archive, DB hoặc image.')
     for name, field in (('report', 'report_sha256'), ('db', 'db_metadata_sha256')):
         raw = scan[name]
-        common.require(isinstance(raw, str) and 0 < len(raw.encode()) <= 8 * 1024 * 1024 and sha(raw) == artifact[field],
-                       'Byte report/DB khác publication RAG.')
+        common.require(isinstance(raw, str) and 0 < len(raw.encode()) <= 8 * 1024 * 1024 and sha(raw) == evidence[field],
+                       'Byte report/DB khác bằng chứng RAG.')
     report, db = json.loads(scan['report']), json.loads(scan['db'])
     updated_at = db['VulnerabilityDB']['UpdatedAt']; created, updated = fresh(report['CreatedAt']), fresh(updated_at)
     common.require(db.get('Version') == '0.76.2' and report.get('SchemaVersion') == 2 and updated <= created and
-        report.get('ArtifactType') == 'container_image' and report.get('Metadata', {}).get('ImageID') == DOCKER_CONFIG and
-        report['CreatedAt'] == artifact['scanned_at'] and updated_at == artifact['db_updated_at'], 'Scan khác image/DB/version.')
+        report.get('ArtifactType') == 'container_image' and report.get('Metadata', {}).get('ImageID') == DOCKER_CONFIG,
+        'Scan khác image/DB/version.')
+    if 'rescan' in scan:
+        old_scan = datetime.fromisoformat(artifact['scanned_at'].replace('Z', '+00:00'))
+        old_db = datetime.fromisoformat(artifact['db_updated_at'].replace('Z', '+00:00'))
+        common.require(created > old_scan and updated >= old_db, 'Bằng chứng quét lại cũ hơn hoặc trùng lần publish.')
+    else:
+        common.require(report['CreatedAt'] == artifact['scanned_at'] and updated_at == artifact['db_updated_at'],
+                       'Timestamp khác publication RAG.')
     results = report.get('Results')
     common.require(report.get('Metadata', {}).get('OS', {}).get('Family') == 'wolfi' and isinstance(results, list), 'Thiếu scan Wolfi.')
     os_count = sum(len(x.get('Packages') or []) for x in results if x.get('Class') == 'os-pkgs' and x.get('Type') == 'wolfi')
@@ -108,8 +129,14 @@ def evidence(directory, root, aws_cli, profile, ca_bundle):
         common.require(path.is_file() and not path.is_symlink() and 0 < path.stat().st_size <= 8 * 1024 * 1024,
                        'Thiếu evidence an toàn: ' + name)
         return path.read_bytes().decode('utf-8')
-    scan = {'publication': json.loads(read('publication.json')), 'report': read('trivy-report.json'),
-            'db': read('trivy-db-metadata.json'), 'ecr': check_ecr(aws_cli, profile, ca_bundle)}
+    rescan_names = ('rescan.json', 'rescan-report.json', 'rescan-db-metadata.json')
+    present = [(directory / name).exists() or (directory / name).is_symlink() for name in rescan_names]
+    common.require(not any(present) or all(present), 'Bộ bằng chứng quét lại thiếu file; dừng thay vì dùng scan cũ.')
+    report, db = rescan_names[1:] if all(present) else ('trivy-report.json', 'trivy-db-metadata.json')
+    scan = {'publication': json.loads(read('publication.json')), 'report': read(report),
+            'db': read(db), 'ecr': check_ecr(aws_cli, profile, ca_bundle)}
+    if all(present):
+        scan['rescan'] = json.loads(read(rescan_names[0]))
     validate_scan(scan)
     return scan
 

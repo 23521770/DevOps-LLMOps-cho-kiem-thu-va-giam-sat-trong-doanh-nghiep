@@ -23,6 +23,7 @@ def fixture():
     kb = {'apiVersion': 'v1', 'kind': 'ConfigMap', 'metadata': {'name': 'rag-kb-manifest-123456789a', 'namespace': 'rag-dev'}, 'data': {'kb-full.json': files['gitops/environments/dev/kb-manifest.json']}}
     service = yaml.safe_load(files['gitops/apps/rag/base/service.yaml']); service['metadata']['namespace'] = 'rag-dev'
     deployment = yaml.safe_load(files['gitops/apps/rag/base/deployment.yaml']); deployment['metadata']['namespace'] = 'rag-dev'
+    deployment = m.fake.apply_patch(deployment)
     pod = deployment['spec']['template']['spec']
     pod['containers'][0]['envFrom'][0]['configMapRef']['name'] = config['metadata']['name']
     pod['volumes'][0]['configMap']['name'] = kb['metadata']['name']
@@ -44,7 +45,7 @@ class PreviewTests(unittest.TestCase):
     def test_nonroot_username_works_without_passwd_entry(self):
         objects, files = fixture()
         env = objects[3]['spec']['template']['spec']['containers'][0]['env']
-        values = {item['name']: item['value'] for item in env}
+        values = {item['name']: item['value'] for item in env if 'value' in item}
         with patch.dict(os.environ, values, clear=True), patch('pwd.getpwuid', side_effect=KeyError('uid absent')):
             self.assertEqual(getpass.getuser(), 'rag-api')
         self.assertEqual(values['TORCHINDUCTOR_CACHE_DIR'], '/cache/torchinductor')
