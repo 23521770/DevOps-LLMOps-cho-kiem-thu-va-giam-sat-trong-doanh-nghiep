@@ -125,6 +125,32 @@ Môi trường bật Bedrock cần token/profile riêng, đúng tài khoản/reg
 
 Tại `rag_prototype`, cấu hình `.env` local với `AWS_BEARER_TOKEN_BEDROCK`, `AWS_REGION` và `BEDROCK_MODEL_ID` theo `.env.example`; không copy đè `.env` đang có. Token phải còn hạn và đủ quyền gọi model. Có token không đồng nghĩa model đã được gọi thành công. Compose truyền cấu hình vào container, không bake token vào image.
 
+### Chuẩn bị ngân sách cho API Bedrock
+
+API chạy `LLM_PROVIDER=bedrock` yêu cầu `RAG_BEDROCK_LEDGER_PATH` trỏ tới SQLite ledger đã khởi tạo trên storage bền vững. Guard hiện chỉ hỗ trợ model Haiku US Geo, region `us-east-1` và tối đa 1024 output tokens; model/region khác bị chặn khi khởi động cho đến khi có chính sách giá riêng. Khi thiếu/sai/không đọc được ledger, API không khởi động; khi hết số lượt, ngân sách ước tính hoặc không ghi được ledger, request trả `BUDGET_BLOCKED` và không gọi provider. Mỗi lượt được ghi **trước** SDK call; timeout/lỗi vẫn giữ reservation, và SDK không tự retry. Mock API không yêu cầu ledger.
+
+Với Compose local, build image mới từ source này; volume `gd3_budget_data` được mount vào `/app/budget`. Sau khi chủ tài khoản xác nhận ngân sách và số lượt, người vận hành khởi tạo **một lần**. Thay `<USD>` và `<SO_LUOT>` bằng giá trị đã được duyệt; CLI chỉ nhận số dương tối đa 5 USD và 100 lượt:
+
+```powershell
+docker compose -f compose.runtime.yaml build rag-api
+docker compose -f compose.runtime.yaml run --rm --no-deps --entrypoint python rag-api `
+  -m rag_prototype.bedrock_budget --initialize --path /app/budget/bedrock.sqlite `
+  --budget-usd <USD> --max-calls <SO_LUOT>
+```
+
+CLI từ chối ghi đè file có sẵn. Không xóa/sửa ledger, không dùng `docker compose down -v` để bắt đầu lại ngân sách; nếu file hỏng hoặc storage mất, dừng và đối soát với owner, bao gồm chi phí của các lượt đã chạy. Đường native Python dùng cùng CLI và `RAG_BEDROCK_LEDGER_PATH` là đường dẫn tuyệt đối tới file đó.
+
+Đọc số reservation và ngân sách còn lại bằng lệnh chỉ đọc sau; các số tiền được trả theo **micro-USD** (1 USD = 1.000.000 micro-USD):
+
+```powershell
+docker compose -f compose.runtime.yaml run --rm --no-deps --entrypoint python rag-api `
+  -m rag_prototype.bedrock_budget --status --path /app/budget/bedrock.sqlite
+```
+
+Mức 2/10 USD trên một triệu input/output token là **reservation dự phòng**, tính theo bytes prompt và `maxTokens`; đây là ước tính, không phải hóa đơn hoặc giới hạn cứng của AWS. Lượt chạy qua smoke CLI, script khác, account khác hoặc người dùng khác không nằm trong ledger API này. Phải trừ chi phí đã phát sinh khi chốt hạn mức; kiểm tra riêng budget và billing ở account token. Không tự tăng budget bằng cách tạo ledger mới.
+
+Trên Kubernetes hiện chưa có PVC/ledger cho API hoặc triển khai image chứa guard này. Trước khi bật Bedrock cần chọn và provision storage bền vững, khởi tạo một lần có kiểm soát, giữ quyền ghi và backup/khôi phục; thống nhất cách dùng chung ledger nếu tăng replicas, tránh nhiều ledger có budget độc lập. Kết quả mock/kiểm thử local không chứng minh volume hay giới hạn cloud đã hoạt động.
+
 Nếu chưa build/chạy runtime lần nào, hoàn thành mục 2 trước. Sau đó chuyển provider và chờ API healthy:
 
 ```powershell
@@ -157,7 +183,7 @@ $result = Invoke-RestMethod -Uri 'http://127.0.0.1:18000/ask' -Method Post -Cont
 $result | ConvertTo-Json -Depth 20
 ```
 
-`/ask` khi bật Bedrock có phí và **không dùng ledger giới hạn ngân sách của smoke CLI**. Các lượt vượt tổng 5 USD cần Phú xác nhận trước; không đưa token vào log hoặc gửi `docker compose config` nguyên vẹn. Smoke HTTP `--api-url` ở mục 2 chỉ chấp nhận mock, sẽ từ chối API Bedrock trước khi gửi câu hỏi; không dùng lệnh đó để chứng minh generation thật. Muốn chạy smoke có ledger, dùng đường `--paid` trong guide local.
+`/ask` khi bật Bedrock có phí và dùng ledger API riêng, **không dùng ledger của smoke CLI**. Các lượt vượt tổng 5 USD cần Phú xác nhận trước; không đưa token vào log hoặc gửi `docker compose config` nguyên vẹn. Smoke HTTP `--api-url` ở mục 2 chỉ chấp nhận mock, sẽ từ chối API Bedrock trước khi gửi câu hỏi; không dùng lệnh đó để chứng minh generation thật. Muốn chạy smoke có ledger, dùng đường `--paid` trong guide local.
 
 ### Kết thúc demo và xử lý lỗi
 

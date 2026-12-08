@@ -115,7 +115,7 @@ class LLMGenerator:
         from botocore.config import Config
         if self._bedrock_client is None:
             self._bedrock_client = boto3.client("bedrock-runtime", region_name=self.aws_region,
-                config=Config(connect_timeout=10, read_timeout=90, retries={"max_attempts": 2, "mode": "standard"}))
+                config=Config(connect_timeout=10, read_timeout=90, retries={"total_max_attempts": 1, "mode": "standard"}))
         response = self._bedrock_client.converse(
             modelId=self.bedrock_model_id, system=[{"text": SYSTEM_PROMPT}],
             messages=[{"role": "user", "content": [{"text": user_prompt}]}],
