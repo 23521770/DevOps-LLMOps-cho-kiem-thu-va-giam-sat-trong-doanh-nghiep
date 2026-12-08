@@ -64,10 +64,12 @@ services:
       AWS_REGION: ${AWS_REGION:-us-east-1}
       BEDROCK_MODEL_ID: ${BEDROCK_MODEL_ID:-us.anthropic.claude-haiku-4-5-20251001-v1:0}
       AWS_BEARER_TOKEN_BEDROCK: ${AWS_BEARER_TOKEN_BEDROCK:-}
+      RAG_BEDROCK_LEDGER_PATH: /app/budget/bedrock.sqlite
       OTEL_TRACES_SAMPLER_ARG: ${GD3_TRACE_SAMPLE_RATE:-0}
     volumes:
       - ../artifacts/runtime:/app/artifacts/runtime:ro
       - gd3_model_cache:/app/.hf-cache
+      - gd3_budget_data:/app/budget
     ports:
       - "127.0.0.1:${GD3_API_PORT:-18000}:8000"
     healthcheck:
@@ -82,3 +84,5 @@ volumes:
     name: rag-gd3_gd3_qdrant_data
   gd3_model_cache:
     name: rag-gd3_gd3_model_cache
+  gd3_budget_data:
+    name: rag-gd3_gd3_budget_data

@@ -27,6 +27,7 @@ Corpus → chunking → BKAI → Qdrant → contexts → generator → answer/ci
 - `smoke_http_mock.py`: HTTP retrieval thật/generator mock, chặn paid server trước query; `smoke_runtime.py` là CLI chung và ledger.
 - `ci_job.py`: điều phối job; `ci_docker.py`: Docker commands/preflight/cleanup; `ci_metrics.py`: đo tài nguyên và phân biệt laptop với agent nghiệm thu. `compose.ci.yaml` cách ly volumes/network, không nhận model credentials.
 - `generator.py`: generator mock hoặc provider thật; baseline Haiku qua Bedrock. Gọi Bedrock có phí.
+- `bedrock_budget.py`: paid API yêu cầu SQLite ledger được khởi tạo trước trên storage bền vững; giới hạn lượt và dự toán từng request. [Cách chuẩn bị và giới hạn](GUIDE_HANDOFF.md#chuẩn-bị-ngân-sách-cho-api-bedrock).
 - Prompt source hiện là `bidding-grounded-v5-citation-list`: thêm danh sách citation ID chính xác để model chép đúng; giữ kiểm lỗi citation lạ. Image/API v4 đang chạy không tự nhận thay đổi này, cần build/smoke lại khi bàn giao bản mới.
 - `snapshots.py`, `kb_transfer.py`: manifest/identity, build và chuyển KB bằng export/restore/verify.
 - `run_prototype.py`: CLI `preflight`, `demo`, `ingest`, `query`, `verify`.

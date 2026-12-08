@@ -9,10 +9,11 @@ import sys
 from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, Field, field_validator
 
-from .config import RAGConfig
+from .config import BEDROCK_MODEL, RAGConfig
 from .observability import Telemetry
 from .pipeline import RAGPipeline, RETRIEVER_VERSION
 from .generator import PROMPT_VERSION
+from .bedrock_budget import BedrockBudget, BudgetError, attach_guard
 
 for stream in (sys.stdout, sys.stderr):
     if hasattr(stream, "reconfigure"):
@@ -48,9 +49,18 @@ async def lifespan(app: FastAPI):
     try:
         telemetry = Telemetry()
         config = RAGConfig()
+        # Không khởi động paid API nếu chưa có ledger đã provision riêng.
+        budget = None
+        if config.llm_provider == "bedrock":
+            if (config.bedrock_model_id != BEDROCK_MODEL or config.aws_region != "us-east-1"
+                    or type(config.llm_max_tokens) is not int or not 1 <= config.llm_max_tokens <= 1024):
+                raise BudgetError("Budget API chỉ hỗ trợ Haiku US Geo, us-east-1 và tối đa 1024 output tokens.")
+            budget = BedrockBudget.from_environment()
         if not config.kb_manifest_path:
             raise ValueError("API cần KB_MANIFEST_PATH đã ready; chạy CLI --action ingest trước.")
         pipeline = RAGPipeline(config, telemetry=telemetry)
+        if budget is not None:
+            attach_guard(pipeline.generator, budget)
         app.state.telemetry = telemetry
         app.state.pipeline = pipeline
         app.state.ready = True
