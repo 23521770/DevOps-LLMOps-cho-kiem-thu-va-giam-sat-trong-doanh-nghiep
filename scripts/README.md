@@ -6,6 +6,8 @@
 
 PVC ledger Bedrock dev dùng playbook domain `88-bootstrap-rag-budget.yml` và `89-sync-rag-budget.yml`, tách Plan/Apply/Verify; xem [hướng dẫn Kubernetes](../infrastructure/kubernetes/README.md#chuẩn-bị-pvc-riêng-cho-ledger-rag-dev). Gắn PVC vào RAG mock qua [playbook 85](../infrastructure/kubernetes/README.md#gắn-pvc-ledger-vào-rag-dev-vẫn-dùng-mock), với Plan/Apply/Verify riêng; bước gắn có thể cấp EBS tính phí. Các playbook chưa khởi tạo ledger hay bật Bedrock.
 
+Khởi tạo ledger dùng `manage_rag_budget_init.py` theo [hướng dẫn Kubernetes](../infrastructure/kubernetes/README.md#khởi-tạo-một-lần-ledger-cho-rag-dev); Plan/Apply/Verify riêng, không ghi đè ledger và không gọi Bedrock.
+
 ## 0. Chọn việc cần làm
 
 Từ gốc repo, bắt đầu bằng lệnh chỉ hiện hướng dẫn, không gọi AWS/Terraform:

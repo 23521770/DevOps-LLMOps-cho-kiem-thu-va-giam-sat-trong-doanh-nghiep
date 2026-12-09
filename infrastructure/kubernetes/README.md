@@ -1604,3 +1604,22 @@ ansible-playbook infrastructure/kubernetes/ansible/playbooks/85-manage-rag-api.y
 ```
 
 Verify kiểm PVC Bound, PV EBS đúng claim/Retain, một Pod RAG Ready và `/app/budget` là mountpoint có quyền ghi. Probe không tạo file hoặc đọc Secret; nếu đã có `bedrock.sqlite`, nó dừng để đối soát thay vì khởi tạo lại. Kiểm quyền truy cập chưa thay cho thử ghi/khôi phục thực tế. Không tự lặp Apply nếu trạng thái Sync chưa rõ. Bước khởi tạo ledger với ngân sách/số lượt đã duyệt và bật Bedrock vẫn là thay đổi riêng; USD trong ledger chỉ là ước tính cho caller này, không phải hard cap tài khoản AWS.
+
+### Khởi tạo một lần ledger cho RAG dev
+
+**Owner:** Phúc vận hành, Phú xác nhận tài khoản tính phí và theo dõi usage. `manage_rag_budget_init.py` chạy trên Ubuntu WSL từ checkout đã review, qua SSH host key đã xác minh tới Kubernetes API. Script kiểm source/image/ECR, Argo và Deployment RAG mock, Secret chỉ bằng metadata, PVC/PV EBS và mount; không gọi Bedrock hay in giá trị credential. Plan không ghi ledger; Apply cần source trùng `main`, đúng SHA source/state và chính sách đã duyệt. CLI ledger tạo file bằng `O_EXCL`, không ghi đè. Nếu có ledger hoặc SQLite sidecar thì Plan/Apply dừng, không xóa hoặc tự reset.
+
+Chuẩn bị `RAG_PUBLICATION_DIR`, `AWS_CA_BUNDLE`, `CONTROL_PLANE_PUBLIC_IP`, `KNOWN_HOSTS_FILE` và SSH agent đã nạp key theo phiên hiện tại. Ví dụ policy **1 USD và 10 lượt** chỉ dùng khi owner đã duyệt; không tính các caller khác, chi phí trước đó hay hóa đơn thật. Dùng cùng inputs cho ba lệnh; `SOURCE_SHA`/`STATE_SHA` lấy từ Plan mới:
+
+```bash
+ARGS=(--host "$CONTROL_PLANE_PUBLIC_IP" --known-hosts "$KNOWN_HOSTS_FILE"
+  --kubectl '/mnt/c/Program Files/Docker/Docker/resources/bin/kubectl.exe'
+  --evidence-dir "$RAG_PUBLICATION_DIR" --aws-cli '/mnt/c/Program Files/Amazon/AWSCLIV2/aws.exe'
+  --aws-profile nt548-new --ca-bundle "$AWS_CA_BUNDLE" --budget-usd 1 --max-calls 10)
+python3 infrastructure/kubernetes/ansible/scripts/manage_rag_budget_init.py --action plan "${ARGS[@]}"
+# Sau khi review Plan, đặt SOURCE_SHA và STATE_SHA; không chạy Apply tự động.
+python3 infrastructure/kubernetes/ansible/scripts/manage_rag_budget_init.py --action apply "${ARGS[@]}" --expected-source-sha "$SOURCE_SHA" --expected-state-sha "$STATE_SHA"
+python3 infrastructure/kubernetes/ansible/scripts/manage_rag_budget_init.py --action verify "${ARGS[@]}"
+```
+
+Verify yêu cầu ledger đúng policy, chưa có reservation và không có sidecar. Exit 0 là action đạt; exit 1 là lỗi hoặc `LEDGER_INIT_UNCERTAIN`. Nếu timeout, kết quả không rõ, file đã tồn tại hoặc Verify sai: **không chạy lại Apply, không xóa file**; đối soát Pod/PVC, ledger và usage với owner. Ledger là SQLite trên một volume RWO, không được xem như giải pháp chịu lỗi nhiều replica. Bước này chưa kiểm restart/restore và chưa bật `LLM_PROVIDER=bedrock`; áp dụng provider và thử có phí phải được review riêng.
