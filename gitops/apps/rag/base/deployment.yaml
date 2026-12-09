@@ -30,7 +30,7 @@ spec:
           type: RuntimeDefault
       initContainers:
         - name: prepare-kb-corpus
-          image: 685623625363.dkr.ecr.ap-southeast-2.amazonaws.com/nt548-g5-rag-api@sha256:78218c02698b7a701e29a6638ebdc3a8229a0fe3f012e521148d2a0eee3c7b00
+          image: 685623625363.dkr.ecr.ap-southeast-2.amazonaws.com/nt548-g5-rag-api@sha256:f9feadcc24322c150dd87a53546c54392d98a50aec26a01f28117bdc79189e83
           imagePullPolicy: IfNotPresent
           command: [python, -c]
           args:
@@ -83,7 +83,7 @@ spec:
             - {name: runtime-corpus, mountPath: /runtime-corpus}
       containers:
         - name: rag-api
-          image: 685623625363.dkr.ecr.ap-southeast-2.amazonaws.com/nt548-g5-rag-api@sha256:78218c02698b7a701e29a6638ebdc3a8229a0fe3f012e521148d2a0eee3c7b00
+          image: 685623625363.dkr.ecr.ap-southeast-2.amazonaws.com/nt548-g5-rag-api@sha256:f9feadcc24322c150dd87a53546c54392d98a50aec26a01f28117bdc79189e83
           imagePullPolicy: IfNotPresent
           ports:
             - {name: http, containerPort: 8000, protocol: TCP}

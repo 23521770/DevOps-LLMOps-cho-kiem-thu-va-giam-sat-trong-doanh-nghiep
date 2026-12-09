@@ -28,7 +28,8 @@ APP = 'rag-api-dev'
 PROJECT = 'nt548-rag-api-dev'
 BASELINE_CONFIGS = {
     'rag-config-7gcfb2hb2b': preview.expected_config(previous=True),
-    'rag-config-m5d4828dhk': dict(preview.expected_config(previous=True), RELEASE_ID=candidate.RELEASE_ID)}
+    'rag-config-m5d4828dhk': dict(preview.expected_config(previous=True), RELEASE_ID=candidate.BUDGET_BASELINE_RELEASE_ID),
+    'rag-config-47mfkdcg9b': dict(preview.expected_config(), RELEASE_ID=candidate.BUDGET_BASELINE_RELEASE_ID)}
 
 
 def digest(value): return hashlib.sha256(value.replace('\r\n', '\n').encode()).hexdigest()
@@ -225,9 +226,18 @@ def check_workloads(objects, resources, previous_config=None, allow_disconnected
         desired['template']['spec']['containers'][0]['env'] = copy.deepcopy(fake.BASE_ENV)
     if previous_config is not None:
         name = previous_config['metadata']['name']
+        if name == 'rag-config-47mfkdcg9b':
+            common.require(status.get('readyReplicas') == 1 and status.get('updatedReplicas') == 1,
+                           'Baseline budget chưa Ready ổn định.')
+            baseline = desired['template']['spec']
+            baseline['initContainers'][0]['image'] = candidate.BUDGET_BASELINE_IMAGE
+            baseline['containers'][0]['image'] = candidate.BUDGET_BASELINE_IMAGE
+            baseline['containers'][0]['envFrom'] = [{'configMapRef': {'name': name}}]
+            common.require(connected and spec == desired, 'Baseline budget drift ngoài image/config đã review.')
+            return connected
         failed_baseline = name == 'rag-config-m5d4828dhk'
         common.require(name in BASELINE_CONFIGS and previous_config.get('data') == BASELINE_CONFIGS[name], 'ConfigMap không phải baseline đã review.')
-        expected_image = candidate.IMAGE if failed_baseline else candidate.PREVIOUS_IMAGE
+        expected_image = candidate.BUDGET_BASELINE_IMAGE if failed_baseline else candidate.PREVIOUS_IMAGE
         expected_ready = 0 if failed_baseline else 1
         common.require(status.get('readyReplicas', 0) == expected_ready, 'Baseline readiness khác trạng thái đã review.')
         legacy = desired['template']['spec']; legacy.pop('initContainers')
@@ -246,7 +256,7 @@ def sync(action, bundle, docs, states, kb, run, expected_source, expected_state)
     common.require(all(c is not None and c['spec'] == w['spec'] for w, c in zip(docs, states)), 'Bootstrap chưa Verify.')
     validate_scan(bundle['scan'])
     candidate.validate_manifest(bundle['scan'], json.loads(bundle['files']['gitops/environments/dev/kb-manifest.json']))
-    fake_state = fake.prerequisite(run)
+    secret_metadata = fake.prerequisite(run, metadata_only=True)
     resources = bundle['resources']; app = states[1]
     common.require(not app.get('operation') or action == 'verify', 'Application đang Sync.')
     common.require(app.get('status', {}).get('sync', {}).get('revision') == bundle['revision'], 'Argo chưa compare revision.')
@@ -255,7 +265,11 @@ def sync(action, bundle, docs, states, kb, run, expected_source, expected_state)
     keys = [key(x) for x in resources]
     inventory = {(x.get('group', ''), x['kind'], x['namespace'], x['name']) for x in app.get('status', {}).get('resources', [])}
     extra = inventory - set(keys)
-    common.require(set(keys) <= inventory and len(extra) <= 2 and all(x[:3] == ('', 'ConfigMap', 'rag-dev') and x[3] in BASELINE_CONFIGS for x in extra),
+    missing = set(keys) - inventory
+    new_config = next((k for k in keys if k[:3] == ('', 'ConfigMap', 'rag-dev') and k[3].startswith('rag-config-')), None)
+    draft_budget = (action == 'plan' and not bundle['published'] and missing == {new_config}
+                    and extra == {('', 'ConfigMap', 'rag-dev', 'rag-config-47mfkdcg9b')})
+    common.require((not missing or draft_budget) and len(extra) <= 2 and all(x[:3] == ('', 'ConfigMap', 'rag-dev') and x[3] in BASELINE_CONFIGS for x in extra),
         'Inventory ngoài bốn object mới và tối đa hai ConfigMap baseline đã review.')
     desired = [{'group': k[0], 'kind': k[1], 'namespace': k[2], 'name': k[3]} for k in keys]
     objects = []
@@ -277,12 +291,12 @@ def sync(action, bundle, docs, states, kb, run, expected_source, expected_state)
     previous = next((x for x in previous_objects if refs == [{'configMapRef': {'name': x['metadata']['name']}}]), None)
     common.require(not extra or previous is not None, 'Chuyển đổi đang dở; không tự lặp Sync.')
     state = common.checksum({'app_uid': app['metadata']['uid'], 'revision': bundle['revision'], 'kb': kb,
-        'objects': [None if x is None else {'uid': x['metadata']['uid'], 'version': x['metadata']['resourceVersion']} for x in objects], 'fake_secret': fake_state})
+        'objects': [None if x is None else {'uid': x['metadata']['uid'], 'version': x['metadata']['resourceVersion']} for x in objects], 'secret_metadata': secret_metadata})
     source = common.checksum({'source': bundle['source_sha'], 'scan': bundle['scan'], 'resources': resources})
     out = {'status': 'WOULD_SYNC_RAG_API', 'changed': False, 'source_sha256': source, 'cluster_state_sha256': state,
            'revision': bundle['revision'], 'prune': False, 'provider': 'mock', 'bedrock_called': False, 'new_pvc': False,
            'image': candidate.IMAGE, 'quality_verified': False, 'release_eligible': False, 'published': bundle['published'],
-           'fake_secret': fake_state, 'secret_value_logged': False}
+           'secret_metadata': secret_metadata, 'secret_value_logged': False}
     if action == 'verify':
         common.require(not extra and all(objects) and app.get('status', {}).get('sync', {}).get('status') == 'Synced' and
             app.get('status', {}).get('health', {}).get('status') == 'Healthy', 'API chưa Synced/Healthy hoặc còn ConfigMap cũ.')
@@ -297,14 +311,15 @@ def sync(action, bundle, docs, states, kb, run, expected_source, expected_state)
                        'ConfigMap mới đã có; đối soát chuyển đổi trước khi Sync lại.')
         prune_resources = [dict(zip(('group', 'kind', 'namespace', 'name'), ident)) for ident in sorted(extra)]
         selected = [new_cm, next(x for x in desired if x['kind'] == 'Deployment'), *prune_resources]
-        mode = 'RECOVER_CORPUS_COMPATIBILITY'; prune = True
+        budget_rollout = previous['metadata']['name'] == 'rag-config-47mfkdcg9b'
+        mode = 'UPDATE_BUDGET_IMAGE' if budget_rollout else 'RECOVER_CORPUS_COMPATIBILITY'; prune = True
         new_values = next(x['data'] for x in resources if x['kind'] == 'ConfigMap' and x['metadata']['name'] == new_cm['name'])
         changed_keys = sorted(k for k in new_values if new_values[k] != previous['data'].get(k))
-        out.update(status='WOULD_RECOVER_RAG_CORPUS_COMPATIBILITY', previous_image=live_deployment['spec']['template']['spec']['containers'][0]['image'],
+        out.update(status='WOULD_UPDATE_RAG_BUDGET_IMAGE' if budget_rollout else 'WOULD_RECOVER_RAG_CORPUS_COMPATIBILITY', previous_image=live_deployment['spec']['template']['spec']['containers'][0]['image'],
             corpus_source_sha256=corpus.SOURCE_SHA, corpus_kb_sha256=corpus.KB_SHA,
             configmap_change={'create': new_cm['name'], 'prune': [x['name'] for x in prune_resources], 'changed_keys': changed_keys},
             operations=[{'kind':'ConfigMap','name':new_cm['name'],'operation':'CREATE'},
-                        {'kind':'Deployment','name':'rag-api','operation':'UPDATE_IMAGE_CONFIG_CORPUS_AND_FAKE_SECRET'}] +
+                        {'kind':'Deployment','name':'rag-api','operation':'UPDATE_IMAGE_AND_RELEASE' if budget_rollout else 'UPDATE_IMAGE_CONFIG_CORPUS_AND_FAKE_SECRET'}] +
                        [{'kind':'ConfigMap','name':x['name'],'operation':'PRUNE_LAST'} for x in prune_resources])
 
     else:
@@ -330,7 +345,7 @@ def sync(action, bundle, docs, states, kb, run, expected_source, expected_state)
     run(args + ['--dry-run=server'])
     if action == 'plan': return out
     common.require(expected_source == source and expected_state == state, 'Source/state khác Plan.')
-    common.require(fake.prerequisite(run) == fake_state, 'Secret/ESO/Reloader đổi sau Plan; dừng trước Sync.')
+    common.require(fake.prerequisite(run, metadata_only=True) == secret_metadata, 'Secret/ESO/Reloader đổi sau Plan; dừng trước Sync.')
     try: run(args)
     except (ValueError, OSError, subprocess.SubprocessError): return dict(out, status='SYNC_REQUEST_UNCERTAIN', changed=True)
     return dict(out, status='RAG_API_SYNC_REQUESTED', changed=True)
