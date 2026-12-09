@@ -320,13 +320,25 @@ def budget_state(run, mounted):
 
 def budget_mount_probe(run, pod_name):
     common.require(re.fullmatch(r'rag-api-[a-z0-9-]+', pod_name or ''), 'Sai tên Pod RAG.')
-    # Kiểm quyền và mountpoint; không ghi file, không đọc ledger hay giá trị Secret.
+    # Kiểm mount; nếu đã khởi tạo, đọc trạng thái ledger nhưng không reset.
     code = ("import json,os; p='/app/budget'; "
             "print(json.dumps({'mounted':os.path.ismount(p),'writable':os.access(p,os.W_OK|os.X_OK),"
             "'ledger_file_exists':os.path.lexists(p+'/bedrock.sqlite')}))")
     result = json.loads(run(['-n', 'rag-dev', 'exec', pod_name, '-c', 'rag-api', '--', 'python', '-c', code]))
-    common.require(result == {'mounted': True, 'writable': True, 'ledger_file_exists': False},
-                   'Mount chưa ghi được hoặc đã có ledger; dừng đối soát, không khởi tạo lại.')
+    common.require(isinstance(result, dict) and result.get('mounted') is True and result.get('writable') is True
+                   and type(result.get('ledger_file_exists')) is bool and len(result) == 3,
+                   'Mount chưa sẵn sàng; dừng đối soát.')
+    if result['ledger_file_exists']:
+        status = json.loads(run(['-n', 'rag-dev', 'exec', pod_name, '-c', 'rag-api', '--',
+                                 'python', '-m', 'rag_prototype.bedrock_budget', '--status',
+                                 '--path', '/app/budget/bedrock.sqlite']))
+        common.require(isinstance(status, dict) and status.get('status') == 'BUDGET_LEDGER_STATUS'
+                       and all(type(status.get(k)) is int for k in ('budget_microusd', 'max_calls', 'reserved_microusd', 'calls_reserved'))
+                       and 0 < status['budget_microusd'] <= 5_000_000 and 0 < status['max_calls'] <= 100
+                       and 0 <= status['reserved_microusd'] <= status['budget_microusd']
+                       and 0 <= status['calls_reserved'] <= status['max_calls'],
+                       'Ledger không hợp lệ; dừng đối soát, không reset.')
+        result['ledger'] = status
     return result
 
 
