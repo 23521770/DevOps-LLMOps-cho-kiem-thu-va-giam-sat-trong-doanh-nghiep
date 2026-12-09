@@ -33,6 +33,8 @@ class Fake:
             'capacity': {'storage': '1Gi'}, 'csi': {'driver': 'ebs.csi.aws.com', 'volumeHandle': 'vol-1234abcd'}},
             'status': {'phase': 'Bound'}}
         self.probe = {'mounted': True, 'writable': True, 'ledger_file_exists': False}
+        self.ledger = {'status': 'BUDGET_LEDGER_STATUS', 'budget_microusd': 1000000,
+                       'max_calls': 10, 'reserved_microusd': 2000, 'calls_reserved': 1}
 
     def bind(self):
         self.claim['spec']['volumeName'] = 'pv-test'
@@ -43,7 +45,8 @@ class Fake:
                       'status': {'phase': 'Running', 'conditions': [{'type': 'Ready', 'status': 'True'}]}}]
 
     def __call__(self, args, payload=None):
-        if 'exec' in args: return json.dumps(self.probe)
+        if 'exec' in args:
+            return json.dumps(self.ledger if '--status' in args else self.probe)
         if 'nt548-rag-budget-dev' in args: return json.dumps(self.project)
         if 'rag-budget-dev' in args: return json.dumps(self.app)
         if 'platform-ebs-csi' in args: return json.dumps(self.csi)
@@ -83,10 +86,18 @@ class BudgetMountTests(unittest.TestCase):
         fake = Fake(); fake.sc['parameters']['encrypted'] = 'false'
         with self.assertRaises(ValueError): m.budget_state(fake, mounted=False)
 
-    def test_probe_fails_closed_for_missing_access_or_existing_ledger(self):
+    def test_probe_accepts_valid_existing_ledger_without_resetting_usage(self):
         fake = Fake()
         self.assertEqual(m.budget_mount_probe(fake, 'rag-api-test')['writable'], True)
         fake.probe['ledger_file_exists'] = True
+        self.assertEqual(m.budget_mount_probe(fake, 'rag-api-test')['ledger'], fake.ledger)
+        fake.ledger['calls_reserved'] = 11
+        with self.assertRaises(ValueError): m.budget_mount_probe(fake, 'rag-api-test')
+
+    def test_probe_fails_closed_for_bad_mount_or_invalid_ledger(self):
+        fake = Fake()
+        fake.probe['ledger_file_exists'] = True
+        fake.ledger['budget_microusd'] = True
         with self.assertRaises(ValueError): m.budget_mount_probe(fake, 'rag-api-test')
         fake.probe.update(ledger_file_exists=False, writable=False)
         with self.assertRaises(ValueError): m.budget_mount_probe(fake, 'rag-api-test')

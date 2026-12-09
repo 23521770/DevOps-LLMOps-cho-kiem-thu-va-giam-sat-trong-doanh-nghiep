@@ -1603,7 +1603,7 @@ ansible-playbook infrastructure/kubernetes/ansible/playbooks/85-manage-rag-api.y
 ansible-playbook infrastructure/kubernetes/ansible/playbooks/85-manage-rag-api.yml -e rag_api_component=sync -e rag_api_action=verify -e "rag_publication_evidence=$RAG_PUBLICATION_DIR" -e "rag_ca_bundle=$AWS_CA_BUNDLE"
 ```
 
-Verify kiểm PVC Bound, PV EBS đúng claim/Retain, một Pod RAG Ready và `/app/budget` là mountpoint có quyền ghi. Probe không tạo file hoặc đọc Secret; nếu đã có `bedrock.sqlite`, nó dừng để đối soát thay vì khởi tạo lại. Kiểm quyền truy cập chưa thay cho thử ghi/khôi phục thực tế. Không tự lặp Apply nếu trạng thái Sync chưa rõ. Bước khởi tạo ledger với ngân sách/số lượt đã duyệt và bật Bedrock vẫn là thay đổi riêng; USD trong ledger chỉ là ước tính cho caller này, không phải hard cap tài khoản AWS.
+Verify kiểm PVC Bound, PV EBS đúng claim/Retain, một Pod RAG Ready và `/app/budget` là mountpoint có quyền ghi. Nếu ledger tồn tại, probe đọc và kiểm policy cùng mức sử dụng bằng CLI; nếu ledger lỗi thì dừng, không tạo hoặc reset file. Probe không đọc Secret. Kiểm quyền truy cập chưa thay cho thử dữ liệu tồn tại sau khi Pod được tạo lại. Không tự lặp Apply nếu trạng thái Sync chưa rõ. Bước khởi tạo ledger và bật Bedrock là thay đổi riêng; USD trong ledger chỉ là ước tính cho caller này, không phải hard cap tài khoản AWS.
 
 ### Khởi tạo một lần ledger cho RAG dev
 
@@ -1623,3 +1623,21 @@ python3 infrastructure/kubernetes/ansible/scripts/manage_rag_budget_init.py --ac
 ```
 
 Verify yêu cầu ledger đúng policy, chưa có reservation và không có sidecar. Exit 0 là action đạt; exit 1 là lỗi hoặc `LEDGER_INIT_UNCERTAIN`. Nếu timeout, kết quả không rõ, file đã tồn tại hoặc Verify sai: **không chạy lại Apply, không xóa file**; đối soát Pod/PVC, ledger và usage với owner. Ledger là SQLite trên một volume RWO, không được xem như giải pháp chịu lỗi nhiều replica. Bước này chưa kiểm restart/restore và chưa bật `LLM_PROVIDER=bedrock`; áp dụng provider và thử có phí phải được review riêng.
+
+### Thử ledger sau khi Pod RAG mock được tạo lại
+
+`verify_rag_budget_restart.py` dùng cùng inputs và policy như bước trên. Plan chỉ đọc cluster, policy và hash của file ledger; Apply xóa đúng Pod RAG theo UID sau khi kiểm Plan, để ReplicaSet tạo Pod mới. API có một replica nên bị gián đoạn trong lúc thay Pod. Verify đòi Pod mới Ready, đúng PVC/PV/EBS và hash/policy ledger không đổi. Không xóa Deployment/PVC/PV, không reset ledger, không gọi Bedrock. Chỉ dùng khi ledger chưa có reservation và RAG đang mock; đây không thay thế kiểm tra backup/restore.
+
+Lưu Plan ngoài Git và review trước Apply; trong WSL, dùng cùng các biến `ARGS` từ bước khởi tạo:
+
+```bash
+PLAN_FILE="$HOME/.local/share/nt548/rag-budget-restart-plan.json"
+python3 infrastructure/kubernetes/ansible/scripts/verify_rag_budget_restart.py --action plan "${ARGS[@]}" > "$PLAN_FILE"
+cat "$PLAN_FILE"
+# Sau khi source đã merge, Plan có source_published=true và đã được duyệt:
+python3 infrastructure/kubernetes/ansible/scripts/verify_rag_budget_restart.py --action apply "${ARGS[@]}" --plan "$PLAN_FILE"
+# Chờ Pod RAG Ready, sau đó:
+python3 infrastructure/kubernetes/ansible/scripts/verify_rag_budget_restart.py --action verify "${ARGS[@]}" --plan "$PLAN_FILE"
+```
+
+Exit 0 là action thành công; exit 1 là lỗi hoặc `POD_DELETE_UNCERTAIN`. Nếu timeout, Pod chưa Ready hoặc kết quả không rõ, không lặp Apply; đối soát trước. Khi source/state thay đổi, lập Plan mới. Script từ chối Apply nếu source chưa được phát hành trên main. Không xóa ledger khi Verify không đạt.
