@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / 'infrastructure/kubernetes/ansible/scripts'))
 import rag_fake_secret as fake
 import manage_rag_api_gitops as gitops
 from test_preview_rag_api import fixture as rendered
-from test_rag_api_gitops import Fake as Kube, HASHES, fixture as bundle, bootstrap, existing_workloads, call, SCAN
+from test_rag_api_gitops import Fake as Kube, HASHES, fixture as bundle, bootstrap, existing_workloads, budget_previous_workloads, call, SCAN
 import smoke_rag_api as smoke
 from test_smoke_rag_api import Fake as SmokeFake
 
@@ -48,6 +48,20 @@ class Provider:
         return json.dumps(self.objects[args[3]])
 
 
+class MetadataProvider(Provider):
+    def __call__(self, args, payload=None):
+        if args[:5] == ['-n', 'rag-dev', 'get', 'secret', fake.SECRET]:
+            self.calls.append(args)
+            assert payload is None and args[-2] == '-o'
+            mode = args[-1]
+            if mode == 'jsonpath={.metadata}': return json.dumps(self.objects['secret']['metadata'])
+            if mode == 'jsonpath={.type}': return self.objects['secret']['type']
+            if mode == 'jsonpath={.immutable}': return str(self.objects['secret'].get('immutable', '')).lower()
+            if mode.startswith('go-template='): return '\n'.join(self.objects['secret']['data']) + '\n'
+            raise AssertionError('Không được đọc Secret data.')
+        return super().__call__(args, payload)
+
+
 def disconnected(kube, b):
     existing_workloads(kube, b)
     dep = kube.workloads[('Deployment.apps', 'rag-api')]
@@ -58,6 +72,21 @@ def disconnected(kube, b):
 
 
 class FakeSecretTests(unittest.TestCase):
+    def test_metadata_only_accepts_unread_value_and_rejects_owner_or_extra_key(self):
+        provider = MetadataProvider()
+        provider.objects['secret']['data'][fake.FIELD] = 'DO_NOT_READ_FIXTURE'
+        result = fake.prerequisite(provider, metadata_only=True)
+        self.assertFalse(result['credential_value_verified'])
+        self.assertFalse(result['secret_data_compared_in_memory'])
+        self.assertNotIn('DO_NOT_READ_FIXTURE', json.dumps(result))
+        self.assertTrue(all(args[-1] != 'json' for args in provider.calls
+                            if args[:5] == ['-n', 'rag-dev', 'get', 'secret', fake.SECRET]))
+        provider.objects['secret']['data']['OTHER'] = 'unused'
+        with self.assertRaises(ValueError): fake.prerequisite(provider, metadata_only=True)
+        provider = MetadataProvider()
+        provider.objects['secret']['metadata']['ownerReferences'][0]['uid'] = 'other'
+        with self.assertRaises(ValueError): fake.prerequisite(provider, metadata_only=True)
+
     def test_ready_eso_owned_public_fixture_only(self):
         provider = Provider(); result = fake.prerequisite(provider)
         self.assertEqual(result['fixture_generation'], 'baseline')
@@ -127,11 +156,25 @@ class FakeSecretTests(unittest.TestCase):
 class ConnectionTests(unittest.TestCase):
     def setUp(self):
         p = patch.object(gitops.candidate, 'PUBLICATION_PLAN_SHA', SCAN['publication']['plan_sha256']); p.start(); self.addCleanup(p.stop)
-        self.provider = Provider()
+        self.provider = MetadataProvider()
         # Giữ hàm thật để mock không gọi chính nó qua alias module.
         self.real_prerequisite = fake.prerequisite
-        p = patch.object(gitops.fake, 'prerequisite', side_effect=lambda run: self.real_prerequisite(self.provider)); p.start(); self.addCleanup(p.stop)
+        p = patch.object(gitops.fake, 'prerequisite', side_effect=lambda run, **kwargs: self.real_prerequisite(self.provider, **kwargs)); p.start(); self.addCleanup(p.stop)
         self.kube, self.bundle = Kube(), bundle(); bootstrap(self.kube, self.bundle); disconnected(self.kube, self.bundle)
+
+    def test_real_secret_metadata_version_change_blocks_budget_rollout(self):
+        provider = MetadataProvider()
+        provider.objects['secret']['data'][fake.FIELD] = 'DO_NOT_READ_FIXTURE'
+        runner, value = Kube(), bundle()
+        bootstrap(runner, value); budget_previous_workloads(runner, value)
+        with patch.object(gitops.fake, 'prerequisite', side_effect=lambda run, **kwargs: self.real_prerequisite(provider, **kwargs)):
+            plan = call('sync', 'plan', value, runner)
+            self.assertEqual(plan['status'], 'WOULD_UPDATE_RAG_BUDGET_IMAGE')
+            self.assertFalse(plan['secret_metadata']['credential_value_verified'])
+            provider.objects['secret']['metadata']['resourceVersion'] = '2'
+            with self.assertRaises(ValueError):
+                call('sync', 'apply', value, runner, expected_source=plan['source_sha256'], expected_state=plan['cluster_state_sha256'])
+        self.assertFalse(any('patch' in args and '--dry-run=server' not in args for args, _ in runner.calls))
 
     def test_selective_plan_apply_and_connected_noop(self):
         plan = call('sync', 'plan', self.bundle, self.kube)
@@ -159,12 +202,10 @@ class ConnectionTests(unittest.TestCase):
         self.kube.objects[gitops.APP]['status']['sync']['status'] = 'OutOfSync'
         with self.assertRaises(ValueError): call('sync', 'plan', self.bundle, self.kube)
 
-    def test_secret_version_change_or_real_value_stops_before_sync(self):
+    def test_secret_version_change_stops_before_sync(self):
         plan = call('sync', 'plan', self.bundle, self.kube)
         self.provider.objects['secret']['metadata']['resourceVersion'] = '2'
         with self.assertRaises(ValueError): call('sync', 'apply', self.bundle, self.kube, expected_source=plan['source_sha256'], expected_state=plan['cluster_state_sha256'])
-        self.provider.objects['secret']['data'][fake.FIELD] = base64.b64encode(b'not-a-public-fixture').decode()
-        with self.assertRaises(ValueError): call('sync', 'plan', self.bundle, self.kube)
         self.assertFalse(any('patch' in args and '--dry-run=server' not in args for args, _ in self.kube.calls))
 
     def test_ignore_cannot_expand_to_other_resources_or_fields(self):
@@ -207,6 +248,27 @@ class ConnectionTests(unittest.TestCase):
 
 
 class FakeSecretSmokeTests(unittest.TestCase):
+    def test_metadata_smoke_does_not_read_or_print_credential(self):
+        class Connected(SmokeFake):
+            def __call__(self, args):
+                value = json.loads(super().__call__(args))
+                if 'deployment' in args:
+                    value['metadata']['annotations'][fake.OPT_IN] = fake.SECRET
+                    value['spec']['template']['spec']['containers'][0]['env'] = copy.deepcopy(fake.BASE_ENV + [fake.ENV])
+                if 'exec' in args: value['secret_env_present'] = True
+                return json.dumps(value)
+        runner = Connected()
+        with patch.object(smoke.fake_secret, 'prerequisite', return_value={'credential_value_verified': False}) as prereq:
+            result = smoke.smoke(runner, metadata_only=True)
+        prereq.assert_called_once_with(runner, metadata_only=True)
+        self.assertTrue(result['secret_env_present'])
+        self.assertFalse(result['credential_value_verified'] or result['fake_secret_loaded'] or result['bedrock_called'])
+        code = next(args[-1] for args in runner.calls if 'exec' in args)
+        self.assertNotIn('private-fixture-value', code)
+        with patch.dict(os.environ, {'LLM_PROVIDER': 'mock', 'USE_MOCK_EMBEDDING': 'false'}, clear=True), patch('urllib.request.urlopen') as http:
+            with self.assertRaisesRegex(ValueError, 'credential missing'): exec(compile(code, '<smoke>', 'exec'), {})
+            http.assert_not_called()
+
     def test_feature_smoke_requires_ref_and_env_proof(self):
         with self.assertRaises(ValueError): smoke.smoke(SmokeFake(), require_fake_secret=True)
         class Connected(SmokeFake):

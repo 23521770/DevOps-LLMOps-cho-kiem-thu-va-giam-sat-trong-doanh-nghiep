@@ -34,6 +34,18 @@ class FetchTests(unittest.TestCase):
                    self.run + '/trivy.json': self.report, self.run + '/trivy-db-version.json': self.db}
         return replies[path]
 
+    def test_budget_plan_receipt_with_rag_evidence(self):
+        self.args.image_kind = 'rag'
+        self.args.remote_receipt = '/var/lib/jenkins-agent/rag-budget-publish-plan-6yobsu9v/publish-plan.json'
+        self.run = '/var/lib/jenkins-agent/rag-image-reviews/run-fixture'
+        self.receipt['plan']['inputs'].update(run_dir=self.run, image_kind='rag')
+        self.receipt['plan']['binding']['image_kind'] = 'rag'
+        self.args.plan_sha = self.receipt['plan_sha256'] = m.plan_hash(self.receipt['plan'])
+        with mock.patch.object(m, 'read_remote', side_effect=self.read):
+            result = m.fetch(self.args)
+        self.assertEqual(result['status'], 'RAG_PUBLICATION_EVIDENCE_FETCHED')
+        self.assertEqual((Path(self.args.output) / 'trivy-report.json').read_bytes(), self.report)
+
     def test_rag_requires_explicit_kind_and_private_rag_namespace(self):
         self.args.image_kind = 'rag'
         self.args.remote_receipt = '/var/lib/jenkins-agent/rag-publish-reviewed-fixture/publish-plan.json'

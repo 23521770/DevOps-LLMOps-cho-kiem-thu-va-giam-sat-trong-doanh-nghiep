@@ -103,6 +103,21 @@ def previous_workloads(runner, bundle):
     return previous
 
 
+def budget_previous_workloads(runner, bundle):
+    existing_workloads(runner, bundle)
+    new_name = next(x['metadata']['name'] for x in bundle['resources'] if x['kind'] == 'ConfigMap' and x['metadata']['name'].startswith('rag-config-'))
+    previous = runner.workloads.pop(('ConfigMap', new_name))
+    old_name = 'rag-config-47mfkdcg9b'
+    previous['metadata'].update(name=old_name, uid='old-config', annotations={'argocd.argoproj.io/tracking-id': f'{m.APP}:/ConfigMap:rag-dev/{old_name}'})
+    previous['data'] = m.BASELINE_CONFIGS[old_name].copy()
+    runner.workloads[('ConfigMap', old_name)] = previous
+    pod = runner.workloads[('Deployment.apps', 'rag-api')]['spec']['template']['spec']
+    pod['initContainers'][0]['image'] = m.candidate.BUDGET_BASELINE_IMAGE
+    pod['containers'][0].update(image=m.candidate.BUDGET_BASELINE_IMAGE, envFrom=[{'configMapRef': {'name': old_name}}])
+    runner.objects[m.APP]['status']['resources'].append({'group': '', 'kind': 'ConfigMap', 'namespace': 'rag-dev', 'name': old_name})
+    return previous
+
+
 class GitOpsTests(unittest.TestCase):
     def setUp(self):
         mocked = patch.object(m.candidate, 'PUBLICATION_PLAN_SHA', SCAN['publication']['plan_sha256'])
@@ -115,6 +130,36 @@ class GitOpsTests(unittest.TestCase):
         self.assertEqual(p['status'], 'RAG_API_BOOTSTRAP_PLAN')
         self.assertEqual(call('bootstrap', 'verify', bundle, runner)['status'], 'RAG_API_BOOTSTRAP_VERIFIED')
         self.assertFalse(any('patch' in args for args, _ in runner.calls))
+
+    def test_budget_image_update_only_changes_reviewed_resources(self):
+        runner, bundle = Fake(), fixture(); bootstrap(runner, bundle); old = budget_previous_workloads(runner, bundle)
+        plan = call('sync', 'plan', bundle, runner)
+        self.assertEqual(plan['status'], 'WOULD_UPDATE_RAG_BUDGET_IMAGE')
+        self.assertEqual(plan['configmap_change']['changed_keys'], ['RELEASE_ID'])
+        self.assertEqual(plan['configmap_change']['prune'], [old['metadata']['name']])
+        self.assertEqual({x['kind'] for x in plan['sync_resources']}, {'ConfigMap', 'Deployment'})
+        self.assertFalse(plan['bedrock_called'] or plan['new_pvc'])
+        result = call('sync', 'apply', bundle, runner, expected_source=plan['source_sha256'], expected_state=plan['cluster_state_sha256'])
+        self.assertEqual(result['status'], 'RAG_API_SYNC_REQUESTED')
+
+    def test_unpublished_budget_plan_can_preview_main_inventory_but_not_apply(self):
+        runner, bundle = Fake(), fixture(False); bootstrap(runner, fixture()); budget_previous_workloads(runner, bundle)
+        new_name = next(x['metadata']['name'] for x in bundle['resources'] if x['kind'] == 'ConfigMap' and x['metadata']['name'].startswith('rag-config-'))
+        runner.objects[m.APP]['status']['resources'] = [x for x in runner.objects[m.APP]['status']['resources'] if x['name'] != new_name]
+        plan = call('sync', 'plan', bundle, runner)
+        self.assertEqual(plan['status'], 'WOULD_UPDATE_RAG_BUDGET_IMAGE')
+        self.assertFalse(plan['published'])
+        with self.assertRaises(ValueError):
+            call('sync', 'apply', bundle, runner, expected_source=plan['source_sha256'], expected_state=plan['cluster_state_sha256'])
+
+    def test_budget_baseline_drift_or_secret_rotation_blocks_apply(self):
+        runner, bundle = Fake(), fixture(); bootstrap(runner, bundle); budget_previous_workloads(runner, bundle)
+        plan = call('sync', 'plan', bundle, runner)
+        self.assertTrue(plan['cluster_state_sha256'])
+        deployment = runner.workloads[('Deployment.apps', 'rag-api')]
+        deployment['spec']['template']['spec']['initContainers'][0]['image'] = 'foreign'
+        with self.assertRaises(ValueError):
+            call('sync', 'apply', bundle, runner, expected_source=plan['source_sha256'], expected_state=plan['cluster_state_sha256'])
 
     def test_image_and_hashed_config_update_prunes_only_baseline_last(self):
         runner, bundle = Fake(), fixture(); bootstrap(runner, bundle); old = previous_workloads(runner, bundle)
@@ -138,13 +183,13 @@ class GitOpsTests(unittest.TestCase):
         failed['data'] = m.BASELINE_CONFIGS[name].copy()
         runner.workloads[('ConfigMap',name)] = failed
         dep=runner.workloads[('Deployment.apps','rag-api')];dep['status']['readyReplicas']=0
-        dep['spec']['template']['spec']['containers'][0].update(image=m.candidate.IMAGE,envFrom=[{'configMapRef':{'name':name}}])
+        dep['spec']['template']['spec']['containers'][0].update(image=m.candidate.BUDGET_BASELINE_IMAGE,envFrom=[{'configMapRef':{'name':name}}])
         runner.objects[m.APP]['status']['resources'].append({'group':'','kind':'ConfigMap','namespace':'rag-dev','name':name})
         plan=call('sync','plan',bundle,runner)
         self.assertEqual(plan['mode'],'RECOVER_CORPUS_COMPATIBILITY')
         self.assertEqual(plan['configmap_change']['prune'],['rag-config-7gcfb2hb2b',name])
-        self.assertEqual(plan['configmap_change']['changed_keys'],['CORPUS_PATH'])
-        self.assertEqual(plan['previous_image'],m.candidate.IMAGE)
+        self.assertEqual(plan['configmap_change']['changed_keys'],['CORPUS_PATH', 'RELEASE_ID'])
+        self.assertEqual(plan['previous_image'],m.candidate.BUDGET_BASELINE_IMAGE)
         self.assertEqual(len(plan['sync_resources']),4);self.assertFalse(plan['new_pvc'])
         self.assertFalse(any(x['kind'] in ('Job','Secret','PersistentVolumeClaim','Service') for x in plan['sync_resources']))
 

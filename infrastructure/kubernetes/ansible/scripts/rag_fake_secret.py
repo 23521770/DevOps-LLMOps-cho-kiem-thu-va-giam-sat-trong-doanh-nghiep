@@ -61,7 +61,7 @@ def strip_marker(spec):
     return result
 
 
-def prerequisite(run):
+def prerequisite(run, *, metadata_only=False):
     def get(kind, name, namespace=NAMESPACE):
         return json.loads(run(['-n', namespace, 'get', kind, name, '-o', 'json']))
     def healthy(obj):
@@ -90,24 +90,43 @@ def prerequisite(run):
     aws = store['spec'].get('provider', {}).get('aws', {})
     common.require(aws.get('service') == 'SecretsManager' and aws.get('region') == 'ap-southeast-2' and
         aws.get('auth') == {'secretRef': {'accessKeyIDSecretRef': {'name': 'eso-aws-dev-reader', 'key': 'access-key-id'}, 'secretAccessKeySecretRef': {'name': 'eso-aws-dev-reader', 'key': 'secret-access-key'}}}, 'Store sai region/identity.')
-    secret = get('secret', SECRET); meta = secret['metadata']
+    if metadata_only:
+        # Chỉ trả metadata/type/tên key: không đưa data Secret vào stdout hay tiến trình điều phối.
+        meta = json.loads(run(['-n', NAMESPACE, 'get', 'secret', SECRET, '-o', 'jsonpath={.metadata}']))
+        secret_type = run(['-n', NAMESPACE, 'get', 'secret', SECRET, '-o', 'jsonpath={.type}']).strip()
+        immutable = run(['-n', NAMESPACE, 'get', 'secret', SECRET, '-o', 'jsonpath={.immutable}']).strip()
+        # Ghép delimiter để source nhúng Ansible không bị Jinja hiểu thành biểu thức.
+        left, right = '{' * 2, '}' * 2
+        template = 'go-template=' + left + 'range $k,$v := .data' + right + left + '$k' + right + left + '"\\n"' + right + left + 'end' + right
+        names = run(['-n', NAMESPACE, 'get', 'secret', SECRET, '-o', template]).splitlines()
+        common.require(immutable in ('', 'false') and names == [FIELD], 'Secret immutable hoặc key ngoài allowlist.')
+    else:
+        secret = get('secret', SECRET); meta = secret['metadata']
+        secret_type = secret.get('type')
     parents = meta.get('ownerReferences', [])
     # ESO sao chép annotation của ExternalSecret; token này không trỏ tới identity Secret.
     inherited_tracking = f'platform-rag-dev-secrets:external-secrets.io/ExternalSecret:{NAMESPACE}/{SECRET}'
-    common.require(meta.get('namespace') == NAMESPACE and secret.get('type') == 'Opaque' and not secret.get('immutable') and
+    common.require(meta.get('namespace') == NAMESPACE and secret_type == 'Opaque' and (metadata_only or not secret.get('immutable')) and
         not meta.get('deletionTimestamp') and len(parents) == 1 and parents[0].get('apiVersion') == 'external-secrets.io/v1' and
         parents[0].get('kind') == 'ExternalSecret' and parents[0].get('name') == SECRET and parents[0].get('uid') == external['metadata']['uid'] and
         parents[0].get('controller') is True and meta.get('annotations', {}).get('argocd.argoproj.io/tracking-id') in (None, inherited_tracking), 'Secret không thuộc ESO dev; không takeover.')
     # Đọc và so sánh kín trong tiến trình; không trả data hoặc giá trị vào bundle/log.
-    data = secret.get('data', {}); common.require(set(data) == {FIELD}, 'Secret có key ngoài allowlist.')
-    value = base64.b64decode(data[FIELD], validate=True)
-    generation = next((name for name, fake in FAKES.items() if value == fake.encode()), None)
-    common.require(generation is not None, 'Secret không phải fixture giả đã biết; dừng trước khi nạp vào RAG.')
+    generation = None
+    if not metadata_only:
+        data = secret.get('data', {}); common.require(set(data) == {FIELD}, 'Secret có key ngoài allowlist.')
+        value = base64.b64decode(data[FIELD], validate=True)
+        generation = next((name for name, fake in FAKES.items() if value == fake.encode()), None)
+        common.require(generation is not None, 'Secret không phải fixture giả đã biết; dừng trước khi nạp vào RAG.')
     deployment = get('deployment.apps', RELOADER); dmeta = deployment['metadata']; pod = deployment['spec']['template']['spec']
     common.require(dmeta.get('annotations', {}).get('argocd.argoproj.io/tracking-id') == f'platform-reloader-dev:apps/Deployment:{NAMESPACE}/{RELOADER}' and
         deployment.get('status', {}).get('observedGeneration', 0) >= dmeta['generation'] and
         deployment.get('status', {}).get('readyReplicas') == deployment.get('status', {}).get('updatedReplicas') == 1 and
         pod.get('serviceAccountName') == RELOADER and len(pod.get('containers', [])) == 1 and pod['containers'][0].get('image') == IMAGE and
         pod['containers'][0].get('args') == ['--log-format=json', '--log-level=info', '--resources-to-ignore=configmaps', '--ignored-workload-types=jobs,cronjobs', '--reload-strategy=annotations'], 'Reloader chưa Ready hoặc sai source/image/flags.')
-    return {'secret_uid': meta['uid'], 'secret_version': meta['resourceVersion'], 'external_secret_uid': external['metadata']['uid'],
-            'fixture_generation': generation, 'reloader_uid': dmeta['uid'], 'secret_data_compared_in_memory': True, 'secret_value_logged': False}
+    result = {'secret_uid': meta['uid'], 'secret_version': meta['resourceVersion'], 'external_secret_uid': external['metadata']['uid'],
+              'reloader_uid': dmeta['uid'], 'secret_data_compared_in_memory': not metadata_only, 'secret_value_logged': False}
+    if metadata_only:
+        result['credential_value_verified'] = False
+    else:
+        result['fixture_generation'] = generation
+    return result
