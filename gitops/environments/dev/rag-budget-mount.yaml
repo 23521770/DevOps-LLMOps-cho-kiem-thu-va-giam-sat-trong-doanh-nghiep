@@ -1,0 +1,11 @@
+- op: add
+  path: /spec/template/spec/volumes/-
+  value:
+    name: budget-ledger
+    persistentVolumeClaim:
+      claimName: rag-budget-ledger
+- op: add
+  path: /spec/template/spec/containers/0/volumeMounts/-
+  value:
+    name: budget-ledger
+    mountPath: /app/budget

@@ -23,7 +23,7 @@ def fixture():
     kb = {'apiVersion': 'v1', 'kind': 'ConfigMap', 'metadata': {'name': 'rag-kb-manifest-123456789a', 'namespace': 'rag-dev'}, 'data': {'kb-full.json': files['gitops/environments/dev/kb-manifest.json']}}
     service = yaml.safe_load(files['gitops/apps/rag/base/service.yaml']); service['metadata']['namespace'] = 'rag-dev'
     deployment = yaml.safe_load(files['gitops/apps/rag/base/deployment.yaml']); deployment['metadata']['namespace'] = 'rag-dev'
-    deployment = m.fake.apply_patch(deployment)
+    deployment = m.apply_budget_mount(m.fake.apply_patch(deployment))
     pod = deployment['spec']['template']['spec']
     pod['containers'][0]['envFrom'][0]['configMapRef']['name'] = config['metadata']['name']
     pod['volumes'][0]['configMap']['name'] = kb['metadata']['name']
@@ -42,6 +42,13 @@ class PreviewTests(unittest.TestCase):
         objects, files = fixture(); objects[0]['data']['LLM_PROVIDER'] = 'bedrock'
         with self.assertRaises(ValueError): m.validate(objects, files)
 
+    def test_budget_mount_does_not_allow_other_claim_or_path(self):
+        objects, files = fixture()
+        objects[3]['spec']['template']['spec']['volumes'][-1]['persistentVolumeClaim']['claimName'] = 'other'
+        with self.assertRaises(ValueError): m.validate(objects, files)
+        objects, files = fixture()
+        objects[3]['spec']['template']['spec']['containers'][0]['volumeMounts'][-1]['mountPath'] = '/other'
+        with self.assertRaises(ValueError): m.validate(objects, files)
     def test_nonroot_username_works_without_passwd_entry(self):
         objects, files = fixture()
         env = objects[3]['spec']['template']['spec']['containers'][0]['env']

@@ -1,5 +1,6 @@
 """Render và kiểm hợp đồng GitOps RAG dev; không kết nối cluster."""
 import argparse
+import copy
 import hashlib
 import json
 from pathlib import Path
@@ -18,8 +19,20 @@ ROOT = Path(__file__).resolve().parents[4]
 SOURCES = ('gitops/apps/rag/base/kustomization.yaml', 'gitops/apps/rag/base/deployment.yaml',
            'gitops/apps/rag/base/service.yaml', 'gitops/environments/dev/kustomization.yaml',
            'gitops/environments/dev/.env.config', 'gitops/environments/dev/kb-manifest.json',
-           'gitops/environments/dev/rag-provider-secret.yaml')
+           'gitops/environments/dev/rag-provider-secret.yaml', 'gitops/environments/dev/rag-budget-mount.yaml')
 CANONICAL = '21ab8e0e72a4a46dc3e1ef0c323702e3ca39f82be48c878119d51e6f52614a09'
+BUDGET_VOLUME = {'name': 'budget-ledger', 'persistentVolumeClaim': {'claimName': 'rag-budget-ledger'}}
+BUDGET_MOUNT = {'name': 'budget-ledger', 'mountPath': '/app/budget'}
+BUDGET_PATCH = [{'op': 'add', 'path': '/spec/template/spec/volumes/-', 'value': BUDGET_VOLUME},
+                {'op': 'add', 'path': '/spec/template/spec/containers/0/volumeMounts/-', 'value': BUDGET_MOUNT}]
+
+
+def apply_budget_mount(deployment):
+    result = copy.deepcopy(deployment)
+    pod = result['spec']['template']['spec']
+    pod['volumes'].append(copy.deepcopy(BUDGET_VOLUME))
+    pod['containers'][0]['volumeMounts'].append(copy.deepcopy(BUDGET_MOUNT))
+    return result
 
 
 def require(ok, message):
@@ -65,9 +78,11 @@ def expected_config(previous=False):
 
 def validate(objects, files):
     require(yaml.safe_load(files['gitops/environments/dev/rag-provider-secret.yaml']) == fake.patch(), 'Patch Secret dev ngoài hợp đồng.')
+    require(yaml.safe_load(files['gitops/environments/dev/rag-budget-mount.yaml']) == BUDGET_PATCH, 'Patch mount ledger ngoài hợp đồng.')
     require(yaml.safe_load(files['gitops/environments/dev/kustomization.yaml']) ==
         {'apiVersion': 'kustomize.config.k8s.io/v1beta1', 'kind': 'Kustomization', 'namespace': 'rag-dev',
-         'resources': ['../../apps/rag/base'], 'patches': [{'path': 'rag-provider-secret.yaml'}],
+         'resources': ['../../apps/rag/base'], 'patches': [{'path': 'rag-provider-secret.yaml'},
+          {'path': 'rag-budget-mount.yaml', 'target': {'group': 'apps', 'version': 'v1', 'kind': 'Deployment', 'name': 'rag-api'}}],
          'configMapGenerator': [{'name': 'rag-config', 'envs': ['.env.config']}, {'name': 'rag-kb-manifest', 'files': ['kb-full.json=kb-manifest.json']}]}, 'Overlay có nguồn/patch ngoài phạm vi.')
     require(len(objects) == 4 and [x['kind'] for x in objects].count('ConfigMap') == 2 and
             {x['kind'] for x in objects} == {'ConfigMap', 'Service', 'Deployment'}, 'Overlay phải render đúng 4 object.')
@@ -88,7 +103,7 @@ def validate(objects, files):
     require(service == desired_svc, 'Service khác source.')
     deployment = next(x for x in objects if x['kind'] == 'Deployment')
     desired = yaml.safe_load(files['gitops/apps/rag/base/deployment.yaml']); desired['metadata']['namespace'] = 'rag-dev'
-    desired = fake.apply_patch(desired)
+    desired = apply_budget_mount(fake.apply_patch(desired))
     pod = desired['spec']['template']['spec']
     pod['containers'][0]['envFrom'][0]['configMapRef']['name'] = config['metadata']['name']
     pod['volumes'][0]['configMap']['name'] = kb['metadata']['name']
@@ -105,10 +120,10 @@ def validate(objects, files):
                         {'name':'runtime-corpus','mountPath':'/runtime-corpus'}]}, 'Init corpus khác code/hash/hardening đã review.')
     require(pod['volumes'] == [{'name':'kb-manifest','configMap':{'name':kb['metadata']['name']}},
         {'name':'model-cache','emptyDir':{'sizeLimit':'3Gi'}}, {'name':'tmp','emptyDir':{'sizeLimit':'512Mi'}},
-        {'name':'runtime-corpus','emptyDir':{'sizeLimit':'32Mi'}}] and
+        {'name':'runtime-corpus','emptyDir':{'sizeLimit':'32Mi'}}, BUDGET_VOLUME] and
         container['volumeMounts'] == [{'name':'kb-manifest','mountPath':'/config/kb','readOnly':True},
         {'name':'model-cache','mountPath':'/cache'}, {'name':'tmp','mountPath':'/tmp'},
-        {'name':'runtime-corpus','mountPath':'/runtime-corpus','readOnly':True}], 'Volume corpus/KB ngoài phạm vi.')
+        {'name':'runtime-corpus','mountPath':'/runtime-corpus','readOnly':True}, BUDGET_MOUNT], 'Volume corpus/KB ngoài phạm vi.')
     require(len(pod['containers']) == 1 and container['image'] == candidate.IMAGE and
             pod['automountServiceAccountToken'] is False and pod['securityContext'] == {'runAsNonRoot': True, 'runAsUser': 1000,
                 'runAsGroup': 1000, 'fsGroup': 1000, 'seccompProfile': {'type': 'RuntimeDefault'}} and

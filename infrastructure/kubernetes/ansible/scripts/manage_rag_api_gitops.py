@@ -198,10 +198,11 @@ def normalized_deployment(spec):
     for volume in pod['volumes']:
         if 'configMap' in volume: default(volume['configMap'], 'defaultMode', 420)
         if 'emptyDir' in volume: default(volume['emptyDir'], 'medium', '')
+        if 'persistentVolumeClaim' in volume: default(volume['persistentVolumeClaim'], 'readOnly', False)
     return result
 
 
-def check_workloads(objects, resources, previous_config=None, allow_disconnected=False):
+def check_workloads(objects, resources, previous_config=None, allow_disconnected=False, allow_unmounted=False):
     wanted = {key(x): x for x in resources}; live = {key(x): x for x in objects if x}
     for ident, want in wanted.items():
         current = live.get(ident)
@@ -220,6 +221,14 @@ def check_workloads(objects, resources, previous_config=None, allow_disconnected
     common.require(status.get('observedGeneration', 0) >= deploy['metadata']['generation'], 'Deployment chưa nhận generation hiện tại.')
     desired = copy.deepcopy(next(x for x in resources if x['kind'] == 'Deployment')['spec'])
     spec = normalized_deployment(deploy['spec']); container = spec['template']['spec']['containers'][0]
+    live_pod = spec['template']['spec']
+    volume_names = [x.get('name') for x in live_pod.get('volumes', [])]
+    mount_names = [x.get('name') for x in container.get('volumeMounts', [])]
+    mounted = 'budget-ledger' in volume_names or 'budget-ledger' in mount_names
+    if not mounted and (allow_unmounted or previous_config is not None):
+        target = desired['template']['spec']
+        target['volumes'].remove(preview.BUDGET_VOLUME)
+        target['containers'][0]['volumeMounts'].remove(preview.BUDGET_MOUNT)
     connected = fake.connected(deploy)
     if not connected:
         common.require(allow_disconnected or previous_config is not None, 'RAG chưa nạp Secret giả.')
@@ -250,6 +259,75 @@ def check_workloads(objects, resources, previous_config=None, allow_disconnected
         common.require(status.get('readyReplicas') == 1 and status.get('updatedReplicas') == 1, 'RAG chưa Ready ổn định.')
     common.require(spec == desired, 'Deployment drift ngoài bản chuyển đổi corpus đã review; dừng đối soát.')
     return connected
+
+
+def budget_state(run, mounted):
+    """Đối chiếu PVC do Argo sở hữu; không đọc hay khởi tạo ledger."""
+    project = json.loads(run(['-n', 'argocd', 'get', 'appproject', 'nt548-rag-budget-dev', '-o', 'json']))
+    project_spec = project.get('spec', {})
+    common.require(project.get('metadata', {}).get('uid') and project['metadata'].get('labels', {}).get('app.kubernetes.io/managed-by') == 'nt548-bootstrap'
+        and project_spec.get('sourceRepos') == [common.REPO] and project_spec.get('destinations') == [{'server': 'https://kubernetes.default.svc', 'namespace': 'rag-dev'}]
+        and project_spec.get('clusterResourceWhitelist') == [] and project_spec.get('namespaceResourceWhitelist') == [{'group': '', 'kind': 'PersistentVolumeClaim'}],
+        'AppProject ledger sai owner hoặc phạm vi.')
+    app = json.loads(run(['-n', 'argocd', 'get', 'application', 'rag-budget-dev', '-o', 'json']))
+    common.require(app.get('spec', {}).get('project') == 'nt548-rag-budget-dev'
+        and app['spec'].get('source') == {'repoURL': common.REPO, 'targetRevision': 'main', 'path': 'gitops/apps/rag-budget/dev'}
+        and app.get('status', {}).get('sync', {}).get('status') == 'Synced'
+        and 'automated' not in app['spec'].get('syncPolicy', {}) and not app.get('operation')
+        and app.get('metadata', {}).get('uid') and app['metadata'].get('labels', {}).get('app.kubernetes.io/managed-by') == 'nt548-bootstrap',
+        'Application PVC ledger chưa Synced hoặc sai nguồn/owner.')
+    csi = json.loads(run(['-n', 'argocd', 'get', 'application', 'platform-ebs-csi', '-o', 'json']))
+    common.require(csi.get('status', {}).get('sync', {}).get('status') == 'Synced'
+        and csi.get('status', {}).get('health', {}).get('status') == 'Healthy', 'EBS CSI chưa sẵn sàng.')
+    sc = json.loads(run(['get', 'storageclass', 'nt548-ebs-gp3-retain', '-o', 'json']))
+    common.require(sc.get('provisioner') == 'ebs.csi.aws.com' and sc.get('reclaimPolicy') == 'Retain'
+        and sc.get('volumeBindingMode') == 'WaitForFirstConsumer'
+        and sc.get('parameters', {}).get('encrypted') == 'true' and sc.get('parameters', {}).get('type') == 'gp3', 'StorageClass ledger sai.')
+    claim = json.loads(run(['-n', 'rag-dev', 'get', 'pvc', 'rag-budget-ledger', '-o', 'json']))
+    meta, spec = claim['metadata'], claim['spec']
+    common.require(meta.get('uid') and meta.get('resourceVersion') and not meta.get('deletionTimestamp')
+        and meta.get('annotations', {}).get('argocd.argoproj.io/tracking-id') == 'rag-budget-dev:/PersistentVolumeClaim:rag-dev/rag-budget-ledger'
+        and meta.get('annotations', {}).get('argocd.argoproj.io/sync-options') == 'Prune=false,Delete=false'
+        and spec.get('storageClassName') == 'nt548-ebs-gp3-retain' and spec.get('accessModes') == ['ReadWriteOnce']
+        and spec.get('resources', {}).get('requests', {}).get('storage') == '1Gi'
+        and spec.get('volumeMode', 'Filesystem') == 'Filesystem', 'PVC ledger sai owner hoặc cấu hình.')
+    pods = json.loads(run(['-n', 'rag-dev', 'get', 'pods', '-o', 'json']))['items']
+    users = [p for p in pods if any(v.get('persistentVolumeClaim', {}).get('claimName') == 'rag-budget-ledger'
+                                   for v in p.get('spec', {}).get('volumes', []))]
+    state = {'claim_uid': meta['uid'], 'claim_version': meta['resourceVersion'], 'phase': claim.get('status', {}).get('phase'),
+             'storage_uid': sc['metadata']['uid'], 'storage_version': sc['metadata']['resourceVersion'],
+             'app_uid': app['metadata']['uid'], 'project_uid': project['metadata']['uid']}
+    if not mounted:
+        common.require(state['phase'] == 'Pending' and not spec.get('volumeName') and not users,
+                       'PVC đã được gắn hoặc có Pod dùng; dừng đối soát dữ liệu trước.')
+        return state
+    common.require(state['phase'] == 'Bound' and spec.get('volumeName') and len(users) == 1,
+                   'PVC chưa Bound hoặc có nhiều Pod dùng ledger.')
+    pod = users[0]
+    common.require(not pod['metadata'].get('deletionTimestamp') and pod['metadata'].get('labels', {}).get('app.kubernetes.io/name') == 'rag-api'
+        and any(x.get('kind') == 'ReplicaSet' and x.get('controller') for x in pod['metadata'].get('ownerReferences', []))
+        and pod.get('status', {}).get('phase') == 'Running'
+        and any(c.get('type') == 'Ready' and c.get('status') == 'True' for c in pod.get('status', {}).get('conditions', [])), 'Pod dùng PVC không phải RAG Ready duy nhất.')
+    pv = json.loads(run(['get', 'pv', spec['volumeName'], '-o', 'json']))
+    pv_spec = pv['spec']; csi_spec = pv_spec.get('csi', {})
+    common.require(pv.get('status', {}).get('phase') == 'Bound' and pv_spec.get('claimRef', {}).get('uid') == meta['uid']
+        and pv_spec.get('storageClassName') == 'nt548-ebs-gp3-retain' and pv_spec.get('persistentVolumeReclaimPolicy') == 'Retain'
+        and pv_spec.get('capacity', {}).get('storage') == '1Gi' and csi_spec.get('driver') == 'ebs.csi.aws.com'
+        and re.fullmatch(r'vol-[0-9a-f]+', csi_spec.get('volumeHandle', '')), 'PV ledger không khớp PVC/EBS Retain.')
+    return dict(state, pod_uid=pod['metadata']['uid'], pod_name=pod['metadata']['name'], pv_uid=pv['metadata']['uid'],
+                volume_id=csi_spec['volumeHandle'])
+
+
+def budget_mount_probe(run, pod_name):
+    common.require(re.fullmatch(r'rag-api-[a-z0-9-]+', pod_name or ''), 'Sai tên Pod RAG.')
+    # Kiểm quyền và mountpoint; không ghi file, không đọc ledger hay giá trị Secret.
+    code = ("import json,os; p='/app/budget'; "
+            "print(json.dumps({'mounted':os.path.ismount(p),'writable':os.access(p,os.W_OK|os.X_OK),"
+            "'ledger_file_exists':os.path.lexists(p+'/bedrock.sqlite')}))")
+    result = json.loads(run(['-n', 'rag-dev', 'exec', pod_name, '-c', 'rag-api', '--', 'python', '-c', code]))
+    common.require(result == {'mounted': True, 'writable': True, 'ledger_file_exists': False},
+                   'Mount chưa ghi được hoặc đã có ledger; dừng đối soát, không khởi tạo lại.')
+    return result
 
 
 def sync(action, bundle, docs, states, kb, run, expected_source, expected_state):
@@ -287,21 +365,29 @@ def sync(action, bundle, docs, states, kb, run, expected_source, expected_state)
         common.require(previous_obj is not None and previous_obj.get('data') == BASELINE_CONFIGS[previous_obj['metadata']['name']] and
             not previous_obj.get('binaryData'), 'ConfigMap cũ khác baseline; không prune.')
     live_deployment = next((x for x in objects[:len(keys)] if x and x['kind'] == 'Deployment'), None)
+    live_pod = live_deployment['spec']['template']['spec'] if live_deployment else {}
+    budget_mounted = any(v.get('name') == 'budget-ledger' for v in live_pod.get('volumes', [])) or any(
+        v.get('name') == 'budget-ledger' for c in live_pod.get('containers', []) for v in c.get('volumeMounts', []))
+    budget_metadata = budget_state(run, mounted=budget_mounted)
     refs = live_deployment['spec']['template']['spec']['containers'][0].get('envFrom', []) if live_deployment else []
     previous = next((x for x in previous_objects if refs == [{'configMapRef': {'name': x['metadata']['name']}}]), None)
     common.require(not extra or previous is not None, 'Chuyển đổi đang dở; không tự lặp Sync.')
     state = common.checksum({'app_uid': app['metadata']['uid'], 'revision': bundle['revision'], 'kb': kb,
-        'objects': [None if x is None else {'uid': x['metadata']['uid'], 'version': x['metadata']['resourceVersion']} for x in objects], 'secret_metadata': secret_metadata})
+        'objects': [None if x is None else {'uid': x['metadata']['uid'], 'version': x['metadata']['resourceVersion']} for x in objects],
+        'secret_metadata': secret_metadata, 'budget_metadata': budget_metadata})
     source = common.checksum({'source': bundle['source_sha'], 'scan': bundle['scan'], 'resources': resources})
     out = {'status': 'WOULD_SYNC_RAG_API', 'changed': False, 'source_sha256': source, 'cluster_state_sha256': state,
            'revision': bundle['revision'], 'prune': False, 'provider': 'mock', 'bedrock_called': False, 'new_pvc': False,
            'image': candidate.IMAGE, 'quality_verified': False, 'release_eligible': False, 'published': bundle['published'],
-           'secret_metadata': secret_metadata, 'secret_value_logged': False}
+           'secret_metadata': secret_metadata, 'secret_value_logged': False, 'budget_metadata': budget_metadata,
+           'ledger_initialized': 'NOT_CHECKED'}
     if action == 'verify':
         common.require(not extra and all(objects) and app.get('status', {}).get('sync', {}).get('status') == 'Synced' and
             app.get('status', {}).get('health', {}).get('status') == 'Healthy', 'API chưa Synced/Healthy hoặc còn ConfigMap cũ.')
         check_workloads(objects, resources)
-        return dict(out, status='RAG_API_DEPLOYMENT_VERIFIED', readiness_http_tested=False, retrieval_tested=False, secret_env_tested=False)
+        mount_check = budget_mount_probe(run, budget_metadata.get('pod_name'))
+        return dict(out, status='RAG_API_DEPLOYMENT_VERIFIED', readiness_http_tested=False, retrieval_tested=False,
+                    secret_env_tested=False, budget_mount=mount_check)
     if all(x is None for x in objects):
         selected = desired; mode = 'CREATE_ALL'; prune = False
     elif previous is not None:
@@ -324,18 +410,24 @@ def sync(action, bundle, docs, states, kb, run, expected_source, expected_state)
 
     else:
         common.require(all(objects), 'Workload chỉ tồn tại một phần; đối soát trước.')
-        connected = check_workloads(objects, resources, allow_disconnected=True)
+        connected = check_workloads(objects, resources, allow_disconnected=True, allow_unmounted=True)
         sync_status = app.get('status', {}).get('sync', {}).get('status')
         common.require(app.get('status', {}).get('health', {}).get('status') == 'Healthy', 'Bản đang chạy chưa khỏe; không Sync lại.')
-        if connected:
+        if connected and budget_mounted:
             common.require(sync_status == 'Synced', 'Bản đã nối Secret chưa Synced; đối soát trước.')
             return dict(out, status='RAG_API_ALREADY_CURRENT', sync_resources=[], mode='NO_CHANGE')
-        # Argo compare revision mới sẽ báo OutOfSync trước khi nối env/opt-in.
-        # check_workloads ở trên đã đối chiếu toàn bộ baseline, chỉ chừa đúng bước chuyển này.
-        common.require(sync_status in ('Synced', 'OutOfSync'), 'Argo chưa xác định diff của baseline; không Sync.')
-        selected = [next(x for x in desired if x['kind'] == 'Deployment')]; mode = 'CONNECT_FAKE_SECRET'; prune = False
-        out.update(status='WOULD_CONNECT_RAG_FAKE_SECRET', restart_required=True,
-            operations=[{'kind': 'Deployment', 'name': 'rag-api', 'operation': 'ADD_SECRET_REF_AND_RELOADER_OPT_IN'}])
+        if connected and not budget_mounted:
+            common.require(sync_status in ('Synced', 'OutOfSync'), 'Argo chưa xác định diff của baseline; không Sync.')
+            selected = [next(x for x in desired if x['kind'] == 'Deployment')]; mode = 'MOUNT_BUDGET_LEDGER'; prune = False
+            out.update(status='WOULD_MOUNT_RAG_BUDGET_LEDGER', restart_required=True, new_ebs_possible=True,
+                operations=[{'kind': 'Deployment', 'name': 'rag-api', 'operation': 'MOUNT_BUDGET_PVC'}])
+        else:
+            common.require(budget_mounted, 'Không nối Secret và mount ledger trong cùng một lượt.')
+            # Chỉ xử lý đường nối Secret khi PVC đã gắn, không trộn hai thay đổi.
+            common.require(sync_status in ('Synced', 'OutOfSync'), 'Argo chưa xác định diff của baseline; không Sync.')
+            selected = [next(x for x in desired if x['kind'] == 'Deployment')]; mode = 'CONNECT_FAKE_SECRET'; prune = False
+            out.update(status='WOULD_CONNECT_RAG_FAKE_SECRET', restart_required=True,
+                operations=[{'kind': 'Deployment', 'name': 'rag-api', 'operation': 'ADD_SECRET_REF_AND_RELOADER_OPT_IN'}])
     out.update(mode=mode, sync_resources=selected, prune=prune)
     options = docs[1]['spec']['syncPolicy']['syncOptions'] + (['PruneLast=true'] if prune else [])
     operation = {'initiatedBy': {'username': 'nt548-operator', 'automated': False}, 'sync': {'prune': prune,
@@ -346,6 +438,7 @@ def sync(action, bundle, docs, states, kb, run, expected_source, expected_state)
     if action == 'plan': return out
     common.require(expected_source == source and expected_state == state, 'Source/state khác Plan.')
     common.require(fake.prerequisite(run, metadata_only=True) == secret_metadata, 'Secret/ESO/Reloader đổi sau Plan; dừng trước Sync.')
+    common.require(budget_state(run, mounted=budget_mounted) == budget_metadata, 'PVC/Pod ledger đổi sau Plan; dừng trước Sync.')
     try: run(args)
     except (ValueError, OSError, subprocess.SubprocessError): return dict(out, status='SYNC_REQUEST_UNCERTAIN', changed=True)
     return dict(out, status='RAG_API_SYNC_REQUESTED', changed=True)

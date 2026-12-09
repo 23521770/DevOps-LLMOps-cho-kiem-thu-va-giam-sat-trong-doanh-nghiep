@@ -124,6 +124,42 @@ class GitOpsTests(unittest.TestCase):
         mocked.start(); self.addCleanup(mocked.stop)
         secret = patch.object(m.fake, 'prerequisite', return_value={'secret_uid': 'fixture-secret', 'secret_version': '1', 'fixture_generation': 'baseline'})
         secret.start(); self.addCleanup(secret.stop)
+        budget = patch.object(m, 'budget_state', side_effect=lambda run, mounted: {'claim_uid': 'fixture-pvc', 'claim_version': '1', 'pod_name': 'rag-api-fixture', 'phase': 'Bound' if mounted else 'Pending'})
+        budget.start(); self.addCleanup(budget.stop)
+        probe = patch.object(m, 'budget_mount_probe', return_value={'mounted': True, 'writable': True, 'ledger_file_exists': False})
+        probe.start(); self.addCleanup(probe.stop)
+
+    def test_budget_mount_only_updates_deployment(self):
+        runner, bundle = Fake(), fixture(); bootstrap(runner, bundle); existing_workloads(runner, bundle)
+        runner.objects[m.APP]['status']['health'] = {'status': 'Healthy'}
+        live = runner.workloads[('Deployment.apps', 'rag-api')]['spec']['template']['spec']
+        live['volumes'].remove(m.preview.BUDGET_VOLUME)
+        live['containers'][0]['volumeMounts'].remove(m.preview.BUDGET_MOUNT)
+        plan = call('sync', 'plan', bundle, runner)
+        self.assertEqual(plan['status'], 'WOULD_MOUNT_RAG_BUDGET_LEDGER')
+        self.assertEqual(plan['sync_resources'], [{'group': 'apps', 'kind': 'Deployment', 'namespace': 'rag-dev', 'name': 'rag-api'}])
+        self.assertTrue(plan['new_ebs_possible'])
+        self.assertFalse(plan['prune'] or plan['bedrock_called'])
+        result = call('sync', 'apply', bundle, runner, expected_source=plan['source_sha256'], expected_state=plan['cluster_state_sha256'])
+        self.assertEqual(result['status'], 'RAG_API_SYNC_REQUESTED')
+
+    def test_partial_budget_mount_and_other_drift_are_blocked(self):
+        runner, bundle = Fake(), fixture(); bootstrap(runner, bundle); existing_workloads(runner, bundle)
+        runner.objects[m.APP]['status']['health'] = {'status': 'Healthy'}
+        live = runner.workloads[('Deployment.apps', 'rag-api')]['spec']['template']['spec']
+        live['containers'][0]['volumeMounts'].remove(m.preview.BUDGET_MOUNT)
+        with self.assertRaises(ValueError): call('sync', 'plan', bundle, runner)
+
+    def test_budget_claim_change_after_plan_blocks_apply(self):
+        runner, bundle = Fake(), fixture(); bootstrap(runner, bundle); existing_workloads(runner, bundle)
+        runner.objects[m.APP]['status']['health'] = {'status': 'Healthy'}
+        live = runner.workloads[('Deployment.apps', 'rag-api')]['spec']['template']['spec']
+        live['volumes'].remove(m.preview.BUDGET_VOLUME)
+        live['containers'][0]['volumeMounts'].remove(m.preview.BUDGET_MOUNT)
+        plan = call('sync', 'plan', bundle, runner)
+        m.budget_state.side_effect = lambda run, mounted: {'claim_uid': 'changed', 'claim_version': '2', 'phase': 'Pending'}
+        with self.assertRaisesRegex(ValueError, 'Source/state'):
+            call('sync', 'apply', bundle, runner, expected_source=plan['source_sha256'], expected_state=plan['cluster_state_sha256'])
 
     def test_bootstrap_plan_apply_verify(self):
         runner, bundle = Fake(), fixture(); p = bootstrap(runner, bundle)
