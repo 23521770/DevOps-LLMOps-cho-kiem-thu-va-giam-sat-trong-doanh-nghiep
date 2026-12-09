@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: rag-budget-ledger
+  namespace: rag-dev
+  labels:
+    app.kubernetes.io/name: rag-budget-ledger
+    app.kubernetes.io/part-of: nt548-rag
+  annotations:
+    # Không tự xóa sổ chi tiêu khi prune/xóa Application.
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: nt548-ebs-gp3-retain
+  resources:
+    requests:
+      storage: 1Gi

@@ -1,0 +1,79 @@
+---
+# Chỉ bootstrap AppProject/Application; không Sync hay tạo PVC.
+- import_playbook: 00-preflight.yml
+
+- name: Plan, Apply hoặc Verify bootstrap Argo RAG budget dev
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  vars:
+    rag_budget_bootstrap_action: plan
+    rag_budget_expected_source_sha: ''
+    rag_budget_expected_state_sha: ''
+    rag_budget_helper: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/manage_rag_budget_bootstrap.py', rstrip=False) }}"
+    rag_budget_common: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/manage_ebs_csi_bootstrap.py', rstrip=False) }}"
+  tasks:
+    - name: Chặn sai action, thiếu hash hoặc chạy check mode
+      ansible.builtin.assert:
+        that:
+          - not ansible_check_mode
+          - groups['control_plane'] | length == 1
+          - rag_budget_bootstrap_action in ['plan', 'apply', 'verify']
+          - rag_budget_bootstrap_action != 'apply' or rag_budget_expected_source_sha is match('^[a-f0-9]{64}$')
+          - rag_budget_bootstrap_action != 'apply' or rag_budget_expected_state_sha is match('^[a-f0-9]{64}$')
+        quiet: true
+
+    - name: Đối chiếu source RAG budget với origin main
+      ansible.builtin.command:
+        argv:
+          - '{{ ansible_playbook_python }}'
+          - '{{ playbook_dir }}/../scripts/manage_rag_budget_bootstrap.py'
+          - --prepare
+      delegate_to: localhost
+      become: false
+      register: rag_budget_bundle
+      changed_when: false
+      failed_when: false
+      no_log: true
+
+    - name: Dừng nếu không chuẩn bị được source
+      ansible.builtin.assert:
+        that: rag_budget_bundle.rc == 0
+        fail_msg: "{{ (rag_budget_bundle.stdout | default('{}', true) | from_json).message | default('Không chuẩn bị được source RAG budget.') }}"
+        quiet: true
+
+    - name: Điều phối bootstrap RAG budget, không Sync
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - |
+            import hashlib, sys, types
+            common_source = {{ rag_budget_common | to_json }}
+            helper_source = {{ rag_budget_helper | to_json }}
+            module = types.ModuleType('manage_ebs_csi_bootstrap')
+            exec(common_source, module.__dict__)
+            sys.modules['manage_ebs_csi_bootstrap'] = module
+            exec(helper_source, {'__name__': '__main__', '_rag_budget_source_sha': hashlib.sha256(helper_source.replace('\r\n', '\n').encode()).hexdigest(), '_common_source_sha': hashlib.sha256(common_source.replace('\r\n', '\n').encode()).hexdigest()})
+          - --action
+          - '{{ rag_budget_bootstrap_action }}'
+          - --expected-source-sha
+          - '{{ rag_budget_expected_source_sha }}'
+          - --expected-state-sha
+          - '{{ rag_budget_expected_state_sha }}'
+        stdin: '{{ rag_budget_bundle.stdout }}'
+      register: rag_budget_result
+      changed_when: "(rag_budget_result.stdout | default('{}', true) | from_json).changed | default(false)"
+      failed_when: false
+      no_log: true
+
+    - name: Báo Plan và kết quả metadata
+      ansible.builtin.debug:
+        msg: "{{ rag_budget_result.stdout | default('{}', true) | from_json }}"
+
+    - name: Dừng khi bootstrap lỗi hoặc chưa chắc chắn
+      ansible.builtin.assert:
+        that: rag_budget_result.rc == 0
+        fail_msg: 'Đối soát object trước khi thử lại; không force hay Sync tự động.'
+        quiet: true

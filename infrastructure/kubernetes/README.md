@@ -1570,3 +1570,23 @@ python3 infrastructure/kubernetes/ansible/scripts/smoke_rag_api.py \
 ```
 
 Exit 0 nếu smoke đạt; 2 nếu sai owner/ref, Pod chưa sẵn sàng hoặc lỗi. Nếu Apply timeout/không rõ, đối soát Argo trước khi làm tiếp, không tự retry. Xem [handoff budget API](../../llmops-model-eval-db-design/rag_prototype/GUIDE_HANDOFF.md#chuẩn-bị-ngân-sách-cho-api-bedrock) để phân biệt ledger ước tính với giới hạn account AWS.
+
+## Chuẩn bị PVC riêng cho ledger RAG dev
+
+**Owner:** Phúc vận hành; Phú review policy Bedrock, Lân review lưu trữ. Source Kustomize tại `gitops/apps/rag-budget/dev/` chỉ chứa PVC `rag-budget-ledger` 1 GiB; Project/Application riêng ở `gitops/bootstrap/rag-budget-dev-*`. Argo Sync thủ công, whitelist chỉ PVC, không quản lý Deployment hoặc Secret. StorageClass `nt548-ebs-gp3-retain` dùng gp3 mã hóa, `Retain` và `WaitForFirstConsumer`. Có thể có chi phí EBS khi volume được cấp phát. Dùng `Prune=false,Delete=false` để Argo không tự dọn PVC; cấu hình này không ngăn người có quyền xóa trực tiếp.
+
+Chạy trong WSL với inventory ba máy và SSH key đã kiểm. Hai playbook dưới đây có `plan`, `apply`, `verify` tách riêng; `apply` cần hai SHA từ Plan mới và source đã merge vào main. Bootstrap chỉ tạo AppProject/Application, không Sync, không tạo PVC. Sync chỉ chọn PVC, không mount hoặc khởi tạo ledger và không gọi Bedrock. Lệnh lỗi trả mã khác 0; nếu timeout/`SYNC_REQUEST_UNCERTAIN` hoặc `PARTIAL_APPLY_REVIEW_REQUIRED`, đối soát Argo/PVC rồi lập Plan mới, không tự chạy lại Apply.
+
+```bash
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/88-bootstrap-rag-budget.yml -e rag_budget_bootstrap_action=plan
+# Sau review Plan bootstrap, lấy SHA từ output tương ứng.
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/88-bootstrap-rag-budget.yml -e rag_budget_bootstrap_action=apply -e "rag_budget_expected_source_sha=$BOOT_SOURCE_SHA" -e "rag_budget_expected_state_sha=$BOOT_STATE_SHA"
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/88-bootstrap-rag-budget.yml -e rag_budget_bootstrap_action=verify
+
+# Khi Application đã compare main, lập Plan Sync riêng và review trước Apply.
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/89-sync-rag-budget.yml -e rag_budget_sync_action=plan
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/89-sync-rag-budget.yml -e rag_budget_sync_action=apply -e "rag_budget_expected_source_sha=$SYNC_SOURCE_SHA" -e "rag_budget_expected_state_sha=$SYNC_STATE_SHA"
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/89-sync-rag-budget.yml -e rag_budget_sync_action=verify
+```
+
+PVC có thể `Pending` cho tới khi Pod tiêu thụ; Verify báo đúng phase chứ không chứng minh volume đã gắn hay ledger đã khởi tạo. `ReadWriteOnce` là giới hạn theo node, không bảo đảm chỉ một Pod; phải giữ một replica RAG và không dùng các ledger độc lập. Không xóa/tạo lại claim hay khởi tạo lại ledger để đặt lại ngân sách: cần đối soát dữ liệu và chi phí với chủ tài khoản trước. Bước mount, khởi tạo policy một lần, kiểm bền vững và bật `LLM_PROVIDER=bedrock` chưa được tự động hóa hoặc triển khai bởi hai playbook này; giữ API mock cho tới khi có source, Plan và review riêng.
