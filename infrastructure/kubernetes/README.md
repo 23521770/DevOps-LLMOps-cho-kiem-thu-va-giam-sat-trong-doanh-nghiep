@@ -1590,3 +1590,17 @@ ansible-playbook infrastructure/kubernetes/ansible/playbooks/89-sync-rag-budget.
 ```
 
 PVC có thể `Pending` cho tới khi Pod tiêu thụ; Verify báo đúng phase chứ không chứng minh volume đã gắn hay ledger đã khởi tạo. `ReadWriteOnce` là giới hạn theo node, không bảo đảm chỉ một Pod; phải giữ một replica RAG và không dùng các ledger độc lập. Không xóa/tạo lại claim hay khởi tạo lại ledger để đặt lại ngân sách: cần đối soát dữ liệu và chi phí với chủ tài khoản trước. Bước mount, khởi tạo policy một lần, kiểm bền vững và bật `LLM_PROVIDER=bedrock` chưa được tự động hóa hoặc triển khai bởi hai playbook này; giữ API mock cho tới khi có source, Plan và review riêng.
+
+### Gắn PVC ledger vào RAG dev, vẫn dùng mock
+
+Patch `gitops/environments/dev/rag-budget-mount.yaml` chỉ gắn claim `rag-budget-ledger` vào `/app/budget` của container RAG. Không đổi image, ConfigMap, Secret hay provider. Với PVC Pending không có Pod tiêu thụ, Plan của playbook 85 nhận `WOULD_MOUNT_RAG_BUDGET_LEDGER` và chỉ chọn Deployment `rag-api`; Apply qua Argo không prune. Khi Pod được tạo lại, EBS CSI có thể cấp **một volume gp3 1 GiB có phí**; một replica `Recreate` khiến API gián đoạn khi rollout/tải model. Không áp dụng nếu PVC đã Bound hoặc có Pod khác sử dụng; cần đối soát trước, không tạo lại ledger để reset số lượt.
+
+Chuẩn bị lại publication evidence RAG, CA bundle và inventory đã kiểm theo phần RAG API ở trên. Chạy riêng Plan; chỉ sau review source/state SHA và tác động EBS mới Apply; sau đó chờ Argo Synced/Healthy và chạy Verify, rồi smoke mock bằng `--metadata-only`. Dùng các biến SHA từ chính Plan mới, không dùng Plan nháp hoặc receipt cũ khi state/source đổi:
+
+```bash
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/85-manage-rag-api.yml -e rag_api_component=sync -e rag_api_action=plan -e "rag_publication_evidence=$RAG_PUBLICATION_DIR" -e "rag_ca_bundle=$AWS_CA_BUNDLE"
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/85-manage-rag-api.yml -e rag_api_component=sync -e rag_api_action=apply -e "rag_publication_evidence=$RAG_PUBLICATION_DIR" -e "rag_ca_bundle=$AWS_CA_BUNDLE" -e "rag_expected_source_sha=$RAG_SOURCE_SHA" -e "rag_expected_state_sha=$RAG_STATE_SHA"
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/85-manage-rag-api.yml -e rag_api_component=sync -e rag_api_action=verify -e "rag_publication_evidence=$RAG_PUBLICATION_DIR" -e "rag_ca_bundle=$AWS_CA_BUNDLE"
+```
+
+Verify kiểm PVC Bound, PV EBS đúng claim/Retain, một Pod RAG Ready và `/app/budget` là mountpoint có quyền ghi. Probe không tạo file hoặc đọc Secret; nếu đã có `bedrock.sqlite`, nó dừng để đối soát thay vì khởi tạo lại. Kiểm quyền truy cập chưa thay cho thử ghi/khôi phục thực tế. Không tự lặp Apply nếu trạng thái Sync chưa rõ. Bước khởi tạo ledger với ngân sách/số lượt đã duyệt và bật Bedrock vẫn là thay đổi riêng; USD trong ledger chỉ là ước tính cho caller này, không phải hard cap tài khoản AWS.

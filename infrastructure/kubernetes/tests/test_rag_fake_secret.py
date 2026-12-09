@@ -160,6 +160,7 @@ class ConnectionTests(unittest.TestCase):
         # Giữ hàm thật để mock không gọi chính nó qua alias module.
         self.real_prerequisite = fake.prerequisite
         p = patch.object(gitops.fake, 'prerequisite', side_effect=lambda run, **kwargs: self.real_prerequisite(self.provider, **kwargs)); p.start(); self.addCleanup(p.stop)
+        p = patch.object(gitops, 'budget_state', side_effect=lambda run, mounted: {'claim_uid': 'fixture-pvc', 'claim_version': '1', 'pod_name': 'rag-api-fixture', 'phase': 'Bound' if mounted else 'Pending'}); p.start(); self.addCleanup(p.stop)
         self.kube, self.bundle = Kube(), bundle(); bootstrap(self.kube, self.bundle); disconnected(self.kube, self.bundle)
 
     def test_real_secret_metadata_version_change_blocks_budget_rollout(self):

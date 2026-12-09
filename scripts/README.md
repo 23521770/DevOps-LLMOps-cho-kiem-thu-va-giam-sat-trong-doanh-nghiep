@@ -4,7 +4,7 @@
 
 Đây là điểm tìm lệnh cho cả nhóm. Dùng [ops.ps1](../ops.ps1) ở gốc để gọi task ngắn; script chuyên môn vẫn nằm cạnh code mà nó quản lý. `scripts/setup/` chứa checker laptop, `scripts/quality/` chứa kiểm source, `scripts/tests/` chứa runners. Các lệnh vận hành `ops.ps1` chạy bằng PowerShell **7.2+**; lint PowerShell cần **7.2.11+**. Probe Bash chạy trên EC2 được ghi riêng.
 
-PVC ledger Bedrock dev dùng playbook domain `88-bootstrap-rag-budget.yml` và `89-sync-rag-budget.yml`, tách Plan/Apply/Verify; xem [hướng dẫn Kubernetes](../infrastructure/kubernetes/README.md#chuẩn-bị-pvc-riêng-cho-ledger-rag-dev). Hai playbook chưa khởi tạo ledger hay bật Bedrock.
+PVC ledger Bedrock dev dùng playbook domain `88-bootstrap-rag-budget.yml` và `89-sync-rag-budget.yml`, tách Plan/Apply/Verify; xem [hướng dẫn Kubernetes](../infrastructure/kubernetes/README.md#chuẩn-bị-pvc-riêng-cho-ledger-rag-dev). Gắn PVC vào RAG mock qua [playbook 85](../infrastructure/kubernetes/README.md#gắn-pvc-ledger-vào-rag-dev-vẫn-dùng-mock), với Plan/Apply/Verify riêng; bước gắn có thể cấp EBS tính phí. Các playbook chưa khởi tạo ledger hay bật Bedrock.
 
 ## 0. Chọn việc cần làm
 
