@@ -1641,3 +1641,41 @@ python3 infrastructure/kubernetes/ansible/scripts/verify_rag_budget_restart.py -
 ```
 
 Exit 0 là action thành công; exit 1 là lỗi hoặc `POD_DELETE_UNCERTAIN`. Nếu timeout, Pod chưa Ready hoặc kết quả không rõ, không lặp Apply; đối soát trước. Khi source/state thay đổi, lập Plan mới. Script từ chối Apply nếu source chưa được phát hành trên main. Không xóa ledger khi Verify không đạt.
+
+### Xem trước cấu hình Bedrock cho RAG dev
+
+`preview_rag_bedrock.py` kiểm RAG mock, image và snapshot, Secret qua metadata cùng ledger 1 USD/10 lượt chưa sử dụng. Script render Kustomize trong thư mục tạm: đổi `LLM_PROVIDER` sang `bedrock` và thêm `RAG_BEDROCK_LEDGER_PATH=/app/budget/bedrock.sqlite`. Công cụ kiểm rằng chỉ ConfigMap và tham chiếu tên của Deployment thay đổi, không thay Secret, image, Service hoặc PVC. Nó **không sửa file cấu hình đang dùng, không tạo Plan Apply/Sync và không gọi Bedrock**.
+
+Trên WSL, chuẩn bị các biến đầu vào như phần khởi tạo ledger, rồi chạy:
+
+```bash
+python3 infrastructure/kubernetes/ansible/scripts/preview_rag_bedrock.py \
+  --host "$CONTROL_PLANE_PUBLIC_IP" --known-hosts "$KNOWN_HOSTS_FILE" \
+  --kubectl '/mnt/c/Program Files/Docker/Docker/resources/bin/kubectl.exe' \
+  --evidence-dir "$RAG_PUBLICATION_DIR" --aws-cli '/mnt/c/Program Files/Amazon/AWSCLIV2/aws.exe' \
+  --aws-profile nt548-new --ca-bundle "$AWS_CA_BUNDLE"
+```
+
+Exit 0 và `RAG_BEDROCK_CONFIG_PREVIEW` chỉ chứng minh preflight/render đã kiểm; exit 1 cần đối soát, không thử Apply. Để thực sự bật Bedrock còn phải chuẩn bị, review và merge thay đổi GitOps cùng automation Sync riêng, sau đó lập Plan/Apply/Verify riêng. Khi bật provider, mọi request hợp lệ tới RAG có thể gọi model và tính phí; ledger chỉ giới hạn ước tính của ứng dụng, không giới hạn hóa đơn AWS toàn tài khoản. Cần báo Phú trước khi dùng token.
+
+### Sync Bedrock dev qua Argo CD
+
+`manage_rag_bedrock_sync.py` là đường chuyển provider riêng, không dùng helper mock để vượt guard. Owner Phúc chạy từ WSL; cần image đã có bằng chứng scan/ECR, Secret ESO Ready, Qdrant/KB đúng baseline, Pod RAG mock Ready, ledger 1 USD/10 lượt chưa dùng và SSH host key đã kiểm. Plan render baseline và target, chỉ chấp nhận thay hai biến, kiểm owner/PVC/Secret và dry-run patch Application. Nếu `published=false` đây chỉ là Plan nháp: chưa có target trên main nên Apply bị chặn.
+
+Sau khi target và helper đã review/merge, chờ Argo compare main và lập Plan mới. Apply đòi đúng hai SHA của Plan, kiểm lại Secret/PVC/ledger, sau đó yêu cầu Argo tạo ConfigMap mới, cập nhật Deployment và prune ConfigMap cũ ở wave cuối. Một replica khiến API gián đoạn khi rollout; ngay khi Pod Bedrock Ready, request hợp lệ có thể tính phí. Verify kiểm cấu hình thực và ledger, không tự gửi câu hỏi hay xác minh chất lượng model. Nếu timeout/`SYNC_REQUEST_UNCERTAIN`, đối soát Argo và ledger, không tự chạy lại Apply; rollback cần review qua GitOps, không reset ledger.
+
+Trong WSL, dùng các biến input ở phần khởi tạo ledger và chạy cùng tham số cho ba action:
+
+```bash
+SYNC_ARGS=(--host "$CONTROL_PLANE_PUBLIC_IP" --known-hosts "$KNOWN_HOSTS_FILE"
+  --kubectl '/mnt/c/Program Files/Docker/Docker/resources/bin/kubectl.exe'
+  --evidence-dir "$RAG_PUBLICATION_DIR" --aws-cli '/mnt/c/Program Files/Amazon/AWSCLIV2/aws.exe'
+  --aws-profile nt548-new --ca-bundle "$AWS_CA_BUNDLE")
+python3 infrastructure/kubernetes/ansible/scripts/manage_rag_bedrock_sync.py --action plan "${SYNC_ARGS[@]}"
+# Sau khi review Plan mới và source đã publish, điền hai SHA từ Plan:
+python3 infrastructure/kubernetes/ansible/scripts/manage_rag_bedrock_sync.py --action apply "${SYNC_ARGS[@]}" --expected-source-sha "$SOURCE_SHA" --expected-state-sha "$STATE_SHA"
+# Sau khi rollout hoàn tất:
+python3 infrastructure/kubernetes/ansible/scripts/manage_rag_bedrock_sync.py --action verify "${SYNC_ARGS[@]}"
+```
+
+Exit 0 là action đạt; exit 1 là lỗi hoặc trạng thái Sync chưa chắc chắn. Các SHA gắn với source và trạng thái cụm, không tái sử dụng khi bất kỳ yếu tố nào thay đổi. Secret chỉ kiểm metadata và tính hiện diện trong Pod; không in token, không kiểm quyền model. Ledger là dự toán cho một ứng dụng, không bảo đảm trần chi phí tài khoản AWS.

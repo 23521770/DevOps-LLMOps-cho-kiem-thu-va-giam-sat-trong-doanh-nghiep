@@ -8,6 +8,10 @@ PVC ledger Bedrock dev dùng playbook domain `88-bootstrap-rag-budget.yml` và `
 
 Khởi tạo ledger dùng `manage_rag_budget_init.py` theo [hướng dẫn Kubernetes](../infrastructure/kubernetes/README.md#khởi-tạo-một-lần-ledger-cho-rag-dev); Plan/Apply/Verify riêng, không ghi đè ledger và không gọi Bedrock.
 
+Xem trước cấu hình Bedrock bằng `preview_rag_bedrock.py` theo [hướng dẫn Kubernetes](../infrastructure/kubernetes/README.md#xem-trước-cấu-hình-bedrock-cho-rag-dev); chỉ kiểm/render, chưa triển khai hay gọi model.
+
+Đường chuyển provider qua Argo dùng `manage_rag_bedrock_sync.py`; xem [hướng dẫn Kubernetes](../infrastructure/kubernetes/README.md#sync-bedrock-dev-qua-argo-cd). Plan/Apply/Verify tách riêng; Apply chỉ dùng target trên main và SHA mới đã review, có thể khiến request sau rollout phát sinh phí.
+
 ## 0. Chọn việc cần làm
 
 Từ gốc repo, bắt đầu bằng lệnh chỉ hiện hướng dẫn, không gọi AWS/Terraform:
