@@ -29,6 +29,7 @@ class BedrockSyncTests(unittest.TestCase):
                       'kb': {'uid': 'kb'}, 'objects': [{'uid': 'object', 'version': '1'}]}
         self.calls = []
         self.patches = [patch.object(m, 'inspect', side_effect=lambda *a, **kw: copy.deepcopy(self.state)),
+                        patch.object(m, 'refresh_application', side_effect=lambda run, state: state['app']),
                         patch.object(m.fake, 'prerequisite', side_effect=lambda *a, **kw: copy.deepcopy(self.state['secret'])),
                         patch.object(m.gitops, 'budget_state', side_effect=lambda *a, **kw: copy.deepcopy(self.state['budget'])),
                         patch.object(m.gitops, 'budget_mount_probe', side_effect=lambda *a, **kw: {'ledger': copy.deepcopy(self.state['ledger'])})]
@@ -80,6 +81,22 @@ class BedrockSyncTests(unittest.TestCase):
                 self.op('apply', expected_source=plan['source_sha256'], expected_state=plan['state_sha256'])
         self.assertTrue(all('--dry-run=server' in a for a in self.calls))
 
+    def test_resourceversion_only_refresh_uses_latest_cas(self):
+        plan = self.op('plan'); first = copy.deepcopy(self.state); latest = copy.deepcopy(self.state)
+        first['app']['metadata']['resourceVersion'] = '2'
+        latest['app']['metadata']['resourceVersion'] = '3'
+        with patch.object(m, 'inspect', side_effect=[first, latest]):
+            result = self.op('apply', expected_source=plan['source_sha256'], expected_state=plan['state_sha256'])
+        self.assertEqual(result['status'], 'RAG_BEDROCK_SYNC_REQUESTED')
+        args = self.calls[-1]
+        self.assertEqual(json.loads(args[args.index('-p') + 1])[0]['value'], '3')
+
+    def test_application_sync_change_blocks_real_sync(self):
+        plan = self.op('plan'); self.state['app']['status']['sync']['status'] = 'OutOfSync'
+        with self.assertRaises(ValueError):
+            self.op('apply', expected_source=plan['source_sha256'], expected_state=plan['state_sha256'])
+        self.assertTrue(all('--dry-run=server' in a for a in self.calls))
+
     def test_verify_does_not_patch(self):
         self.assertEqual(self.op('verify')['status'], 'RAG_BEDROCK_CONFIG_VERIFIED')
         self.assertEqual(self.calls, [])
@@ -124,6 +141,16 @@ class InspectTests(unittest.TestCase):
 
     def test_inspect_accepts_current_mock_and_correct_policy(self):
         self.assertEqual(m.inspect(self.run_kube, self.prepared)['ledger'], self.ledger)
+
+    def test_refresh_accepts_only_version_change_not_sync_or_spec(self):
+        previous = self.docs['Application']
+        current = copy.deepcopy(previous); current['metadata']['resourceVersion'] = '2'
+        run = lambda args: json.dumps(current)
+        self.assertEqual(m.refresh_application(run, {'app': previous})['metadata']['resourceVersion'], '2')
+        current['status']['sync']['revision'] = 'a' * 40
+        with self.assertRaises(ValueError): m.refresh_application(run, {'app': previous})
+        current = copy.deepcopy(previous); current['spec']['project'] = 'foreign'
+        with self.assertRaises(ValueError): m.refresh_application(run, {'app': previous})
 
     def test_wrong_ledger_provider_secret_or_owner_blocks(self):
         self.ledger['max_calls'] = 11

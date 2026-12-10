@@ -139,14 +139,33 @@ def inspect(run, prepared, verify=False):
 def state_hash(state):
     stable = {k: v for k, v in state.items() if k != 'app'}
     stable['app_uid'] = state['app']['metadata']['uid']
-    stable['app_version'] = state['app']['metadata']['resourceVersion']
+    # Argo cập nhật resourceVersion định kỳ dù spec/sync không đổi; dùng CAS khi ghi.
+    stable['app_spec'] = state['app']['spec']
+    stable['app_sync'] = state['app']['status']['sync']
     return common.checksum(stable)
+
+
+def refresh_application(run, state):
+    """Lấy resourceVersion mới sau kiểm tra dài; không chấp nhận thay đổi nội dung."""
+    previous = state['app']
+    current = json.loads(run(['-n', 'argocd', 'get', 'application', gitops.APP, '-o', 'json']))
+    common.owned(current)
+    meta, old = current['metadata'], previous['metadata']
+    common.require(meta.get('uid') == old.get('uid') and meta.get('resourceVersion') and
+                   not meta.get('deletionTimestamp') and current.get('spec') == previous.get('spec') and
+                   current.get('status', {}).get('sync', {}) == previous.get('status', {}).get('sync', {}) and
+                   current.get('status', {}).get('health', {}).get('status') == 'Healthy' and
+                   not any(x.get('type', '').endswith('Error') or x.get('type') == 'RepeatedResourceWarning'
+                           for x in current.get('status', {}).get('conditions', [])),
+                   'Application đổi nội dung/owner/sync hoặc chưa Healthy; lập Plan lại.')
+    return current
 
 
 def operate(action, prepared, run, expected_source='', expected_state=''):
     common.require(action in ('plan', 'apply', 'verify'), 'Sai action.')
     if action != 'plan': common.require(prepared['published'], 'Target chưa khớp main.')
     state = inspect(run, prepared, verify=(action == 'verify'))
+    if action != 'verify': state['app'] = refresh_application(run, state)
     state_sha = state_hash(state)
     result = {'status': 'WOULD_SWITCH_RAG_TO_BEDROCK', 'changed': False, 'published': prepared['published'],
               'revision': prepared['revision'], 'source_sha256': prepared['source'], 'state_sha256': state_sha,
@@ -172,8 +191,12 @@ def operate(action, prepared, run, expected_source='', expected_state=''):
                    gitops.budget_state(run, mounted=True) == state['budget'] and
                    gitops.budget_mount_probe(run, state['budget']['pod_name']).get('ledger') == state['ledger'],
                    'Secret/PVC/ledger đổi sau Plan.')
-    common.require(state_hash(inspect(run, prepared)) == state_sha,
+    latest = inspect(run, prepared)
+    latest['app'] = refresh_application(run, latest)
+    common.require(state_hash(latest) == state_sha,
                    'Deployment/ConfigMap/Argo hoặc prerequisite đổi trước Sync.')
+    patch[0]['value'] = latest['app']['metadata']['resourceVersion']
+    args[args.index('-p') + 1] = json.dumps(patch)
     try: run(args)
     except (ValueError, OSError, subprocess.SubprocessError): return dict(result, status='SYNC_REQUEST_UNCERTAIN', changed=True)
     return dict(result, status='RAG_BEDROCK_SYNC_REQUESTED', changed=True)
