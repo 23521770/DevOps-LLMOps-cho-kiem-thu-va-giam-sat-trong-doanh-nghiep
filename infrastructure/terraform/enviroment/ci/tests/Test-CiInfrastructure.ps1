@@ -89,7 +89,7 @@ if ($operation -eq 'output') {
 exit 0
 '@)
 $previousPath = $env:PATH
-$env:PATH = "$tmp;$previousPath"
+$env:PATH = "$tmp$([IO.Path]::PathSeparator)$previousPath"
 $env:NT548_CI_FIXTURE_LOG = Join-Path $tmp 'calls.log'
 $env:NT548_CI_FIXTURE_ROOT = $root
 $shell = (Get-Process -Id $PID).Path
@@ -103,6 +103,9 @@ try {
     if ((Invoke-Case 'Apply') -ne 1) { throw 'Apply sau Plan lỗi không bị chặn.' }
     $env:NT548_CI_BAD_PLAN = '0'
     if ((Invoke-Case 'Plan') -ne 0) { throw 'Plan hợp lệ không đạt.' }
+    [IO.File]::AppendAllText((Join-Path $root '.terraform.lock.hcl'), "`nchanged-lock")
+    if ((Invoke-Case 'Apply') -ne 1) { throw 'Lockfile đổi sau Plan vẫn Apply được.' }
+    if ((Invoke-Case 'Plan') -ne 0) { throw 'Plan lại sau đổi lockfile không đạt.' }
     [IO.File]::AppendAllText((Join-Path $root 'main.tf'), "`nchange")
     if ((Invoke-Case 'Apply') -ne 1) { throw 'Source đổi sau Plan vẫn Apply được.' }
     if ((Invoke-Case 'Plan') -ne 0 -or (Invoke-Case 'Apply') -ne 0) { throw 'Plan/Apply hợp lệ không đạt.' }

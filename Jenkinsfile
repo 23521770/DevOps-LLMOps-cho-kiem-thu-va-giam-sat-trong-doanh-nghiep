@@ -63,6 +63,18 @@ pipeline {
       }
     }
 
+    stage('Infrastructure automation checks') {
+      options { timeout(time: 45, unit: 'MINUTES') }
+      steps {
+        // Dùng tool đã pin; fixture không gọi AWS. Job main hiện chưa cô lập PR lạ.
+        sh '''
+          .venv/bin/python -m pip install --disable-pip-version-check -r infrastructure/kubernetes/ansible/requirements-controller.txt
+          .venv/bin/python -m pip check
+          bash ci/run_jenkins_automation.sh
+        '''
+      }
+    }
+
     stage('RAG quality gate replay') {
       steps {
         // PASS/FAIL/ERROR trên report lịch sử của Phú; không coi là chất lượng image mới.

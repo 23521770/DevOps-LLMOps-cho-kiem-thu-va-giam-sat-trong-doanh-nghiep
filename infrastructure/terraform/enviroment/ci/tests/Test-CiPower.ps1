@@ -22,7 +22,7 @@ if ($op -eq 'describe-instances') {
 exit 0
 '@)
 $previousPath = $env:PATH
-$env:PATH = "$tmp;$previousPath"
+$env:PATH = "$tmp$([IO.Path]::PathSeparator)$previousPath"
 $env:NT548_CI_POWER_LOG = Join-Path $tmp 'calls.log'
 $env:NT548_CI_ACCOUNT = '682849160611'
 $env:NT548_CI_NAME = 'nt548-g5-ci-agent'

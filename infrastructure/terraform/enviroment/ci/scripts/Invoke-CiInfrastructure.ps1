@@ -40,7 +40,7 @@ function ConvertTo-WslPath([string]$WindowsPath) {
 }
 
 function Get-SourceHash {
-    $paths = @(Get-ChildItem -LiteralPath $root -File | Where-Object {
+    $paths = @(Get-ChildItem -LiteralPath $root -File -Force | Where-Object {
         $_.Extension -eq '.tf' -or $_.Name -in @('terraform.tfvars', 'backend.hcl', '.terraform.lock.hcl')
     } | Sort-Object Name)
     # Receipt còn ràng buộc chính script kiểm plan; không được đổi guard giữa Plan/Apply.

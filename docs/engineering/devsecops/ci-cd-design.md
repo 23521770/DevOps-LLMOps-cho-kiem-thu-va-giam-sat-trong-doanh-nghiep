@@ -15,10 +15,8 @@ Bản cũ thiếu dev triển khai, evaluation trước publish chưa khớp can
 `main` chứa code đã review, chưa đồng nghĩa mọi commit được duyệt phát hành. Nhánh ngắn `feat/`, `fix/`, `ci/`, `infra/`, `docs/`, PR gắn issue/acceptance; không cần ba nhánh code dài hạn cho ba môi trường. Promotion dùng PR sửa path môi trường tương ứng.
 
 ```text
-.github/workflows/ci.yml             # PR/reusable checks không secrets cho untrusted code
-.github/workflows/candidate.yml      # trusted main: build/scan/publish một candidate
-.github/workflows/evaluate.yml       # trusted digest + manifest/policy/budget
-.github/workflows/promote.yml        # validate evidence, mở PR env đích
+Jenkinsfile                         # CI trusted main hiện có; PR cần agent cô lập
+ci/                                 # runners, kiểm tra và policy CI
 gitops/bootstrap/                   # root Apps/AppProjects, maintainer review
 gitops/platform/                    # guard policies/platform apps
 gitops/apps/rag/base/
@@ -27,13 +25,16 @@ gitops/environments/staging/
 gitops/environments/production/
 contracts/                          # candidate/release/deployment/evaluation schemas
 evaluation/                         # harness, manifests, baseline/policy
-ci/                                 # validators/gate/promotion checks
 infra/environments/shared/          # một foundation/state, không ba cluster
 ```
 
 Đây là cây/tên đề xuất, chưa tồn tại đầy đủ trong source. Khi implement phải map workflow names hiện có, tránh hai pipeline cùng publish/ghi GitOps. Ruleset đề xuất: PR, required checks mới nhất, review độc lập, CODEOWNERS theo path, dismiss stale approval, không force push/bypass thông thường. Workflow/IAM/policy/production cần reviewer đúng trách nhiệm; kiểm tra enforcement theo repo plan/visibility thật.
 
 ### 2.1. Quyết định CI cho monorepo hiện tại
+
+Ngày 10/12, chủ đồ án chốt Jenkins là công cụ CI duy nhất, Argo CD giữ CD. Chuyển dần các kiểm tra đang nằm ở GitHub Actions sang Jenkins; các workflow `Security` và `Deploy` dạng placeholder không được coi là gate. Không tắt workflow kiểm tra có ích trước khi kiểm đủ coverage trên Jenkins, chạy thật trên commit được review và đối soát required checks. Agent hiện dùng chung instance role ECR và job `ci-root-tests` chỉ trỏ `main`, chưa có trigger PR; không chạy code PR chưa tin cậy bằng agent đó. Cần thiết kế agent PR tách credential/network và cách Jenkins báo trạng thái đúng commit trước khi tuyên bố Jenkins đã thay thế toàn bộ PR CI.
+
+Trước khi thêm chức năng nhận PR, xử lý các plugin đang chạy thuộc phạm vi [Jenkins security advisory 09/12/2026](https://www.jenkins.io/security/advisory/2026-12-09/): `git` 5.10.1 (sửa từ 5.11.1), `git-client` 6.5.0 (sửa từ 6.7.2) và `pipeline-input-step` 495.ve9c153f6067b_ (sửa từ 569.v0f8e151653c2). Việc phiên bản nằm trong phạm vi ảnh hưởng không chứng minh có khai thác; điều kiện cụ thể khác nhau theo lỗ hổng. Controller dùng chart `initializeOnce`, nên không coi sửa version trong Git là đã nâng plugin runtime; cần backup và Plan/Apply/Verify riêng cho upgrade.
 
 Repo là một **project monorepo**: frontend, RAG/evaluator, hạ tầng và GitOps ở
 cùng nguồn Git nhưng có dependency và cách kiểm riêng. Không tách ba pipeline

@@ -2,7 +2,7 @@
 
 **Owner:** Tường Vân; Lân review state/key, Phúc review probe Linux. **Cập nhật:** 22/10/2026.
 
-Các checker ở đây chỉ đọc/phân tích source, không thực thi script AWS hoặc probe trên EC2. Source của workflow nằm tại [automation.yml](../../.github/workflows/automation.yml). Workflow chỉ có quyền `contents: read`, không nhận credentials AWS và không chạy Plan/Apply.
+Các checker ở đây chỉ đọc/phân tích source, không thực thi script AWS hoặc probe trên EC2. Workflow GitHub hiện hữu ở [automation.yml](../../.github/workflows/automation.yml); stage Jenkins thay thế đang được chuẩn bị trong [Jenkinsfile](../../Jenkinsfile). Fixture không chạy Plan/Apply AWS thật; agent Jenkins hiện vẫn có instance profile, nên không coi việc xóa biến môi trường là cách ly code PR.
 
 ## PowerShell
 
@@ -36,7 +36,7 @@ bash scripts/quality/check-bash.sh
 python3 -m unittest discover -s infrastructure/kubernetes/tests -v
 ```
 
-[check-bash.sh](check-bash.sh) kiểm dependency/version, tìm Bash source trong `scripts/` và `infrastructure/`, rồi gọi `bash -n`, `shellcheck` và `shfmt -i 2 -d`. Danh sách file dùng temp local và được dọn khi exit; discovery lỗi phải dừng, không kiểm một phần rồi báo PASS. Nó không chạy các script được kiểm, không SSH hoặc gọi endpoint registry. Exit khác 0 khi thiếu tool/version, syntax, lint hoặc format lỗi; script chạy lại an toàn và không tự sửa định dạng. Sửa định dạng có chủ đích bằng `shfmt -i 2 -w DUONG_DAN_FILE.sh`, rồi kiểm lại.
+[check-bash.sh](check-bash.sh) kiểm dependency/version, tìm Bash source trong `scripts/`, `infrastructure/` và `ci/`, rồi gọi `bash -n`, `shellcheck` và `shfmt -i 2 -d`. Danh sách file dùng temp local và được dọn khi exit; discovery lỗi phải dừng, không kiểm một phần rồi báo PASS. Nó không chạy các script được kiểm, không SSH hoặc gọi endpoint registry. Exit khác 0 khi thiếu tool/version, syntax, lint hoặc format lỗi; script chạy lại an toàn và không tự sửa định dạng. Sửa định dạng có chủ đích bằng `shfmt -i 2 -w DUONG_DAN_FILE.sh`, rồi kiểm lại.
 
 Node unittest dùng CLI giả và PATH giới hạn; không thay output thật của ba EC2. Tests Python ở đây là `unittest`, tên `test_*.py` cũng tương thích discovery của pytest nhưng không có nghĩa đã chuyển framework.
 

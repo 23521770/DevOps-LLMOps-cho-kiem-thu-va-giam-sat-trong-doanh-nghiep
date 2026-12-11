@@ -60,7 +60,7 @@ function New-TestFixture {
     $script:caseNumber++
     $root = Join-Path $testRoot "case $script:caseNumber"
     $null = New-Item -ItemType Directory -Path $root
-    Get-ChildItem -LiteralPath $sourceRoot -File | Where-Object {
+    Get-ChildItem -LiteralPath $sourceRoot -File -Force | Where-Object {
         $_.Extension -eq '.tf' -or $_.Name -like '*.example' -or $_.Name -eq '.terraform.lock.hcl'
     } | ForEach-Object { [IO.File]::Copy($_.FullName, (Join-Path $root $_.Name), $false) }
     # Mô phỏng repo đã commit backend.tf sau buổi bootstrap đầu tiên.

@@ -1,5 +1,7 @@
 # Danh mục script của đồ án
 
+Kiểm tra automation hạ tầng dự kiến trong Jenkins dùng `bash ci/run_jenkins_automation.sh`; xem [hướng dẫn Jenkins](../infrastructure/jenkins/README.md#kiểm-tra-automation-hạ-tầng-trong-jenkins). Đây là kiểm tra fixture/source, chưa chứng minh PR đã được cách ly hay Jenkins đã chạy thật.
+
 **Cập nhật:** 18/11/2026. **Đầu mối danh mục/quy ước:** Tường Vân; owner từng phần ở bảng dưới. Thiết kế chung: [kiến trúc automation](../docs/architecture/automation.md). Quy ước cho trợ lý trong repo: [AGENTS.md](../AGENTS.md).
 
 Đây là điểm tìm lệnh cho cả nhóm. Dùng [ops.ps1](../ops.ps1) ở gốc để gọi task ngắn; script chuyên môn vẫn nằm cạnh code mà nó quản lý. `scripts/setup/` chứa checker laptop, `scripts/quality/` chứa kiểm source, `scripts/tests/` chứa runners. Các lệnh vận hành `ops.ps1` chạy bằng PowerShell **7.2+**; lint PowerShell cần **7.2.11+**. Probe Bash chạy trên EC2 được ghi riêng.
@@ -75,7 +77,7 @@ Trong terminal PowerShell 7 có thể viết ngắn `./ops.ps1 help`. Các ví d
 
 `-AwsProfile` dùng cho `state`/`infra`/`ci`; tên cũ `-Profile` là alias tương thích. `-Region` dùng cho `infra`; `-PlanName` dùng với `infra plan/apply` hoặc `ci plan/apply`; `-RotateAdminCidr` dùng với `infra plan/apply` hoặc `ci plan/apply` để giới hạn thay đổi rule quản trị /32. Plan/Apply phải cùng mode trong receipt. `-UseWslTerraform` dùng cho Terraform CI khi Windows provider lỗi TLS nội bộ; phải có ở cả CI Plan/Apply. `-KeyPath` dùng với `key create`; `-WhatIf` dùng với `key create` hoặc `ci status/start/stop`, không phải dry-run cho Terraform Plan/Apply. `-AnalyzerPath` chỉ dùng với `lint powershell`. Tùy chọn đặt nhầm task bị báo lỗi. Help và `-Help` không gọi script domain. Exit code của script con được giữ nguyên, không đổi lỗi thành thành công.
 
-Chưa có lệnh deploy ứng dụng, cluster health hoặc rollout verify. Các file `.github/workflows/deploy.yml`, `evaluation.yml`, `security.yml` còn bước placeholder; tên workflow không chứng minh đã triển khai chức năng. Test PowerShell ở trên không bao gồm test Linux/Bash; xem mục 3.
+Chưa có lệnh deploy ứng dụng, cluster health hoặc rollout verify. Các workflow `security.yml` và `deploy.yml` dạng placeholder được gỡ trong nhánh chuyển CI; `evaluation.yml` chỉ replay contract, không chứng minh chất lượng model thật. Test PowerShell ở trên không bao gồm test Linux/Bash; xem mục 3.
 
 ### Tên ngắn gọi vào đâu?
 

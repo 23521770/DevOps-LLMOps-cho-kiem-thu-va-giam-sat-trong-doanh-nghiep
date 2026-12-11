@@ -19,7 +19,7 @@ fi
 file_list=$(mktemp)
 trap 'rm -f -- "$file_list"' EXIT
 # Tách discovery để lỗi find không bị che bởi process substitution.
-find "$repo_root/scripts" "$repo_root/infrastructure" -type d -name .terraform -prune -o -type f -name '*.sh' -print0 >"$file_list"
+find "$repo_root/scripts" "$repo_root/infrastructure" "$repo_root/ci" -type d -name .terraform -prune -o -type f -name '*.sh' -print0 >"$file_list"
 count=0
 while IFS= read -r -d '' file; do
   bash -n "$file"

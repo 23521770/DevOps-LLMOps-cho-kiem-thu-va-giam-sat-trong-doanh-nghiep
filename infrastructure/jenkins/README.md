@@ -1,6 +1,25 @@
 # Jenkins cho đồ án NT548
 
-**Owner:** Vân (CI), Lân (EC2/agent), Phúc (GitOps/controller), Kiệt (cost/backup). [Cấu trúc source và thiết kế gates](../../docs/engineering/devsecops/ci-cd-design.md#jenkins-source-layout) là nguồn kiến trúc; README này chỉ hướng dẫn vận hành. [Checklist](../../docs/evidence/README.md) là nguồn nghiệm thu. Jenkins chạy **CI**, Argo CD tiếp tục chạy **CD**. Không dùng GitHub Actions security/evaluation/deploy còn `echo` làm bằng chứng.
+**Owner:** Vân (CI), Lân (EC2/agent), Phúc (GitOps/controller), Kiệt (cost/backup). [Cấu trúc source và thiết kế gates](../../docs/engineering/devsecops/ci-cd-design.md#jenkins-source-layout) là nguồn kiến trúc; README này chỉ hướng dẫn vận hành. [Checklist](../../docs/evidence/README.md) là nguồn nghiệm thu. Jenkins chạy **CI**, Argo CD tiếp tục chạy **CD**. Workflow Security/Deploy placeholder được gỡ trong nhánh chuyển CI; Evaluation chỉ replay contract, không chứng minh chất lượng model thật.
+
+## Kiểm tra automation hạ tầng trong Jenkins
+
+`Jenkinsfile` có stage `Infrastructure automation checks` sau test RAG. Stage cài `ansible-core` theo pin của controller rồi chạy [runner](../../ci/run_jenkins_automation.sh): tải PowerShell Linux 7.5.4, PSScriptAnalyzer 1.25.0, ShellCheck 0.11.0 và shfmt 3.12.0 theo URL/SHA-256 cố định, kiểm cache mỗi lần, giải nén vào thư mục tạm và dọn sau chạy. [Điều phối kiểm tra](../../ci/run_infrastructure_checks.py) chạy Bash lint, PowerShell lint/sáu bộ fixture, inventory fixture, unittest hạ tầng và render ESO. Các bộ frontend/RAG CI đã chạy trong stage riêng nên không chạy trùng ở đây. Thiếu tool, checksum sai hoặc một test lỗi làm stage FAIL; rerun dùng lại cache chỉ sau khi kiểm hash.
+
+Owner Vân/Lân kiểm agent Linux x86_64 có Python 3.12/venv, `curl`, `tar`, `sha256sum`, đủ đĩa và truy cập HTTPS tới các release đã pin trước khi chạy. Runner đưa `.venv/bin` vào `PATH` và dừng nếu không tìm thấy `ansible-playbook` trong chính môi trường của job. Stage không nhận tham số cloud; runner bỏ biến môi trường AWS/credential thông dụng, tắt IMDS cho SDK và dùng file cấu hình AWS rỗng. Đây **không phải sandbox**: agent hiện có instance profile ECR và cùng Unix user với các job khác. Chỉ chạy source trusted trên job main; chưa bật PR lạ cho tới khi có agent tách quyền/mạng, credential giới hạn và xác minh thật. PowerShell chạy trên Linux không thay thế hoàn toàn kiểm thử đặc thù Windows.
+
+Chạy thủ công trên Linux từ repo được tin cậy sau khi tạo `.venv` và cài các requirements tương tự Jenkins:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -e '.[dev]'
+.venv/bin/python -m pip install -r ci/requirements-prototype-tests.txt -r infrastructure/kubernetes/ansible/requirements-controller.txt
+.venv/bin/python -m pip check
+bash ci/run_jenkins_automation.sh --verify-tools # chỉ kiểm tải/checksum/import, chưa chạy test
+bash ci/run_jenkins_automation.sh
+```
+
+Exit 0 là các kiểm tra trong runner đạt, exit khác 0 là thiếu input/tool hoặc ít nhất một kiểm tra lỗi. Nếu tải/kiểm checksum lỗi, đối soát release/cache; không bỏ qua kiểm hash. Cache chỉ lưu archive đã pin dưới `~/.cache/nt548-ci-quality`; thư mục giải nén mỗi lần được tạo riêng và dọn sau chạy. Không chứa credential. Việc thêm stage vào source chưa chứng minh nó đã chạy trên agent; chỉ tắt workflow GitHub tương ứng sau khi Jenkins chạy đủ trên commit được review, có cách kiểm PR và branch protection đã đối soát. Kiểm thử fixture không phải Plan/Apply hay xác minh AWS thật.
 
 ```text
 GitHub PR/main → Jenkins controller (Kubernetes worker-2, PVC local 8 GiB)
