@@ -7,7 +7,8 @@ usage() {
   cat <<'EOF'
 Usage:
   bash infrastructure/jenkins/scripts/backup-jenkins.sh --action plan|create \
-    --control-ip IPv4 --worker-ip IPv4 [--ssh-key /absolute/path]
+    --control-ip IPv4 --worker-ip IPv4 [--ssh-key /absolute/path] \
+    [--known-hosts /absolute/path --control-host-alias NAME --worker-host-alias NAME]
   bash infrastructure/jenkins/scripts/backup-jenkins.sh --action verify \
     --backup-dir /absolute/path
 
@@ -48,12 +49,12 @@ gpg_encrypt() {
   fi
 }
 
-action='' control_ip='' worker_ip='' backup_dir=''
+action='' control_ip='' worker_ip='' backup_dir='' known_hosts='' control_alias='' worker_alias=''
 key_path="$HOME/.ssh/nt548-g5-k8s-2026"
 backup_base="$HOME/.local/share/nt548/jenkins-backups"
 while (($#)); do
   case "$1" in
-  --action | --control-ip | --worker-ip | --ssh-key | --backup-dir | --backup-base)
+  --action | --control-ip | --worker-ip | --ssh-key | --backup-dir | --backup-base | --known-hosts | --control-host-alias | --worker-host-alias)
     (($# >= 2)) || fail "Thiếu giá trị cho $1"
     case "$1" in
     --action) action="$2" ;;
@@ -62,6 +63,9 @@ while (($#)); do
     --ssh-key) key_path="$2" ;;
     --backup-dir) backup_dir="$2" ;;
     --backup-base) backup_base="$2" ;;
+    --known-hosts) known_hosts="$2" ;;
+    --control-host-alias) control_alias="$2" ;;
+    --worker-host-alias) worker_alias="$2" ;;
     esac
     shift 2
     ;;
@@ -87,7 +91,7 @@ backup_base="$(realpath -m -- "$backup_base")"
   fail 'Thư mục backup phải nằm ngoài Git'
 
 if [[ "$action" == verify ]]; then
-  [[ -n "$backup_dir" && -z "$control_ip" && -z "$worker_ip" ]] ||
+  [[ -n "$backup_dir" && -z "$control_ip" && -z "$worker_ip" && -z "$known_hosts" && -z "$control_alias" && -z "$worker_alias" ]] ||
     fail 'Verify chỉ nhận --backup-dir, không nhận IP'
   backup_dir="$(realpath -e -- "$backup_dir")" || fail 'Không tìm thấy backup-dir'
   [[ -d "$backup_dir" && "$backup_dir" != "$repo_root"/* && "$backup_dir" != "$repo_root" ]] ||
@@ -144,9 +148,37 @@ mode="$(stat -c %a -- "$key_path")"
 (((8#$mode & 077) == 0)) || fail 'SSH key còn quyền group/other; cần chmod 600'
 ssh_args=(-T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
   -o HostKeyAlgorithms=ssh-ed25519 -o ConnectTimeout=10 -i "$key_path")
+if [[ -n "$known_hosts" || -n "$control_alias" || -n "$worker_alias" ]]; then
+  [[ -n "$known_hosts" && -n "$control_alias" && -n "$worker_alias" ]] ||
+    fail 'Cần đủ known-hosts và hai host alias, hoặc không dùng cả ba'
+  [[ "$known_hosts" == /* && -f "$known_hosts" && ! -L "$known_hosts" ]] ||
+    fail 'Known-hosts phải là file thường, đường dẫn tuyệt đối, không là symlink'
+  case "$known_hosts" in
+  *[[:space:]%\"\\]*) fail 'Đường dẫn known-hosts không được có khoảng trắng, %, dấu nháy hoặc dấu gạch chéo ngược' ;;
+  esac
+  [[ "$control_alias" =~ ^[a-zA-Z0-9_.:-]+$ && "$worker_alias" =~ ^[a-zA-Z0-9_.:-]+$ && "$control_alias" != "$worker_alias" ]] ||
+    fail 'Hai host alias phải hợp lệ và khác nhau'
+  ssh-keygen -F "$control_alias" -f "$known_hosts" >/dev/null || fail 'Known-hosts thiếu alias control plane'
+  ssh-keygen -F "$worker_alias" -f "$known_hosts" >/dev/null || fail 'Known-hosts thiếu alias worker-2'
+  ssh_args+=(-F /dev/null -o GlobalKnownHostsFile=/dev/null -o "UserKnownHostsFile=$known_hosts")
+fi
 # Lệnh ở đối số thứ hai được tạo có chủ ý trên WSL trước khi gửi qua SSH.
 # shellcheck disable=SC2029
-remote() { ssh "${ssh_args[@]}" "ubuntu@$1" "$2"; }
+remote() {
+  local ip="$1" command="$2" alias=''
+  if [[ -n "$known_hosts" ]]; then
+    if [[ "$ip" == "$control_ip" ]]; then
+      alias="$control_alias"
+    elif [[ "$ip" == "$worker_ip" ]]; then
+      alias="$worker_alias"
+    else
+      fail 'Địa chỉ SSH không thuộc hai node đã kiểm'
+    fi
+    ssh "${ssh_args[@]}" -o "HostKeyAlias=$alias" "ubuntu@$ip" "$command"
+  else
+    ssh "${ssh_args[@]}" "ubuntu@$ip" "$command"
+  fi
+}
 
 # Không tin vào IP cũ: SSH host key phải đã được đối chiếu, hostname/private IP
 # của máy thật phải đúng hai node được thiết kế giữ Jenkins.

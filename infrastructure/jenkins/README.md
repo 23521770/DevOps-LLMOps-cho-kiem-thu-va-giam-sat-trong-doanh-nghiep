@@ -122,6 +122,17 @@ bash infrastructure/jenkins/scripts/backup-jenkins.sh --action create \
 
 `plan` chỉ đọc: kiểm IPv4, quyền private key, SSH host key, đúng hostname/private IP và khả năng đọc Jenkins home/hai Secret. `create` lặp lại preflight, đưa stream Jenkins home thẳng vào GPG, mã hóa `master.key` riêng và mã hóa hai Kubernetes Secret vào file thứ ba. Không có bản rõ trung gian hoặc mật khẩu GPG trong Git/CLI. Script hỏi **một passphrase trong terminal WSL**, ẩn ký tự khi gõ; nhập xong bấm Enter. Cả ba file dùng passphrase này. Mỗi lần tạo thư mục có timestamp riêng dưới `~/.local/share/nt548/jenkins-backups/`; lệnh không ghi đè backup cũ. Nếu lỗi, thư mục chưa hoàn chỉnh không có `SHA256SUMS`; không dùng nó để restore.
 
+Nếu IP public thay đổi nhưng đã có host key tin cậy cho cùng EC2, có thể truyền **cùng lúc** `--known-hosts`, `--control-host-alias` và `--worker-host-alias` cho cả Plan và Create. Hai alias phải khác nhau và có sẵn trong file known-hosts đã đối chiếu; SSH vẫn kiểm chữ ký host key, script không tự tin host key mới hay sửa known-hosts. Đường dẫn known-hosts phải tuyệt đối, không có khoảng trắng, `%`, dấu nháy hoặc gạch chéo ngược. Ví dụ dùng các biến do người vận hành đã xác minh:
+
+```bash
+bash infrastructure/jenkins/scripts/backup-jenkins.sh --action plan \
+  --control-ip "$control_ip" --worker-ip "$worker_ip" \
+  --known-hosts "$known_hosts" \
+  --control-host-alias "$control_host_alias" --worker-host-alias "$worker_host_alias"
+```
+
+Chỉ chạy `create` riêng sau khi Plan đạt và dùng đúng các input đã kiểm; `verify` không nhận các tham số SSH này. Nếu host key thay đổi, dừng để xác minh danh tính máy thay vì thêm key chưa kiểm hoặc tắt kiểm tra SSH.
+
 Lấy đường dẫn thư mục vừa được `create` in ra, rồi kiểm **riêng**:
 
 ```bash
@@ -134,6 +145,46 @@ bash infrastructure/jenkins/scripts/test-home-restore.sh --action verify \
 ```
 
 `backup-jenkins.sh verify` đối chiếu SHA-256, đọc lại archive qua GPG/tar, kiểm `master.key` tách riêng và JSON có đúng hai Secret; **không** khởi động Jenkins. `test-home-restore.sh verify` mới chạy bản Jenkins clone cô lập mạng để kiểm ứng dụng khởi động. Exit `0` chỉ chứng minh bước được gọi đạt; full restore lên node/cluster thay thế và lịch sao lưu định kỳ vẫn cần nghiệm thu. Owner: Phúc; Kiệt review backup/cost. Nếu Jenkins đang có job hoặc các file thay đổi trong lúc tar, dừng job/đợi idle rồi tạo bản mới, không dùng thư mục backup lỗi.
+
+Bài thử restore mặc định giới hạn container ở 2048 MiB. Máy thiếu RAM có thể chọn `--memory-mib 1024` (chỉ nhận số từ 1024 đến 2048) cho cả Plan và Verify. Giới hạn thấp giúp chặn container dùng quá nhiều RAM, nhưng Jenkins có thể không khởi động nếu thiếu bộ nhớ: khi đó kết quả **chưa kết luận được khả năng restore**, cần đối chiếu OOM/log và thử lại với tài nguyên phù hợp. Luôn kiểm RAM trống của máy trước khi Verify; con số giới hạn container không phải RAM đảm bảo còn lại cho hệ điều hành.
+
+Để thử một bộ plugin trên bản clone, thêm đồng thời `--plugins-archive /duong-dan/candidate.tar` và `--plugins-sha256 <sha256-da-review>` vào cả Plan và Verify. Archive phải ở ngoài Git, có SHA-256 khớp và chỉ chứa các file `.jpi`. Mặc định tập tên phải giống plugin trong backup; nếu candidate cần thêm dependency thì khai báo đúng tên bằng `--additional-plugins name1,name2`, không cho mất plugin cũ. Script thay các gói trong bản rõ tạm, kiểm Jenkins khởi động và không có lỗi nạp plugin phổ biến trong log, sau đó dọn container và dữ liệu tạm. Đây là kiểm tra khởi động, không thay thế kiểm toàn bộ plugin đã active hay chạy job trên agent.
+
+Để kiểm plugin runtime của bản clone, thêm `--plugins-lock` trỏ tới lock đã review và `--admin-password-file` trỏ tới file password admin ngoài Git, owner hiện tại và mode riêng tư. Script xác nhận container không mạng/cổng trước khi gửi thông tin đăng nhập qua stdin tới `curl`; đối chiếu tên, version, `enabled` và `active` qua API, không in password. Thêm `--clone-pipeline-smoke` để tạo một job giả trong home tạm, cấp một executor riêng có label chỉ cho clone và đợi Pipeline đó thành công. Bài thử **không dùng agent thật** và không kiểm checkout/ECR/Bedrock. Khi kết thúc, toàn bộ home clone, job giả và container bị dọn; Jenkins thật không đổi. Đây là kiểm thử chức năng cục bộ, không thay thế chạy job trên agent thật sau rollout.
+
+### Chuẩn bị nâng plugin bảo mật
+
+Ngày 11/12, controller dùng Jenkins `2.568.1`; `git`, `git-client` và `pipeline-input-step` thuộc phạm vi [cảnh báo 09/12](https://www.jenkins.io/security/advisory/2026-12-09/). Cần xét thêm `script-security` và `workflow-cps` theo [cảnh báo 25/11](https://www.jenkins.io/security/advisory/2026-11-25/), thay vì chỉ nâng dependency tối thiểu của Git. Cảnh báo chỉ xác định điều kiện và phiên bản có thể bị ảnh hưởng; không chứng minh đã bị khai thác.
+
+Phân tích thử với bản sao plugin manager của chính image controller và `--no-download` đưa ra candidate v1 gồm 60 plugin, cùng 60 tên với inventory thực tế nhưng 21 phiên bản khác. Lần sau dùng thêm WAR từ image local: SHA-256 `58f24f3965fbef7708629fbe158d51bf138ffd577cadbc86b46367e8ad0beb83` trùng WAR đọc từ controller. Chạy lại trên agent với bản sao của 60 file plugin `.jpi` hiện có cũng đề xuất tải 21 phiên bản. Đã tải vào thư mục tạm trên agent, đọc manifest đối chiếu đủ 60 tên/phiên bản và lưu archive ngoài Git; Jenkins thật không thay đổi. Dữ liệu candidate ở `~/.local/share/nt548/jenkins-plugin-review/plugin-manager-war-installed-candidate.txt`. Đây chưa phải Plan thay đổi cuối cùng. Đối chiếu riêng từng advisory: cảnh báo tự động SECURITY-4429 của `configuration-as-code` chỉ ảnh hưởng các bản 2134–2147 trừ bản vá được nêu; runtime 2103 không thuộc khoảng đó.
+
+Ngày 11/12 người vận hành đã thử restore local từ bản backup mã hóa: Jenkins khởi động, `/login` trả lời và job smoke có mặt trong container không mạng/cổng, giới hạn 1024 MiB. Đã kiểm không còn container restore hay dữ liệu tạm sau bài thử. Đây chưa phải diễn tập khôi phục cả node/cluster.
+
+Cùng ngày, người vận hành báo bài thử clone với archive candidate SHA-256 `fcfa01ab4ce46435ed0339aada26310a5391cbad95280ea437a2b9eb2b2de7af` cũng khởi động và trả `/login`, thấy file job smoke; đã kiểm container và thư mục tạm được dọn. Bài thử chặn một số lỗi nạp plugin thường gặp trong log, nhưng chưa kiểm API từng plugin active hoặc chạy job với agent; không suy luận Jenkins thật đã được nâng.
+
+Đã kiểm chỉ đọc 60 marker `*.jpi.version_from_image` trên worker: giá trị khớp 60 phiên bản plugin runtime tại thời điểm kiểm. Thử riêng `copy_reference_file` của image Jenkins trong container không mạng với bản sao 60 plugin, marker và candidate: cả 60 archive đích khớp SHA-256 candidate sau khi sao chép. Đây là thử cục bộ cơ chế entrypoint, chưa kiểm Helm/Argo rollout hay tình huống marker bị đổi; trước Apply phải kiểm lại trạng thái thực và thử cả đường triển khai hoàn chỉnh.
+
+**Thử image plugin tại local:** [lock](plugin-image/plugins.lock.json) pin base image, SHA-256 archive và từng plugin; [Dockerfile](plugin-image/Dockerfile) đóng gói vào image để init container chép tới `emptyDir`. Candidate v2 có 63 plugin (60 tên gốc và 3 dependency thêm); từ Ubuntu WSL có Docker, dùng archive candidate đã kiểm ở ngoài Git:
+
+```bash
+archive="$HOME/.local/share/nt548/jenkins-plugin-review/candidate-v2-plugin-archives.tar"
+tag=nt548-jenkins-plugin-candidate:candidate-v2
+python3 infrastructure/jenkins/scripts/build-plugin-image.py --action plan --archive "$archive" --image-tag "$tag"
+python3 infrastructure/jenkins/scripts/build-plugin-image.py --action build --archive "$archive" --image-tag "$tag"
+python3 infrastructure/jenkins/scripts/build-plugin-image.py --action verify --archive "$archive" --image-tag "$tag"
+```
+
+Plan kiểm tập file và hash, Docker và base image cục bộ; build chỉ tạo tag local, verify chạy init hai lần trong container không mạng, home chỉ đọc, kiểm hash từng file và chặn thiếu marker. Context tạm được dọn. Script không push/deploy; Docker vẫn có thể liên hệ registry để tra metadata base dù lệnh build dùng `--network none` cho các bước build. Archive candidate hiện do bước tải trên agent tạo và nằm ngoài Git: lock chưa tự tái tạo archive từ nguồn upstream, cần bổ sung luồng CI xác thực trước khi phát hành.
+
+Lần quét image thử đầu dùng base Jenkins trả 15 CRITICAL/275 HIGH; bản init base BusyBox nhỏ hơn không có kết quả HIGH/CRITICAL khi scan image nhưng Trivy không nhận diện Java trong các `.jpi`. Quét riêng JAR dưới `WEB-INF/lib` bằng `scan-plugin-jars.py` với Trivy rootfs và DB đã tải, candidate v1 trả 5 CRITICAL/9 HIGH; nâng Jackson và Mina cho candidate v2 còn **1 HIGH** liên quan OWASP Java HTML Sanitizer trong `antisamy-markup-formatter`. Kết quả là finding cần đánh giá phạm vi và chính sách, chưa chứng minh khai thác hay cho phép phát hành. Quét này chưa bao phủ mọi class/dependency có thể có trong plugin; image controller Jenkins gốc cũng chưa được vá bởi việc đổi base init. Report ngoài Git tại `~/.local/share/nt548/jenkins-plugin-review/reports/`.
+
+Với [CVE-2025-66021](https://github.com/advisories/GHSA-g9gq-3pfx-2gw2), ngày 11/12 đã chạy `check-sanitizer-policy.py` bằng binary plugin candidate và WAR trùng SHA controller trong container không mạng. Với **một payload** từ advisory, `BasicPolicy` của plugin không cho chuỗi `<script` xuất hiện trong kết quả, còn policy đối chứng theo advisory có chuỗi đó. `check-markup-formatter.py` đọc giao diện cấu hình Jenkins qua SSH/TLS pin và xác nhận lựa chọn global là **Plain text**. Tuy vậy, kiểm manifest/binary candidate bằng `inspect-plugin-dependencies.py` cho thấy `configuration-as-code` phụ thuộc bắt buộc `prism-api`, plugin này phụ thuộc bắt buộc `antisamy-markup-formatter`, và class `prism.Sanitizer` tham chiếu formatter này; bytecode cho thấy nó tự tạo `RawHtmlMarkupFormatter`. Do vậy, Plain text không chứng minh thư viện không được dùng ở đường khác. Một payload và tham chiếu tĩnh không chứng minh mọi tình huống khai thác; chưa tự miễn finding. Bản plugin `173.v680e3a_b_69ff3` trong candidate khớp SHA-256 [bản upstream](https://updates.jenkins.io/download/plugins/antisamy-markup-formatter/); chưa tìm thấy bản phát hành plugin mới hơn khi kiểm. Trước exception phải xác định luồng thực tế, rà soát bổ sung và được owner security duyệt theo chính sách.
+
+Kiểm `config.xml` live cùng ngày còn cho thấy authorization strategy là `FullControlOnceLoggedInAuthorizationStrategy`: [mọi tài khoản đăng nhập được cấp toàn quyền Jenkins](https://www.jenkins.io/doc/book/security/managing-security/). Đây là giới hạn của lab, không phải phân quyền theo vai trò; cần kiểm người có tài khoản và thiết kế phân quyền trước khi mở rộng người dùng hoặc cho PR không tin cậy chạy trên agent có quyền nhạy cảm. Không suy đoán danh sách người dùng từ kết quả này.
+
+Đã render thử chart 5.9.45 với image minh họa `example.invalid`: chỉ StatefulSet đổi, init mới đứng trước init chart và mount Jenkins home chỉ đọc cùng `plugin-dir` emptyDir. Một thử nghiệm local khác đã copy candidate v2 từ init staging vào bản sao home cùng marker, đối chiếu 63/63 hash. Người vận hành báo Jenkins clone dùng candidate v2 khởi động, `/login` trả lời; kết quả `CLONE_PLUGINS_VERIFIED` cho biết 63 plugin đúng lock, enabled và active, Pipeline giả `SUCCESS` trên executor trong clone. Đã kiểm container và thư mục bản rõ tạm được dọn. Chưa chạy job với agent thật. Đây chưa là rollout thực; chưa khai báo image thật trong GitOps, push ECR hay kiểm rollback. Trước khi deploy phải giải quyết security gate, đưa image đã kiểm lên registry bằng quy trình review, pin digest, kiểm chart/marker live và lập Plan Argo; không dùng image minh họa trong cluster.
+
+Trước khi nâng: đánh giá finding còn lại và thử chức năng candidate đầy đủ hơn; chuẩn bị cơ chế cập nhật tương thích `initializeOnce` qua Git/Argo và Plan tác động; sau Apply riêng phải Verify phiên bản runtime, controller, agent và job. Không xóa marker, ghi plugin trực tiếp hay tắt `initializeOnce` chỉ dựa trên candidate metadata.
 
 ## 5. Kiểm thử source trong root Jenkinsfile
 

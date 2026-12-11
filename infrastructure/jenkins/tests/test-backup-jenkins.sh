@@ -18,6 +18,14 @@ cat >"$tmp/bin/ssh" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
 [[ " $* " == *' -o BatchMode=yes '* && " $* " == *' -o StrictHostKeyChecking=yes '* ]] || exit 70
+if [[ "${EXPECT_PINNED_HOSTS:-}" == 1 ]]; then
+  [[ " $* " == *' -F /dev/null '* && " $* " == *" -o UserKnownHostsFile=$FIXTURE_DIR/known_hosts "* ]] || exit 74
+  case " $* " in
+    *' ubuntu@203.0.113.10 '*) [[ " $* " == *' -o HostKeyAlias=control-alias '* ]] || exit 75 ;;
+    *' ubuntu@203.0.113.20 '*) [[ " $* " == *' -o HostKeyAlias=worker-alias '* ]] || exit 76 ;;
+    *) exit 77 ;;
+  esac
+fi
 case " $* " in
   *'ubuntu@203.0.113.10 hostname'*) echo ip-10-50-0-98 ;;
   *'ubuntu@203.0.113.20 hostname'*)
@@ -60,6 +68,36 @@ bash "$entry" --action plan "${base_args[@]}" >"$tmp/plan.log"
   echo '[FAIL] Plan tạo thư mục backup.' >&2
   exit 1
 }
+printf '%s\n' 'control-alias ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeFixture' \
+  'worker-alias ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeFixture' >"$tmp/known_hosts"
+pin_args=(--known-hosts "$tmp/known_hosts" --control-host-alias control-alias --worker-host-alias worker-alias)
+EXPECT_PINNED_HOSTS=1 bash "$entry" --action plan "${base_args[@]}" "${pin_args[@]}" >"$tmp/pinned-plan.log"
+if bash "$entry" --action plan "${base_args[@]}" --known-hosts "$tmp/known_hosts" >/dev/null 2>&1; then
+  echo '[FAIL] Chấp nhận cấu hình pin thiếu alias.' >&2
+  exit 1
+fi
+if bash "$entry" --action plan "${base_args[@]}" --known-hosts "$tmp/known_hosts" \
+  --control-host-alias missing --worker-host-alias worker-alias >/dev/null 2>&1; then
+  echo '[FAIL] Chấp nhận alias không có trong known-hosts.' >&2
+  exit 1
+fi
+if bash "$entry" --action plan "${base_args[@]}" --known-hosts "$tmp/known_hosts" \
+  --control-host-alias control-alias --worker-host-alias control-alias >/dev/null 2>&1; then
+  echo '[FAIL] Chấp nhận hai alias trùng nhau.' >&2
+  exit 1
+fi
+ln -s "$tmp/known_hosts" "$tmp/known_hosts_link"
+if bash "$entry" --action plan "${base_args[@]}" --known-hosts "$tmp/known_hosts_link" \
+  --control-host-alias control-alias --worker-host-alias worker-alias >/dev/null 2>&1; then
+  echo '[FAIL] Chấp nhận known-hosts là symlink.' >&2
+  exit 1
+fi
+cp "$tmp/known_hosts" "$tmp/known hosts"
+if bash "$entry" --action plan "${base_args[@]}" --known-hosts "$tmp/known hosts" \
+  --control-host-alias control-alias --worker-host-alias worker-alias >/dev/null 2>&1; then
+  echo '[FAIL] Chấp nhận known-hosts có khoảng trắng gây tách tham số SSH.' >&2
+  exit 1
+fi
 if WRONG_HOST=1 bash "$entry" --action plan "${base_args[@]}" >/dev/null 2>&1; then
   echo '[FAIL] Plan nhận sai worker-2.' >&2
   exit 1
@@ -95,4 +133,4 @@ if bash "$entry" --action verify --backup-dir "$backup_dir" >/dev/null 2>&1; the
   echo '[FAIL] Verify nhận file bị sửa.' >&2
   exit 1
 fi
-printf '[PASS] Plan không ghi, sai host/IP bị chặn, GPG lỗi không thành công, Create/Verify, prompt PTY và checksum đạt trên fixture.\n'
+printf '[PASS] Pin host key, Plan không ghi, sai host/IP bị chặn, GPG lỗi không thành công, Create/Verify, prompt PTY và checksum đạt trên fixture.\n'

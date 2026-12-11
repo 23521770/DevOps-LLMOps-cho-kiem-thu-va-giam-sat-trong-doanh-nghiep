@@ -1,0 +1,321 @@
+{
+  "base_image": "busybox@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec",
+  "archive_sha256": "90c89af6c68ecfb9b27cdefd4d5d60efe7b373e2d5c02de10cca8e9659c716f6",
+  "plugins": [
+    {
+      "name": "antisamy-markup-formatter",
+      "version": "173.v680e3a_b_69ff3",
+      "sha256": "29b4765797f26c44574a2732ddf9d7d98ea0283295352497dd9eef84aed0102f"
+    },
+    {
+      "name": "apache-httpcomponents-client-4-api",
+      "version": "4.5.14-269.vfa_2321039a_83",
+      "sha256": "cea2f61cc72890b962fd4b767c31778c6cb30015b4a8758b4c26b62e51ca9533"
+    },
+    {
+      "name": "asm-api",
+      "version": "9.9-185.va_6c6b_3348b_c3",
+      "sha256": "b3232967d8a2074d65b1f8edfee089a3e2fb0e402801cdff74df19e40dfcf3b3"
+    },
+    {
+      "name": "bootstrap5-api",
+      "version": "5.3.8-895.v4d0d8e47fea_d",
+      "sha256": "6b1ebd8dc1c4107a71e7f552faea6ff3501304df90a53076fb4c44b7b76179c7"
+    },
+    {
+      "name": "bouncycastle-api",
+      "version": "2.30.1.82-277.v70ca_0b_877184",
+      "sha256": "6642617242f539671c46502b008a2dae4f06fd39bd86fc1d4f8aa7850e70611f"
+    },
+    {
+      "name": "branch-api",
+      "version": "2.1280.v0d4e5b_b_460ef",
+      "sha256": "fa9c246644e1b5011241a2e6daded05ac50e59f6b9941871a012b39efe9c8deb"
+    },
+    {
+      "name": "caffeine-api",
+      "version": "3.2.3-194.v31a_b_f7a_b_5a_81",
+      "sha256": "93e218637e99ab794efe666387195af0f12b1bd7bef35c7e40e91ec0cf6c43ef"
+    },
+    {
+      "name": "cloudbees-folder",
+      "version": "6.1106.v3a_d9a_6d2465e",
+      "sha256": "4ccfcfe145a1b36aef61f19187e8aa74eb3c90fdb9c9bfce865e09aa13c8a70a"
+    },
+    {
+      "name": "commons-lang3-api",
+      "version": "3.20.0-109.ve43756e2d2b_4",
+      "sha256": "aa0908e0002c23c329df1f5e36d2ea9af6dfbd7c7f71fcf413cc471f335c2052"
+    },
+    {
+      "name": "commons-text-api",
+      "version": "1.15.0-218.va_61573470393",
+      "sha256": "ae2abdf957694f4aa39b9ba0b539edabc384f3da277551879e34ffb22fb13764"
+    },
+    {
+      "name": "configuration-as-code",
+      "version": "2103.vd6f93c3e714a_",
+      "sha256": "03a77e8dfd64c31ca14d722811b79e13529be739aaedcefa25c4735e735dccc6"
+    },
+    {
+      "name": "credentials",
+      "version": "1487.va_d001ede2c31",
+      "sha256": "dab90fdfe8a94eb35d2a15f3d8a685744dfd8a9df00b59487a22e785851dcb4b"
+    },
+    {
+      "name": "credentials-binding",
+      "version": "725.ve52b_2328a_fde",
+      "sha256": "bdb05ed8431bc0d87f1c76a9a85c17888cc64cf78485a98bd775f17f4da84e38"
+    },
+    {
+      "name": "display-url-api",
+      "version": "2.217.va_6b_de84cc74b_",
+      "sha256": "07eeaae738b451bade4756900b48561c6c493a42c7ba07a45b22a2dce71ac0ca"
+    },
+    {
+      "name": "durable-task",
+      "version": "577.v2a_8a_4b_7c0247",
+      "sha256": "d56d15dce591a9713476eb38d53def186927c7ff00bc542357fa186fead58334"
+    },
+    {
+      "name": "font-awesome-api",
+      "version": "7.1.0-882.v1dfb_771e3278",
+      "sha256": "7b22278c86c011567646344d8bdddfa4e032456d297b3b5c6a992c6ac6e3f6d6"
+    },
+    {
+      "name": "git",
+      "version": "5.11.1",
+      "sha256": "b9d7d72d967bbf35d6d5122de71bb6c030c01560cd3d72d0bff310ad1c6df40d"
+    },
+    {
+      "name": "git-client",
+      "version": "6.7.2",
+      "sha256": "492f9fed51e5e629f07a1d5bfd465224ddb75375c0ceda9fe44cda48bae9081d"
+    },
+    {
+      "name": "gson-api",
+      "version": "2.13.2-173.va_a_092315913c",
+      "sha256": "5a5f1559838750eac8951e4ad28fcad241c72c4c8430f1920b555bfac95065a7"
+    },
+    {
+      "name": "instance-identity",
+      "version": "203.v15e81a_1b_7a_38",
+      "sha256": "df2b3205a6177248f12b294650a60405f65ba2cd503ca9599b2dcb72c1de5018"
+    },
+    {
+      "name": "ionicons-api",
+      "version": "94.vcc3065403257",
+      "sha256": "95f3504375d628d887425ccdf32d5606a230261ee42dc683f13958d8e973ac3f"
+    },
+    {
+      "name": "jackson-annotations2-api",
+      "version": "2.22-19.v10a_a_582ea_26e",
+      "sha256": "f13d0a17af6f8c8939a6edd30952006b77dca4760b1f40e0289c363918b7d17d"
+    },
+    {
+      "name": "jackson2-api",
+      "version": "2.22.4-449.v4ee9f4ec4123",
+      "sha256": "3333380ef2117532473792dbdd1c206d68e8a2c1b534c5a5a48d1fa5920503ae"
+    },
+    {
+      "name": "jakarta-activation-api",
+      "version": "2.1.4-1",
+      "sha256": "e62298341742f14b374045387ba641ad8a19376793c76bdafebb4a05b5099712"
+    },
+    {
+      "name": "jakarta-mail-api",
+      "version": "2.1.3-3",
+      "sha256": "5e7d0052647f2f5b7235bcf5e7ef8db987f3d2416ba4d982fef1c6488ae72e8b"
+    },
+    {
+      "name": "jakarta-xml-bind-api",
+      "version": "4.0.9-19.v2b_a_5b_44d9a_1c",
+      "sha256": "2f59227936687ec00f7ea62b550e7a6e9c86cda3423f3567ffe66bbdf235ffb5"
+    },
+    {
+      "name": "javax-activation-api",
+      "version": "1.2.0-8",
+      "sha256": "e96e88c52edf07ba00fb45b26cc411a7a95fa3d4491aaa1a5d36637665880560"
+    },
+    {
+      "name": "jaxb",
+      "version": "2.3.9-143.v5979df3304e6",
+      "sha256": "38ddf4cf5db61a591044130c2f7ccb2b7aa9abebc8fcd8a6953f8da550d002ed"
+    },
+    {
+      "name": "job-dsl",
+      "version": "3732.v9a_c49a_61a_313",
+      "sha256": "4991233cade18498ae3dc9cac4c7a880e5b5ac6077e45e181b231ab2cd69975b"
+    },
+    {
+      "name": "joda-time-api",
+      "version": "2.12.7-29.v5a_b_e3a_82269a_",
+      "sha256": "1d7e8164fee2e8b94e5ac5cf8522b5ab1a3a4ce254591c6c6445227427720697"
+    },
+    {
+      "name": "json-api",
+      "version": "20251224-185.v0cc18490c62c",
+      "sha256": "9170a4c55cd949e57bf897057041886aaab3a1a59ba8a3a1842f094c683d4e2b"
+    },
+    {
+      "name": "mailer",
+      "version": "525.v2458b_d8a_1a_71",
+      "sha256": "8692be8ca442957dcf3f689f7d413031fe374f2b2534daad8987419b292c66e1"
+    },
+    {
+      "name": "mina-sshd-api-common",
+      "version": "2.20.1-199.v8ce76b_c93542",
+      "sha256": "d9db07feb1f05b46f2595cef06d3167f9c63b5e43f2a672c61e98b2817291606"
+    },
+    {
+      "name": "mina-sshd-api-core",
+      "version": "2.20.1-199.v8ce76b_c93542",
+      "sha256": "b47c79efc0d435716a6df6c5e1bdefe73e3d8ee8ea884842e203ee36ac41f532"
+    },
+    {
+      "name": "pipeline-build-step",
+      "version": "601.v6d4c6d1a_9dc7",
+      "sha256": "1b61a1820844f3f72f9dfcd6d7eeab66fa0fbcee5e3923b912cd1ed10fbf63c5"
+    },
+    {
+      "name": "pipeline-groovy-lib",
+      "version": "806.v408277b_33d1d",
+      "sha256": "88c967fcd3d99028e05ef67dd8c3d1331c5b4c00549c3d700e3b160265440934"
+    },
+    {
+      "name": "pipeline-input-step",
+      "version": "569.v0f8e151653c2",
+      "sha256": "3626221b9772e10aa243bce7274b28b95669d3fb519d5dfdd1657f9243e3ce0e"
+    },
+    {
+      "name": "pipeline-milestone-step",
+      "version": "119.vdfdc43fc3b_9a_",
+      "sha256": "0686e6f1b11bdd034cb1adbcbe6ecb65551c1f0e1cc4391066cde0d35197c7ec"
+    },
+    {
+      "name": "pipeline-model-api",
+      "version": "2.2218.v56d0cda_37c72",
+      "sha256": "05a28969c6a37e08cd7fc14ccfeb074c85c339527305d032d8fc067b51540215"
+    },
+    {
+      "name": "pipeline-model-definition",
+      "version": "2.2218.v56d0cda_37c72",
+      "sha256": "3215bc79872c7d3275810bccbe98117632fb83f1de47ace9ab7fe7dd4b44e9c4"
+    },
+    {
+      "name": "pipeline-model-extensions",
+      "version": "2.2218.v56d0cda_37c72",
+      "sha256": "aaed7da80f6e4d1d3aa5b8b68fcae52706f1ceb3ef5defb0e88f644076be247c"
+    },
+    {
+      "name": "pipeline-stage-step",
+      "version": "312.v8cd10304c27a_",
+      "sha256": "f254c8981de34c1a63f550c5ed374b885c25daf5df4d99555119a41b7a9f936c"
+    },
+    {
+      "name": "pipeline-stage-tags-metadata",
+      "version": "2.2218.v56d0cda_37c72",
+      "sha256": "e009f82cd40ee5c00fce925131d368b2ff3dae192982db1e56a405aea0ec5dbb"
+    },
+    {
+      "name": "plain-credentials",
+      "version": "199.v9f8e1f741799",
+      "sha256": "b5e5e35cf93ad3b818a983916cbcdf3f7866699410a4df923e6a2968ecc3a448"
+    },
+    {
+      "name": "plugin-util-api",
+      "version": "6.1192.v30fe6e2837ff",
+      "sha256": "d0e687857a78a77d6e023844d5d4f06c3df37512a176cf4f646f0aea3a498e7e"
+    },
+    {
+      "name": "prism-api",
+      "version": "1.30.0-717.vb_f8360844b_53",
+      "sha256": "d4952357d9f5c27a655df218ae923ce4a6597310aaf136ae1ab2bcffeee25409"
+    },
+    {
+      "name": "scm-api",
+      "version": "728.vc30dcf7a_0df5",
+      "sha256": "1336472987daa2fa912210aba00e1e37b739ce03f75c973a6794d1a0f55c0326"
+    },
+    {
+      "name": "script-security",
+      "version": "1436.1438.v3dc5ef7d16f2",
+      "sha256": "16f837642f2b07f4d96c5d008d3c7bb4141bbc7a9b942e306f14dcca2eea1233"
+    },
+    {
+      "name": "snakeyaml-api",
+      "version": "2.5-149.v72471e9c6371",
+      "sha256": "80edbeec15b9afbca18d000cf367d9e26456aa83100dcdd09ee0ed6a4b98a9c2"
+    },
+    {
+      "name": "ssh-credentials",
+      "version": "361.vb_f6760818e8c",
+      "sha256": "1e80c754fffde097e0bb1ac436c44e377aca281eb1133a22deca05dd8453345a"
+    },
+    {
+      "name": "structs",
+      "version": "362.va_b_695ef4fdf9",
+      "sha256": "a0a5db44f2cb082a9ec6572c088340521f033fff8c351fc7eba9ef7f07dbbf8d"
+    },
+    {
+      "name": "variant",
+      "version": "70.va_d9f17f859e0",
+      "sha256": "12e214ea694469a4461b55881ecb4074ae5dfb04797dbc0dad390f6f4bc75aaf"
+    },
+    {
+      "name": "woodstox-core-api",
+      "version": "7.2.1-6.v3718a_a_11f5c4",
+      "sha256": "443bb0e652901dbcbf1a6ba8e839351997896bdb7b2c16d36bdc16f5fea33c3e"
+    },
+    {
+      "name": "workflow-aggregator",
+      "version": "608.v67378e9d3db_1",
+      "sha256": "7b94227c1afa01bb262c14919ad4a333412f1b51d947c0f21909ec2daff357dc"
+    },
+    {
+      "name": "workflow-api",
+      "version": "1413.v2ff1a_5e720fa_",
+      "sha256": "f4adbd6b34a2a0b643a12b898110bd976350142eff6322efda21efacbccb6835"
+    },
+    {
+      "name": "workflow-basic-steps",
+      "version": "1058.vcb_fc1e3a_21a_9",
+      "sha256": "1d17becd03748cc6cce009cbba0ed35a28d17041f72c056b2eaa03615541374f"
+    },
+    {
+      "name": "workflow-cps",
+      "version": "4403.4405.va_b_cdb_b_d0b_89f",
+      "sha256": "844ac0e0356f48f3167ac0dd08d5be7fde6be9f1490027d8cfe67557c75ef661"
+    },
+    {
+      "name": "workflow-durable-task-step",
+      "version": "1398.vf6c9e89e5988",
+      "sha256": "aedea85c52ebe0049437a46074efb6abf34b7f39fcf65c8f1a4ab53de2527bd6"
+    },
+    {
+      "name": "workflow-job",
+      "version": "1571.1580.v18e46842c125",
+      "sha256": "ef54a682580ca86c109636f48afe8d8a4f1a3064974f272cc54d3a18282fc8f2"
+    },
+    {
+      "name": "workflow-multibranch",
+      "version": "842.v3a_b_59b_57b_e6e",
+      "sha256": "af26afd93b5d730d203d8f58d1e104712ad1a7ddcf6837886d3272b1c0057e46"
+    },
+    {
+      "name": "workflow-scm-step",
+      "version": "487.v41313a_96b_65d",
+      "sha256": "532fc247cba83845df3c7fccaabfc3cb1f637729b145211728bcb974a3a67552"
+    },
+    {
+      "name": "workflow-step-api",
+      "version": "724.v538c2362b_dfb_",
+      "sha256": "887491de444174228471993b0b2db958db2e7fb577857c8516c58e9618049896"
+    },
+    {
+      "name": "workflow-support",
+      "version": "1015.v785e5a_b_b_8b_22",
+      "sha256": "914ee717ab8c1d60d0d3ea49a1af11e4ea65c1e74c0b44dc3522f9a2fe5b2a8e"
+    }
+  ]
+}
