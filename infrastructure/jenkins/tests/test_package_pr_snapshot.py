@@ -1,8 +1,10 @@
 import importlib.util
+import os
 import subprocess
 import tarfile
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -43,6 +45,29 @@ class SnapshotTests(unittest.TestCase):
             self.assertEqual(tar.extractfile("app.py").read(), b"print(1)\n")
         self.assertEqual(receipt["commit"], self.sha)
         self.assertFalse(receipt["pr_identity_verified"])
+
+    def test_git_environment_removes_credentials_and_untrusted_config(self):
+        fake_env = {"PATH": "/usr/bin", "GITHUB_TOKEN": "fixture",
+                    "AWS_SECRET_ACCESS_KEY": "fixture", "SSH_AUTH_SOCK": "/tmp/fixture",
+                    "GIT_CONFIG_COUNT": "1", "GIT_NO_REPLACE_OBJECTS": "0"}
+        with mock.patch.dict(os.environ, fake_env, clear=True):
+            env = mod.git_env()
+        for key in ("GITHUB_TOKEN", "AWS_SECRET_ACCESS_KEY", "SSH_AUTH_SOCK", "GIT_CONFIG_COUNT"):
+            self.assertNotIn(key, env)
+        self.assertEqual(env["GIT_NO_REPLACE_OBJECTS"], "1")
+        self.assertEqual(env["GIT_CONFIG_GLOBAL"], os.devnull)
+
+    def test_git_replace_ref_cannot_change_requested_commit(self):
+        original_sha = self.sha
+        (self.repo / "app.py").write_bytes(b"replacement\n")
+        self.git("add", "app.py")
+        self.git("commit", "-qm", "replacement")
+        replacement_sha = self.git("rev-parse", "HEAD").decode().strip()
+        self.git("replace", original_sha, replacement_sha)
+        dest = self.base / "snapshot.tar"
+        mod.package(self.repo, original_sha, dest)
+        with tarfile.open(dest) as tar:
+            self.assertEqual(tar.extractfile("app.py").read(), b"print(1)\n")
 
     def test_rejects_short_sha_and_existing_output(self):
         with self.assertRaises(ValueError):

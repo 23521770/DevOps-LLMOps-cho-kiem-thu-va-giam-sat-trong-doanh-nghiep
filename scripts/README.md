@@ -260,3 +260,7 @@ So sánh bản plugin upstream chưa merge: `python infrastructure/jenkins/scrip
 Quét image plugin local: `bash infrastructure/jenkins/scripts/scan_pr_plugin_image.sh <image-id> <trivy-cache>`; 0 target là lỗi bằng chứng, không phải scan sạch.
 Image plugin Alpine thử: `python3 infrastructure/jenkins/scripts/build_pr_plugin_alpine.py --help` và audit quyền chỉ đọc `python3 infrastructure/jenkins/scripts/audit_pr_agent_rbac.py --help`; xem [runbook](../infrastructure/jenkins/README.md#bundle-thử-plugin-cho-pr-agent). Không cấp quyền hoặc deploy.
 Preview admission PR CI: `python3 infrastructure/jenkins/scripts/preview_pr_admission.py --help`; Plan source hoặc server-dry-run chỉ đọc, không Sync. [Runbook](../infrastructure/jenkins/README.md#admission-cho-pod-ci-pr-source-chuẩn-bị).
+
+CI snapshot PR: `python3 infrastructure/jenkins/scripts/pr_dependency_contract.py --help` và `python3 infrastructure/jenkins/scripts/scan_pr_snapshot.py --help`; so sánh dependency/scan tar với công cụ tin cậy, không chạy code PR. [Runbook Jenkins](../infrastructure/jenkins/README.md#chuẩn-bị-dependency-và-quét-snapshot-pr).
+
+Điều phối snapshot CI PR: `python3 infrastructure/jenkins/scripts/prepare_pr_snapshot.py --help`; kiểm GitHub head/base, secret và dependency, token qua stdin hoặc môi trường tin cậy. Chưa fetch source hay tạo Pod; xem [runbook Jenkins](../infrastructure/jenkins/README.md#chuẩn-bị-dependency-và-quét-snapshot-pr).

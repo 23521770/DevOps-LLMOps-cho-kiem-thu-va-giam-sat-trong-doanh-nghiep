@@ -15,13 +15,19 @@ MAX_FILES = 10000
 MAX_BYTES = 512 * 1024 * 1024
 
 
+def git_env():
+    excluded = {"GH_TOKEN", "GITHUB_TOKEN", "SSH_AUTH_SOCK", "KUBECONFIG",
+                "GOOGLE_APPLICATION_CREDENTIALS", "DOCKER_CONFIG"}
+    env = {key: value for key, value in os.environ.items()
+           if not key.upper().startswith(("GIT_", "AWS_")) and key.upper() not in excluded}
+    env.update({"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+                "GIT_TERMINAL_PROMPT": "0", "GIT_NO_REPLACE_OBJECTS": "1"})
+    return env
+
+
 def git(repo, *args, input_bytes=None):
-    env = os.environ.copy()
-    env.update({"GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0"})
-    for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"):
-        env.pop(key, None)
     return subprocess.run(["git", "-C", str(repo), *args], check=True,
-                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, input=input_bytes).stdout
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=git_env(), input=input_bytes).stdout
 
 
 def package(repo, commit, destination):
@@ -75,13 +81,9 @@ def package(repo, commit, destination):
 
     # Đọc blob trực tiếp; git archive có thể đổi EOL hoặc áp dụng export attributes.
     with tempfile.TemporaryFile() as tmp, tempfile.TemporaryFile() as errors:
-        env = os.environ.copy()
-        env.update({"GIT_CONFIG_NOSYSTEM": "1", "GIT_TERMINAL_PROMPT": "0"})
-        for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"):
-            env.pop(key, None)
         proc = subprocess.Popen(["git", "-C", str(repo), "cat-file", "--batch"],
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=errors, env=env)
+                                stderr=errors, env=git_env())
         try:
             with tarfile.open(fileobj=tmp, mode="w") as archive:
                 for path, (oid, mode) in entries.items():

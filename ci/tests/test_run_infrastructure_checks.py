@@ -24,6 +24,11 @@ class InfrastructureChecksTests(unittest.TestCase):
         self.assertIn('infrastructure/kubernetes/tests/test_*.py', names)
         self.assertIn('frontend/tests/test_ci_image_runtime.py', names)
         self.assertIn('infrastructure/jenkins/tests/test_check_main_poll.py', names)
+        self.assertIn('infrastructure/jenkins/tests/test_package_pr_snapshot.py', names)
+        self.assertIn('infrastructure/jenkins/tests/test_pr_dependency_contract.py', names)
+        self.assertIn('infrastructure/jenkins/tests/test_scan_pr_snapshot.py', names)
+        self.assertIn('infrastructure/jenkins/tests/test_verify_pr_identity.py', names)
+        self.assertIn('infrastructure/jenkins/tests/test_prepare_pr_snapshot.py', names)
         self.assertEqual(names[-1], 'eso-chart-preview')
         self.assertTrue(all(isinstance(cmd, list) for _, cmd in entries))
 
