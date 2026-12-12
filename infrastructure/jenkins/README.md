@@ -38,6 +38,18 @@ Stage Secret scan trong `Jenkinsfile` cần Gitleaks 8.24.2 trên máy `ci-linux
 
 Jenkinsfile nhánh chuẩn bị khai báo `pollSCM('H/5 * * * *')`: khi job `ci-root-tests` đang trỏ `main`, Jenkins kiểm tra Git khoảng mỗi 5 phút và xếp job nếu nhận thấy commit mới. Không cần webhook công khai. Polling có thể gộp nhiều commit thành một build; Jenkins dừng/offline hoặc job đang bận có thể làm chậm. Chỉ checkout `main` được tin cậy; không nhận nhánh tính năng hay PR. Khi được merge, cần chạy một lần `ci-root-tests` trên commit main chứa trigger để Jenkins nạp khai báo, rồi xác nhận trigger sau build và kiểm một thay đổi main thật; build chạy không chứng minh poll đã kích hoạt. `BUILD_RAG_IMAGE` và `PUBLISH_FRONTEND` vẫn mặc định false; stage frontend image vẫn chạy theo Jenkinsfile. Jenkins controller/agent phải hoạt động để nhận thay đổi.
 
+Công cụ [check-main-poll.py](scripts/check-main-poll.py) đọc job qua SSH và TLS đã pin, chỉ nhận `ci-root-tests` trỏ đúng main/SCM credential ID. Chạy trong Ubuntu WSL, dùng IP live và known_hosts/alias đã xác minh:
+
+```bash
+args=(--host "$CONTROL_IP" --known-hosts "$KNOWN_HOSTS" --host-key-alias "$HOST_KEY_ALIAS" \
+  --ca-file "$HOME/.local/share/nt548/jenkins-sydney-20261128/cert.pem" \
+  --password-file "$HOME/.local/share/nt548/jenkins-sydney-20261128/admin-password")
+python3 infrastructure/jenkins/scripts/check-main-poll.py --action plan "${args[@]}"
+python3 infrastructure/jenkins/scripts/check-main-poll.py --action verify "${args[@]}" \
+  --expected-commit "$PUSHED_MAIN_COMMIT"
+```
+
+Plan chỉ đọc trạng thái, không in mật khẩu. Verify chỉ đạt khi lịch đúng, build mới nhất SUCCESS đúng SHA và cause là `SCMTriggerCause`; build do bấm tay không được tính. Công cụ không tự xác minh GitHub status hoặc PR, exit khác 0 nếu không đủ bằng chứng. Khi job/địa chỉ/mã commit thay đổi, kiểm lại input và kết quả, không coi Plan cũ là bằng chứng live.
 Bản này **chưa kích hoạt trên Jenkins**: linter chỉ kiểm cú pháp. PR/nhánh cần agent và identity tách quyền, tránh lộ ECR/credential cho code chưa tin cậy; controller hiện chưa có `github-branch-source` hay Kubernetes plugin. Chưa gỡ các workflow có kiểm tra thật hoặc đổi branch protection. Việc GitHub có workflow Actions không tự thay đổi ứng dụng, nhưng các check cấu hình là required vẫn có thể chặn merge. [CI design](../../docs/engineering/devsecops/ci-cd-design.md) mô tả mục tiêu; xem [checklist](../../docs/evidence/README.md) để biết kết quả đã chạy.
 ## 1. Chuẩn bị EC2 CI
 

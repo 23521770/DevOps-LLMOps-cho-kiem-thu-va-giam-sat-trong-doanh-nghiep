@@ -23,6 +23,7 @@ class InfrastructureChecksTests(unittest.TestCase):
         self.assertEqual(names[:4], ['bash-quality', 'powershell-lint', 'powershell-fixtures', 'inventory-fixtures'])
         self.assertIn('infrastructure/kubernetes/tests/test_*.py', names)
         self.assertIn('frontend/tests/test_ci_image_runtime.py', names)
+        self.assertIn('infrastructure/jenkins/tests/test_check_main_poll.py', names)
         self.assertEqual(names[-1], 'eso-chart-preview')
         self.assertTrue(all(isinstance(cmd, list) for _, cmd in entries))
 

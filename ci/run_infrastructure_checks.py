@@ -16,6 +16,7 @@ MATRIX = (
     ('infrastructure/jenkins/tests', 'test_image_tools.py'),
     ('infrastructure/jenkins/tests', 'test_image_smoke.py'),
     ('infrastructure/jenkins/tests', 'test_ecr_identity.py'),
+    ('infrastructure/jenkins/tests', 'test_check_main_poll.py'),
     ('infrastructure/jenkins/tests', 'test_skopeo_apt.py'),
     ('infrastructure/jenkins/tests', 'test_skopeo_playbook.py'),
     ('frontend/tests', 'test_ci_image_runtime.py'),
