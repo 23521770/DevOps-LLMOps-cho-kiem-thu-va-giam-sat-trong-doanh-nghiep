@@ -11,6 +11,10 @@ pipeline {
     skipDefaultCheckout()
   }
 
+  // Job hiện tại chỉ trỏ main; SCM polling không mở webhook công khai.
+  triggers {
+    pollSCM('H/5 * * * *')
+  }
   parameters {
     booleanParam(name: 'BUILD_RAG_IMAGE', defaultValue: false,
       description: 'Build/quét RAG CPU trên agent; chưa push, restore KB hoặc gọi model.')
