@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Đối chiếu một payload advisory với policy plugin; không sửa Jenkins."""
+"""Đối chiếu hai payload advisory với policy plugin; không sửa Jenkins."""
 
 import argparse
 import importlib.util
@@ -21,11 +21,13 @@ JAVA = '''import hudson.markup.BasicPolicy;
 import org.owasp.html.HtmlPolicyBuilder;
 public class TestSanitizer {
  public static void main(String[] args) {
-  String payload="<noscript><style></noscript><script>alert(1)</script>";
-  String actual=BasicPolicy.POLICY_DEFINITION.sanitize(payload);
-  String control=new HtmlPolicyBuilder().allowElements("p","noscript","style").allowTextIn("style").toFactory().sanitize(payload);
-  System.out.println("BASIC_POLICY_OUTPUT_CONTAINS_SCRIPT="+actual.contains("<script"));
-  System.out.println("ADVISORY_CONTROL_OUTPUT_CONTAINS_SCRIPT="+control.contains("<script"));
+  String[] payloads={"<noscript><style></noscript><script>alert(1)</script>","<p><style></p><script>alert(1)</script>"};
+  var control=new HtmlPolicyBuilder().allowElements("p","noscript","style").allowTextIn("style").toFactory();
+  for (int i=0;i<payloads.length;i++) {
+   System.out.println("BASIC_"+i+"="+BasicPolicy.POLICY_DEFINITION.sanitize(payloads[i]).contains("<script"));
+   System.out.println("CONTROL_"+i+"="+control.sanitize(payloads[i]).contains("<script"));
+  }
+  System.out.println("BENIGN_BOLD_RETAINED="+BasicPolicy.POLICY_DEFINITION.sanitize("<p>hello <b>world</b></p>").contains("<b>world</b>"));
  }
 }
 '''
@@ -35,9 +37,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--archive', required=True, type=pathlib.Path)
     parser.add_argument('--war', required=True, type=pathlib.Path)
+    parser.add_argument('--lock', type=pathlib.Path, default=builder.SOURCE / 'plugins.lock.json')
+    parser.add_argument('--expected-control', choices=('vulnerable', 'patched'), default='vulnerable')
     args = parser.parse_args()
     archive, war = args.archive.expanduser(), args.war.expanduser()
-    lock = json.loads((builder.SOURCE / 'plugins.lock.json').read_text(encoding='utf-8'))
+    lock = json.loads(args.lock.expanduser().read_text(encoding='utf-8'))
     builder.validate(archive, lock)
     if not war.is_file() or war.is_symlink() or builder.ROOT in war.resolve().parents or builder.digest(war) != WAR_SHA:
         raise ValueError('WAR phải ở ngoài Git và khớp SHA controller đã kiểm')
@@ -49,9 +53,11 @@ def main():
         with tarfile.open(archive, 'r:') as tar:
             source = tar.extractfile('antisamy-markup-formatter.jpi')
             with zipfile.ZipFile(io.BytesIO(source.read())) as plugin:
-                for name, target in [('antisamy-markup-formatter.jar', 'formatter.jar'),
-                                     ('owasp-java-html-sanitizer-20220608.1.jar', 'sanitizer.jar')]:
-                    (deps / target).write_bytes(plugin.read('WEB-INF/lib/' + name))
+                sanitizer = [n for n in plugin.namelist() if n.startswith('WEB-INF/lib/owasp-java-html-sanitizer-') and n.endswith('.jar')]
+                if len(sanitizer) != 1:
+                    raise ValueError('Không xác định duy nhất sanitizer JAR')
+                (deps / 'formatter.jar').write_bytes(plugin.read('WEB-INF/lib/antisamy-markup-formatter.jar'))
+                (deps / 'sanitizer.jar').write_bytes(plugin.read(sanitizer[0]))
         with zipfile.ZipFile(war) as core:
             names = [n for n in core.namelist() if n.startswith('WEB-INF/lib/') and n.endswith('.jar')
                      and ('guava-' in n or 'failureaccess-' in n)]
@@ -65,12 +71,16 @@ def main():
                    '--workdir', '/test', '--entrypoint', 'bash', CORE, '-c',
                    "set -e; javac -cp 'deps/*' TestSanitizer.java; java -cp '.:deps/*' TestSanitizer"]
         result = subprocess.check_output(command, text=True, timeout=60).splitlines()
-        expected = ['BASIC_POLICY_OUTPUT_CONTAINS_SCRIPT=false', 'ADVISORY_CONTROL_OUTPUT_CONTAINS_SCRIPT=true']
+        control = 'true' if args.expected_control == 'vulnerable' else 'false'
+        expected = ['BASIC_0=false', 'CONTROL_0=' + control, 'BASIC_1=false', 'CONTROL_1=' + control,
+                    'BENIGN_BOLD_RETAINED=true']
         if result != expected:
             raise ValueError('Kết quả khác đối chứng; cần phân tích, không miễn finding')
         print(json.dumps({'status': 'SANITIZER_POLICY_POC_OBSERVED',
-                          'basic_policy_contains_script': False, 'control_contains_script': True,
-                          'tested_payloads': 1, 'vulnerability_waived': False, 'jenkins_changed': False}))
+                          'basic_policy_contains_script': False, 'control_contains_script': control == 'true',
+                          'tested_payloads': 2, 'benign_bold_retained': True,
+                          'archive_sha256': lock['archive_sha256'],
+                          'vulnerability_waived': False, 'jenkins_changed': False}))
 
 
 if __name__ == '__main__':

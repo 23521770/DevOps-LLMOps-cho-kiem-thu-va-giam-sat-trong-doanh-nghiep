@@ -52,11 +52,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--action', required=True, choices=('plan', 'build', 'verify'))
     parser.add_argument('--archive', required=True, type=pathlib.Path)
+    parser.add_argument('--lock', type=pathlib.Path, default=SOURCE / 'plugins.lock.json')
     parser.add_argument('--image-tag', default='nt548-jenkins-plugin-candidate:local-review')
     args = parser.parse_args()
     if not TAG.fullmatch(args.image_tag):
         parser.error('Chỉ cho phép tag image cục bộ nt548-jenkins-plugin-candidate:*')
-    lock = json.loads((SOURCE / 'plugins.lock.json').read_text(encoding='utf-8'))
+    lock = json.loads(args.lock.expanduser().read_text(encoding='utf-8'))
     archive = args.archive.expanduser()
     expected = validate(archive, lock)
     dockerfile = (SOURCE / 'Dockerfile').read_text(encoding='utf-8')
@@ -68,6 +69,7 @@ def main():
     subprocess.run(['docker', 'image', 'inspect', lock['base_image']], stdout=subprocess.DEVNULL, check=True)
     print(json.dumps({'status': 'PLUGIN_IMAGE_PLAN', 'plugins': len(expected), 'tag': args.image_tag,
                       'archive_sha256': lock['archive_sha256'], 'base_image': lock['base_image'],
+                      'lock_file': str(args.lock),
                       'cloud_changed': False}), flush=True)
     if args.action == 'plan':
         return

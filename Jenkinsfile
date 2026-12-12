@@ -48,6 +48,8 @@ pipeline {
           # Fixture runner build/publish không dùng AWS hoặc model thật.
           .venv/bin/python -m unittest discover -s ci/tests -p 'test_*frontend*.py' -q
           .venv/bin/python -m unittest discover -s ci/tests -p 'test_*rag*.py' -q
+          # Fixture bundle plugin chạy offline; không tải, publish hay thay Jenkins.
+          .venv/bin/python -m unittest discover -s infrastructure/jenkins/tests -p 'test_rebuild_plugin_bundle.py' -q
         '''
       }
     }

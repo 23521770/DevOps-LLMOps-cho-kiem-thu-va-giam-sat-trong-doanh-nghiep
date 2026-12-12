@@ -50,8 +50,9 @@ def extract_jars(archive, dest):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--archive', required=True, type=pathlib.Path)
+    parser.add_argument('--lock', type=pathlib.Path, default=builder.SOURCE / 'plugins.lock.json')
     args = parser.parse_args()
-    lock = json.loads((builder.SOURCE / 'plugins.lock.json').read_text(encoding='utf-8'))
+    lock = json.loads(args.lock.expanduser().read_text(encoding='utf-8'))
     builder.validate(args.archive.expanduser(), lock)
     base = pathlib.Path.home() / '.local/share/nt548/jenkins-plugin-review'
     cache = base / 'trivy-cache'
