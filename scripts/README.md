@@ -10,6 +10,8 @@ PVC ledger Bedrock dev dùng playbook domain `88-bootstrap-rag-budget.yml` và `
 
 Khởi tạo ledger dùng `manage_rag_budget_init.py` theo [hướng dẫn Kubernetes](../infrastructure/kubernetes/README.md#khởi-tạo-một-lần-ledger-cho-rag-dev); Plan/Apply/Verify riêng, không ghi đè ledger và không gọi Bedrock.
 
+Runner source PR đang chuẩn bị: [hướng dẫn và giới hạn](../infrastructure/jenkins/README.md#runner-source-pr-offline-chuẩn-bị-chưa-triển-khai); chưa có Pod/job Jenkins thật.
+
 ## 0. Chọn việc cần làm
 
 Từ gốc repo, bắt đầu bằng lệnh chỉ hiện hướng dẫn, không gọi AWS/Terraform:

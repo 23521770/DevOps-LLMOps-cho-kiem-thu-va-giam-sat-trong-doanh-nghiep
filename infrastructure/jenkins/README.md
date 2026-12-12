@@ -556,3 +556,22 @@ Audit RBAC chỉ đọc: `python3 infrastructure/jenkins/scripts/audit_pr_agent_
 [prepare_pr_snapshot.py](scripts/prepare_pr_snapshot.py) ghép quy trình: kiểm head/base GitHub, đối chiếu contract image với file dependency của base, tạo snapshot đúng head, quét secret, kiểm dependency của head và xác nhận lại GitHub trước khi ghi bàn giao. Hỗ trợ `--token-stdin` để token không nằm trong argv; token chỉ xuất hiện trong tiến trình điều phối tin cậy, môi trường con Git/Gitleaks được lọc. Output dưới thư mục mới ngoài Git, thư mục 0700/file 0600 trên Linux; dừng nếu phát hiện secret, thay đổi dependency hoặc head/base đã đổi. Caller vẫn phải chứng minh contract thực sự đi cùng image đã được review, xây cơ chế lấy commit và chuyển snapshot vào Pod; không đưa token vào Pod.
 
 Ngày 12/12 đã thử luồng này với **PR #82 thật** qua GitHub và object Git local: kiểm head/base hai lần, snapshot 691 file, Gitleaks 0 finding, dependency khớp; thử head giả bị chặn, không sinh artifact. Chưa chạy Git fetch từ Jenkins, chưa test merge commit, chưa chuyển vào Pod hoặc tạo job; contract thử chưa gắn với image. Không coi kết quả này là CI PR hoàn chỉnh.
+
+
+### Runner source PR offline (chuẩn bị, chưa triển khai)
+
+[run_pr_source_checks.py](scripts/run_pr_source_checks.py) nhận `source.tar`, `result.json`, `secret-report.json` từ handoff và SHA của receipt do bước điều phối tin cậy cung cấp; đối chiếu SHA report/archive/contract, kiểm dependency trước khi chạy source. Sáu bước cố định: pytest root, pytest RAG mock, lint/test/typecheck/build frontend. Không tự cài package: Python, Node/npm và `node_modules` phải đến từ toolchain dựng sẵn và do bên vận hành xác thực. Môi trường con là allowlist, không kế thừa AWS/GitHub/SSH; timeout 15 phút mỗi bước, dừng ngay khi lỗi. Exit 0 chỉ nghĩa sáu bước đạt, 1 test lỗi/timeout, 2 input/điều kiện lỗi.
+
+Chỉ chạy từ **runner tin cậy bên trong Pod đã cách ly**, không chạy file runner hoặc Jenkinsfile lấy từ PR; không chạy PR không tin cậy trên máy cá nhân hay agent có quyền. Chưa có toolchain image gắn contract, Pod, network isolation, admission thực nghiệm hay Jenkins job dùng runner. Receipt/hash chỉ phát hiện sai khác, không ký hay chứng minh nguồn đáng tin; caller phải kiểm danh tính, digest image và tính toàn vẹn đường chuyển. Chưa kiểm merge commit, các kiểm hạ tầng, npm audit, build/scan image, quality gate hay ngăn source PR tự sửa tests; không coi kết quả là full CI. Trước khi dùng thật cần cấm truy cập thông tin agent/credentials, xác minh network policy và cách ly trên cụm.
+
+Ví dụ sau là input minh họa, chỉ chạy **sau khi** đã cung cấp toolchain/handoff tin cậy và Pod được nghiệm thu; các đường dẫn không có sẵn mặc định:
+
+```bash
+python3 /opt/nt548-ci/run_pr_source_checks.py \
+  --archive /input/source.tar --receipt /input/result.json --receipt-sha256 <SHA_RECEIPT> \
+  --report /input/secret-report.json --contract /opt/nt548-ci/contract.json \
+  --python /opt/nt548-ci/venv/bin/python --node /opt/nt548-ci/node/bin/node \
+  --npm /opt/nt548-ci/node/bin/npm --modules /opt/nt548-ci/frontend-node_modules
+```
+
+Kiểm fixture cục bộ: `python3 -m unittest discover -s infrastructure/jenkins/tests -p test_run_pr_source_checks.py -q`; fixture dùng subprocess giả, không chứng minh runtime thật.

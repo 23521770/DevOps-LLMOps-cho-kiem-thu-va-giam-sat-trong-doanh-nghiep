@@ -22,6 +22,7 @@ MATRIX = (
     ('infrastructure/jenkins/tests', 'test_scan_pr_snapshot.py'),
     ('infrastructure/jenkins/tests', 'test_verify_pr_identity.py'),
     ('infrastructure/jenkins/tests', 'test_prepare_pr_snapshot.py'),
+    ('infrastructure/jenkins/tests', 'test_run_pr_source_checks.py'),
     ('infrastructure/jenkins/tests', 'test_skopeo_apt.py'),
     ('infrastructure/jenkins/tests', 'test_skopeo_playbook.py'),
     ('frontend/tests', 'test_ci_image_runtime.py'),

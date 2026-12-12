@@ -29,6 +29,7 @@ class InfrastructureChecksTests(unittest.TestCase):
         self.assertIn('infrastructure/jenkins/tests/test_scan_pr_snapshot.py', names)
         self.assertIn('infrastructure/jenkins/tests/test_verify_pr_identity.py', names)
         self.assertIn('infrastructure/jenkins/tests/test_prepare_pr_snapshot.py', names)
+        self.assertIn('infrastructure/jenkins/tests/test_run_pr_source_checks.py', names)
         self.assertEqual(names[-1], 'eso-chart-preview')
         self.assertTrue(all(isinstance(cmd, list) for _, cmd in entries))
 
