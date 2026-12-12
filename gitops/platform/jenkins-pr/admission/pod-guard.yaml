@@ -1,0 +1,27 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: nt548-jenkins-pr-pod-guard
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods", "pods/ephemeralcontainers"]
+  validations:
+    - expression: "object.spec.serviceAccountName == 'jenkins-pr-agent'"
+      message: Pod CI phải dùng ServiceAccount jenkins-pr-agent.
+    - expression: "has(object.spec.automountServiceAccountToken) && object.spec.automountServiceAccountToken == false"
+      message: Pod CI phải tắt tự động mount token ServiceAccount.
+    - expression: "!has(object.spec.imagePullSecrets) || size(object.spec.imagePullSecrets) == 0"
+      message: Pod CI không được khai báo imagePullSecrets.
+    - expression: "!has(object.spec.volumes) || object.spec.volumes.all(v, has(v.emptyDir))"
+      message: Pod CI chỉ được dùng volume emptyDir.
+    - expression: "!has(object.spec.ephemeralContainers) || size(object.spec.ephemeralContainers) == 0"
+      message: Không cho phép ephemeral container trong Pod CI.
+    - expression: "object.spec.containers.all(c, (!has(c.envFrom) || size(c.envFrom) == 0) && (!has(c.env) || c.env.all(e, !has(e.valueFrom))))"
+      message: Container CI không được nạp biến môi trường từ resource Kubernetes.
+    - expression: "!has(object.spec.initContainers) || object.spec.initContainers.all(c, (!has(c.envFrom) || size(c.envFrom) == 0) && (!has(c.env) || c.env.all(e, !has(e.valueFrom))))"
+      message: Init container CI không được nạp biến môi trường từ resource Kubernetes.

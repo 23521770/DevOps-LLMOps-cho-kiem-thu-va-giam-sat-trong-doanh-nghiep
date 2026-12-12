@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: jenkins-pr-access
+  namespace: argocd
+  labels:
+    app.kubernetes.io/managed-by: nt548-bootstrap
+spec:
+  project: nt548-jenkins-pr-access
+  source:
+    repoURL: git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
+    targetRevision: main
+    path: gitops/platform/jenkins-pr/access
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: jenkins-pr-ci
+  syncPolicy:
+    # Sync thủ công sau Plan; không tự tạo Namespace.
+    syncOptions:
+      - FailOnSharedResource=true

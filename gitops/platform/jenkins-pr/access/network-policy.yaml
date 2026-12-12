@@ -1,0 +1,42 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: jenkins-pr-default-isolation
+  namespace: jenkins-pr-ci
+spec:
+  # Áp dụng cho tất cả Pod; chưa có quy tắc cho Internet hay AWS.
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress: []
+  egress:
+    # DNS phục vụ resolve nội bộ; DNS cũng là một kênh outbound cần kiểm soát.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    # Controller Jenkins: pod port 8080 và NodePort TLS trên worker-2.
+    # CNI/NAT phải được kiểm chứng; đây chưa là bằng chứng cách ly.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: jenkins
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: jenkins
+              app.kubernetes.io/instance: nt548-jenkins
+              app.kubernetes.io/component: jenkins-controller
+      ports:
+        - {protocol: TCP, port: 8080}
+    - to:
+        - ipBlock:
+            cidr: 10.50.0.15/32
+      ports:
+        - {protocol: TCP, port: 32080}

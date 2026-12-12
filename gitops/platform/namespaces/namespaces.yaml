@@ -41,3 +41,18 @@ metadata:
     purpose: secrets-platform
   annotations:
     argocd.argoproj.io/sync-options: Prune=false,Delete=false
+---
+# Namespace này do Application platform-namespaces quản lý, không do agent PR tạo.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: jenkins-pr-ci
+  labels:
+    app.kubernetes.io/part-of: nt548-llmops
+    purpose: untrusted-pr-ci
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: v1.36
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
