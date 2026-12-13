@@ -36,7 +36,7 @@ spec:
             - /etc/cloudflared/token/token
           env:
             - name: TUNNEL_ORIGIN_CA_POOL
-              value: /etc/cloudflared/ca/cert.pem
+              value: /etc/cloudflared/ca/jenkins-origin-ca.crt
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

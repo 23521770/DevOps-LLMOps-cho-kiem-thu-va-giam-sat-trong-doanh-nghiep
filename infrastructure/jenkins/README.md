@@ -514,6 +514,16 @@ Playbook `infrastructure/kubernetes/ansible/playbooks/90-bootstrap-jenkins-tunne
 
 **Trạng thái connector:** Manifest và AppProject/Application đã merge qua PR #85 tại `55409cac73f378abd994d494cbc7070d772b205e`. Image distroless vá trong ECR dùng chung `nt548-g5-rag-api`, digest `sha256:4d30554b3a299c2198a9fcde342daab8a083672760986e43e12e7a5080827c2a` (tag vận hành `cloudflared-2026-12-0-distroless-b3ad66008b92`), đã Apply/Verify ngày 13/12; report Trivy local không có HIGH/CRITICAL. Secret tunnel đã Apply/Verify riêng. Chưa bootstrap AppProject/Application lên cluster hoặc Sync connector; chưa chứng minh connector online hay route TLS/path hoạt động.
 
+### Chứng chỉ TLS công khai cho Jenkins origin
+
+Kustomize cần public certificate `jenkins-origin-ca.crt` để cloudflared xác thực HTTPS đến Jenkins. Không đưa private key vào Git. File đuôi `.crt` không bị quy tắc `.gitignore` bỏ qua mọi `.pem`. Kustomize tạo ConfigMap có hậu tố hash; khi chứng chỉ đổi, Pod connector được rollout.
+
+Trong WSL, sau khi cập nhật inventory và nạp SSH key vào agent, lấy chứng chỉ từ Jenkins HTTPS NodePort qua SSH tới control plane:
+
+    python3 infrastructure/jenkins/scripts/capture_jenkins_origin_ca.py --control-host <IP-public-control-plane>
+
+Script chỉ mở SSH port-forward tạm tới `10.50.0.15:32080` và đọc X.509 certificate công khai; không đọc Kubernetes Secret, không thay đổi cluster. Script kiểm tra SAN khớp IP origin, cert còn hạn, in fingerprint và không ghi đè cert khác nếu không có `--replace`. Review fingerprint và diff trước khi commit. Origin service phải khớp SAN, hiện là `https://10.50.0.15:32080`; giữ xác minh TLS bật.
+
 ### Bootstrap connector Cloudflare Tunnel qua Argo CD
 
 Playbook `infrastructure/kubernetes/ansible/playbooks/91-bootstrap-jenkins-tunnel-application.yml` khai báo đúng hai object trong `argocd`: AppProject `nt548-jenkins-webhook-tunnel` và Application `jenkins-webhook-tunnel`. Ansible chỉ bootstrap cặp này; sau đó Argo CD là owner Deployment và ConfigMap connector. AppProject giới hạn repo dự án, namespace `jenkins`, và hai loại workload cần thiết; Application theo `main`, Sync thủ công. Plan kiểm source từng file với `origin/main`, namespace/Secret tồn tại theo metadata, đúng cluster ba node, owner/collision và server-side dry-run. Apply cần hai SHA lấy từ Plan mới; Verify chỉ so lại bootstrap objects. Không đọc token value, không tạo Secret, không gọi Sync.

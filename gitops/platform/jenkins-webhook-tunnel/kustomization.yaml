@@ -6,4 +6,4 @@ resources:
 configMapGenerator:
   - name: jenkins-webhook-origin-ca
     files:
-      - cert.pem
+      - jenkins-origin-ca.crt
