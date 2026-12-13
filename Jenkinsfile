@@ -11,6 +11,10 @@ pipeline {
     skipDefaultCheckout()
   }
 
+  triggers {
+    githubPush()
+  }
+
   parameters {
     booleanParam(name: 'BUILD_RAG_IMAGE', defaultValue: false,
       description: 'Build/quét RAG CPU trên agent; chưa push, restore KB hoặc gọi model.')

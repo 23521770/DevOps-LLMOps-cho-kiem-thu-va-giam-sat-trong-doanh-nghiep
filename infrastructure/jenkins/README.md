@@ -153,6 +153,8 @@ Exit 0 và `JENKINS_WEBHOOK_CHART_PLAN_VERIFIED` xác nhận chỉ ConfigMap và
 
 **Verify sau Sync** qua tunnel SSH nội bộ, kiểm StatefulSet sẵn sàng, PVC Bound, agent online, plugin `github` hoạt động đúng version đã duyệt. Thử POST ping có chữ ký qua HTTPS mong đợi 200, POST thiếu hoặc sai chữ ký mong đợi 400. Cấu hình trigger cho `ci-root-tests` trên `main` trước khi bàn giao webhook, rồi nghiệm thu bằng push thật và đối chiếu đúng commit và nguyên nhân chạy trong Jenkins.
 
+Sau khi source trigger vào main, chạy `ci-root-tests` một lần để Jenkins nạp `githubPush()` từ Jenkinsfile, sau đó kiểm trigger đã có trên job. GitHub push sẽ báo Jenkins kiểm SCM một lần ngay lúc nhận sự kiện; job hiện chọn main. Kiểm webhook có chữ ký và thử push thật khi endpoint công khai sẵn sàng. Cách ly CI nhánh/PR tiếp tục được triển khai riêng. Dùng `python3 infrastructure/jenkins/scripts/check-main-webhook.py --help` để kiểm trạng thái job qua tunnel Jenkins trước và sau lần chạy nạp trigger.
+
 ## 5. Kiểm thử source trong root Jenkinsfile
 
 `Jenkinsfile` ở gốc chạy lần lượt `Checkout` → `Secret scan` → `Root Python tests` → `RAG prototype tests` → `Frontend checks` trên label `ci-linux`. RAG stage cài [bộ dependency test](../../ci/requirements-prototype-tests.txt) rồi chạy `pytest` trên `llmops-model-eval-db-design/rag_prototype/tests`; đây là fixture/mock, không tải Torch/BKAI và không gọi Bedrock/OpenAI. Frontend stage cài đúng `package-lock.json`, sau đó lint, contract test, typecheck, build và audit dependency. Một lệnh trả mã khác 0 phải làm Jenkins job FAIL.
