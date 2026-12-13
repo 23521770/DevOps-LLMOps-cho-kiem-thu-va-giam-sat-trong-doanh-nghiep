@@ -1,0 +1,18 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: nt548-jenkins-webhook-tunnel
+  namespace: argocd
+  labels:
+    app.kubernetes.io/managed-by: nt548-bootstrap
+spec:
+  description: Connector Cloudflare Tunnel chi danh cho webhook Jenkins
+  sourceRepos:
+    - git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: jenkins
+  clusterResourceWhitelist: []
+  namespaceResourceWhitelist:
+    - {group: "", kind: ConfigMap}
+    - {group: apps, kind: Deployment}
