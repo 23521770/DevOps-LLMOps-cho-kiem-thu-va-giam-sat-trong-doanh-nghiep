@@ -57,6 +57,7 @@ Trong terminal PowerShell 7 có thể viết ngắn `./ops.ps1 help`. Các ví d
 | Áp dụng kế hoạch EC2 CI đã review | `pwsh -File ./ops.ps1 ci apply -PlanName ci-agent.tfplan` | Có thể tạo máy CI và tính phí; không tự Plan |
 | Kiểm state hoặc xem output CI | `pwsh -File ./ops.ps1 ci verify` / `ci outputs` | Verify đọc AWS/Terraform; outputs đọc Terraform state |
 | Xem, bật hoặc dừng máy CI | `pwsh -File ./ops.ps1 ci status` / `ci start -WhatIf` / `ci stop -WhatIf` | Status/WhatIf chỉ đọc; bỏ WhatIf ở start/stop sẽ đổi trạng thái EC2 |
+| Plan Helm controller cho GitHub webhook | `python3 infrastructure/jenkins/scripts/plan-github-webhook.py --help` | WSL. Render chart đã pin từ commit Argo hiện tại và image từ ECR Verify. [Runbook](../infrastructure/jenkins/README.md#nhận-github-webhook-cho-ci-main) |
 | Đo Jenkins/worker-2/agent khi job chạy | `bash infrastructure/jenkins/scripts/capture-resource-snapshot.sh --help` | WSL; kubectl Metrics API + SSH strict host key; CSV chỉ lưu ngoài repo, không gọi AWS hoặc sửa cluster; [runbook](../infrastructure/jenkins/README.md#7-đo-controller-worker-2-và-agent-trong-một-job) |
 | Dự toán lab theo giá/giờ đã xác minh | `pwsh -File ./infrastructure/terraform/scripts/Get-LabCostEstimate.ps1 -InputPath <JSON>` | Laptop; chỉ đọc JSON giá người dùng nhập, không gọi AWS; [hướng dẫn](../infrastructure/terraform/scripts/README.md) |
 | Kiểm bộ script PowerShell | `pwsh -File ./ops.ps1 test powershell` | Sáu bộ mô phỏng local, dừng khi bộ đầu lỗi |

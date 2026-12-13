@@ -135,6 +135,24 @@ bash infrastructure/jenkins/scripts/test-home-restore.sh --action verify \
 
 `backup-jenkins.sh verify` đối chiếu SHA-256, đọc lại archive qua GPG/tar, kiểm `master.key` tách riêng và JSON có đúng hai Secret; **không** khởi động Jenkins. `test-home-restore.sh verify` mới chạy bản Jenkins clone cô lập mạng để kiểm ứng dụng khởi động. Exit `0` chỉ chứng minh bước được gọi đạt; full restore lên node/cluster thay thế và lịch sao lưu định kỳ vẫn cần nghiệm thu. Owner: Phúc; Kiệt review backup/cost. Nếu Jenkins đang có job hoặc các file thay đổi trong lúc tar, dừng job/đợi idle rồi tạo bản mới, không dùng thư mục backup lỗi.
 
+### Nhận GitHub webhook cho CI main
+
+Vân/Phúc review và vận hành. Argo CD quản lý Helm chart Jenkins 5.9.45. Image init chứa plugin đã pin digest ECR; bản nâng OWASP Markup Formatter của đợt này lấy từ [PR upstream #186](https://github.com/jenkinsci/antisamy-markup-formatter-plugin/pull/186) và chỉ được duyệt cho lab Sydney. Init đọc marker hiện có trên Jenkins home và ghi vào *plugin-dir* (emptyDir). JCasC đọc riêng cấu hình webhook từ ConfigMap chart vì init chuẩn bỏ qua home đã bootstrap. File này chỉ chứa ID credential.
+
+**Plan** từ Ubuntu WSL ở root repo, có Python 3.11+, PyYAML, Git và Helm. Đặt $JENKINS_CHART là file chart 5.9.45 đã pin SHA, $JENKINS_BASE là commit 40 ký tự Argo đang dùng, $JENKINS_INIT_IMAGE là URI ECR kèm digest từ Verify và $HELM là đường dẫn Helm. Nếu worktree do Windows Git tạo, thêm tùy chọn `--git '/mnt/c/Program Files/Git/cmd/git.exe'`.
+
+```bash
+python3 infrastructure/jenkins/scripts/plan-github-webhook.py \
+  --helm "$HELM" --chart "$JENKINS_CHART" \
+  --base "$JENKINS_BASE" --image "$JENKINS_INIT_IMAGE"
+```
+
+Exit 0 và `JENKINS_WEBHOOK_CHART_PLAN_VERIFIED` xác nhận chỉ ConfigMap và StatefulSet `nt548-jenkins` thay đổi. Khi exit khác 0, đối chiếu lại SHA của chart, commit live, image ECR và diff trước khi chạy lại. Render thực hiện cục bộ. Bằng chứng môi trường xem [checklist dự án](../../docs/evidence/README.md).
+
+**Trước Sync**, xác minh credential `nt548-jenkins-github-webhook` là Secret text scope System ở Jenkins, agent online và rảnh, queue trống, Jenkins home có bản sao lưu đã Verify sau thay đổi credential, và Argo đang xem đúng commit. Giữ giá trị ký webhook bên ngoài Git và dùng cùng giá trị khi chủ repo bật webhook. Trình tự Sync và rollback phải qua review riêng. Controller có một replica nên Jenkins gián đoạn khi Pod được tạo lại. Bản revert Helm không tự hạ plugin đã được ghi vào PVC. Dùng backup Jenkins home nếu phải khôi phục plugin cũ.
+
+**Verify sau Sync** qua tunnel SSH nội bộ, kiểm StatefulSet sẵn sàng, PVC Bound, agent online, plugin `github` hoạt động đúng version đã duyệt. Thử POST ping có chữ ký qua HTTPS mong đợi 200, POST thiếu hoặc sai chữ ký mong đợi 400. Cấu hình trigger cho `ci-root-tests` trên `main` trước khi bàn giao webhook, rồi nghiệm thu bằng push thật và đối chiếu đúng commit và nguyên nhân chạy trong Jenkins.
+
 ## 5. Kiểm thử source trong root Jenkinsfile
 
 `Jenkinsfile` ở gốc chạy lần lượt `Checkout` → `Secret scan` → `Root Python tests` → `RAG prototype tests` → `Frontend checks` trên label `ci-linux`. RAG stage cài [bộ dependency test](../../ci/requirements-prototype-tests.txt) rồi chạy `pytest` trên `llmops-model-eval-db-design/rag_prototype/tests`; đây là fixture/mock, không tải Torch/BKAI và không gọi Bedrock/OpenAI. Frontend stage cài đúng `package-lock.json`, sau đó lint, contract test, typecheck, build và audit dependency. Một lệnh trả mã khác 0 phải làm Jenkins job FAIL.
