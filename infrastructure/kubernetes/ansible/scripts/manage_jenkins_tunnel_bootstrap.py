@@ -24,7 +24,7 @@ BOOT = (
 APP_FILES = (
     "gitops/platform/jenkins-webhook-tunnel/deployment.yaml",
     "gitops/platform/jenkins-webhook-tunnel/kustomization.yaml",
-    "gitops/platform/jenkins-webhook-tunnel/cert.pem",
+    "gitops/platform/jenkins-webhook-tunnel/jenkins-origin-ca.crt",
 )
 SCRIPT = "infrastructure/kubernetes/ansible/scripts/"
 PLAYBOOK = "infrastructure/kubernetes/ansible/playbooks/91-bootstrap-jenkins-tunnel-application.yml"
