@@ -506,12 +506,31 @@ Apply revalidate toàn binding trước copy và sau copy, dùng CI instance rol
 
 `RAG_ECR_MANIFEST_VERIFIED` xác nhận tag/byte manifest OCI trong ECR, không xác nhận chất lượng, KB hoặc deployment. Cờ `jenkins_job_success_verified`, `quality_verified`, `runtime_smoke_verified`, `release_eligible` giữ false; operator xác minh job riêng, promotion vẫn cần evidence đúng image/KB/dataset. Exit 0 là thao tác hiện tại đạt, exit 1 là lỗi cần đối soát. Fixtures: `python3 -m unittest discover -s ci/tests -p 'test_publish_rag_ecr.py' -v`.
 
-### Token và connector Cloudflare Tunnel Jenkins (đã chuẩn bị image, chưa Sync)
+### Token và connector Cloudflare Tunnel Jenkins
 
 Tunnel quản lý từ dashboard có ID `963ed11d-97e2-415e-9b6d-10b031db0363`. Trong WSL, chạy `python3 infrastructure/jenkins/scripts/capture-cloudflare-tunnel-token.py` rồi dán tunnel token hoặc nguyên lệnh Docker được Cloudflare cung cấp khi được hỏi; script chỉ trích token, không chạy lệnh. Script kiểm tra ID tunnel, ghi file riêng 0600 ngoài Git và không ghi đè file cũ. Exit 0 chỉ chứng minh file local được lưu, không chứng minh token hợp lệ ở Cloudflare, connector đã kết nối hay webhook công khai. Token này khác secret ký webhook GitHub. Khi cần xoay token phải kiểm và xử lý file cũ trước; không gửi token hoặc file vào chat.
 
 Playbook `infrastructure/kubernetes/ansible/playbooks/90-bootstrap-jenkins-tunnel-secret.yml` có ba action `plan`, `apply`, `verify`, mặc định Plan; nó tạo riêng Secret `jenkins/jenkins-webhook-tunnel-token` từ file WSL, gửi qua stdin và không quản lý Secret bằng Argo. Chạy với inventory ba node đã kiểm và `SSH_AUTH_SOCK` của phiên hiện tại; sau Plan cần duyệt Apply. Không hỗ trợ ghi đè token khác: dừng và thiết kế xoay token nếu Secret đã tồn tại. Plan đọc lại file khi Apply, vì vậy lập Plan lại nếu file thay đổi. Token Cloudflare không phải credential ký webhook Jenkins.
 
-**Trạng thái connector:** Manifest trong worktree đã tham chiếu image distroless vá trên ECR dùng chung `nt548-g5-rag-api` bằng digest `sha256:4d30554b3a299c2198a9fcde342daab8a083672760986e43e12e7a5080827c2a` (tag vận hành `cloudflared-2026-12-0-distroless-b3ad66008b92`). Image đã Apply/Verify ngày 13/12, report Trivy local không có HIGH/CRITICAL; image upstream 2026.12.0 trước đó có 3 HIGH nên không dùng trực tiếp. Secret tunnel đã Apply/Verify riêng trên cụm, nhưng manifest connector và AppProject/Application vẫn chỉ ở worktree: chưa commit/push/merge, chưa Argo Sync, chưa chứng minh connector online hoặc route TLS/path hoạt động.
+**Trạng thái connector:** Manifest và AppProject/Application đã merge qua PR #85 tại `55409cac73f378abd994d494cbc7070d772b205e`. Image distroless vá trong ECR dùng chung `nt548-g5-rag-api`, digest `sha256:4d30554b3a299c2198a9fcde342daab8a083672760986e43e12e7a5080827c2a` (tag vận hành `cloudflared-2026-12-0-distroless-b3ad66008b92`), đã Apply/Verify ngày 13/12; report Trivy local không có HIGH/CRITICAL. Secret tunnel đã Apply/Verify riêng. Chưa bootstrap AppProject/Application lên cluster hoặc Sync connector; chưa chứng minh connector online hay route TLS/path hoạt động.
+
+### Bootstrap connector Cloudflare Tunnel qua Argo CD
+
+Playbook `infrastructure/kubernetes/ansible/playbooks/91-bootstrap-jenkins-tunnel-application.yml` khai báo đúng hai object trong `argocd`: AppProject `nt548-jenkins-webhook-tunnel` và Application `jenkins-webhook-tunnel`. Ansible chỉ bootstrap cặp này; sau đó Argo CD là owner Deployment và ConfigMap connector. AppProject giới hạn repo dự án, namespace `jenkins`, và hai loại workload cần thiết; Application theo `main`, Sync thủ công. Plan kiểm source từng file với `origin/main`, namespace/Secret tồn tại theo metadata, đúng cluster ba node, owner/collision và server-side dry-run. Apply cần hai SHA lấy từ Plan mới; Verify chỉ so lại bootstrap objects. Không đọc token value, không tạo Secret, không gọi Sync.
+
+Trong Ubuntu WSL, từ gốc checkout đã được review, sau khi ba node và SSH preflight đạt:
+
+```bash
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/91-bootstrap-jenkins-tunnel-application.yml
+# Sau khi đọc Plan và duyệt riêng Apply:
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/91-bootstrap-jenkins-tunnel-application.yml \
+  -e tunnel_bootstrap_action=apply \
+  -e "tunnel_bootstrap_expected_source_sha=$SOURCE_SHA" \
+  -e "tunnel_bootstrap_expected_state_sha=$STATE_SHA"
+ansible-playbook infrastructure/kubernetes/ansible/playbooks/91-bootstrap-jenkins-tunnel-application.yml \
+  -e tunnel_bootstrap_action=verify
+```
+
+Nếu source chưa merge hoặc có file khác `origin/main`, Plan chỉ là bản nháp và Apply/Verify bị chặn; sau khi merge phải chạy Plan mới. Bootstrap thành công vẫn chưa cài connector. Argo Sync cần Plan riêng, duyệt riêng và Verify pod/Cloudflare connection. Public hostname/DNS route `ci-hook.flashsale123.tech` và GitHub webhook là những bước sau nữa; webhook signing secret không phải Cloudflare Tunnel token.
 
 **Publication image connector:** chạy `python infrastructure/jenkins/scripts/publish-cloudflared-ecr.py --action plan` trong PowerShell Windows từ checkout đang review. Plan kiểm AWS account, repo immutable, tag chưa tồn tại, scan dưới 72 giờ và ràng buộc image bằng layer/config/index digest; receipt nằm ngoài Git, không tự ghi đè. Người vận hành tự gọi `--action apply --plan-sha <sha-tu-plan>` sau khi review, rồi chạy `--action verify --plan-sha <sha-tu-plan>`. Plan hết hạn sau hai giờ. ECR credential helper dùng cấu hình Docker tạm và tắt cache token. Nếu push lỗi hoặc digest không khớp, dừng, đối soát ECR và receipt, không tự retry/ghi đè. Exit 0 chỉ chứng minh bước hiện tại, chưa deploy hoặc kết nối tunnel. Fixture: `python -m unittest discover -s infrastructure/jenkins/tests -p test_publish_cloudflared_ecr.py -v`.
