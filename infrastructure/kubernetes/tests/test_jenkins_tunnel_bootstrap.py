@@ -1,7 +1,9 @@
 """Fixtures bootstrap Tunnel Argo; không gọi GitHub, Kubernetes hoặc Cloudflare thật."""
 
+import contextlib
 import copy
 import importlib.util
+import io
 import json
 from pathlib import Path
 import subprocess
@@ -105,6 +107,28 @@ class JenkinsTunnelBootstrapTests(unittest.TestCase):
         self.assertNotIn("argocd app sync", playbook)
         self.assertNotIn("--prune", playbook)
         self.assertNotIn("--force-conflicts", playbook)
+
+    def test_remote_plan_entrypoint_works_with_short_embedded_file_path(self):
+        script = (SCRIPTS / "manage_jenkins_tunnel_bootstrap.py").read_text(encoding="utf-8")
+        fake_file = "/tmp/manage_jenkins_tunnel_bootstrap.py"
+        namespace = {
+            "__name__": "remote_fixture",
+            "__file__": fake_file,
+            "_tunnel_helper_sha": "a" * 64,
+            "_common_helper_sha": "b" * 64,
+        }
+        exec(compile(script, fake_file, "exec"), namespace)
+        namespace["operate"] = lambda *args, **kwargs: {"status": "JENKINS_TUNNEL_BOOTSTRAP_PLAN"}
+        output = io.StringIO()
+        with (
+            patch.object(sys, "argv", ["manage_jenkins_tunnel_bootstrap.py", "--action", "plan"]),
+            patch.object(sys, "stdin", io.StringIO("{}")),
+            patch.object(namespace["os"], "geteuid", return_value=0),
+            contextlib.redirect_stdout(output),
+        ):
+            result = namespace["main"]()
+        self.assertEqual(result, 0)
+        self.assertEqual(json.loads(output.getvalue())["status"], "JENKINS_TUNNEL_BOOTSTRAP_PLAN")
 
     def plan(self, bundle, kube):
         return bootstrap.operate("plan", bundle, *self._hashes(bundle), run=kube)

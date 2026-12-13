@@ -193,12 +193,11 @@ def main():
     parser.add_argument("--expected-source-sha", default="")
     parser.add_argument("--expected-state-sha", default="")
     args = parser.parse_args()
-    root = Path(__file__).resolve().parents[4]
     helper_sha = globals().get("_tunnel_helper_sha") or digest(Path(__file__).read_text(encoding="utf-8"))
     common_sha = globals().get("_common_helper_sha") or digest(Path(common.__file__).read_text(encoding="utf-8"))
     try:
         if args.prepare:
-            result = prepare(root, helper_sha, common_sha)
+            result = prepare(Path(__file__).resolve().parents[4], helper_sha, common_sha)
         else:
             common.require(os.geteuid() == 0, "Remote helper cần Ansible become trên control plane.")
             result = operate(args.action, json.load(sys.stdin), helper_sha, common_sha,
