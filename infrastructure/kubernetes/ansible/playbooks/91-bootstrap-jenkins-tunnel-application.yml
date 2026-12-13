@@ -1,0 +1,80 @@
+---
+# Chỉ bootstrap AppProject/Application; Argo Sync connector là cổng riêng.
+- import_playbook: 00-preflight.yml
+
+- name: Plan, Apply hoặc Verify bootstrap Cloudflare Tunnel cho Jenkins
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  vars:
+    tunnel_bootstrap_action: plan
+    tunnel_bootstrap_expected_source_sha: ''
+    tunnel_bootstrap_expected_state_sha: ''
+    tunnel_bootstrap_helper: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/manage_jenkins_tunnel_bootstrap.py', rstrip=False) }}"
+    tunnel_bootstrap_common: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/manage_ebs_csi_bootstrap.py', rstrip=False) }}"
+  tasks:
+    - name: Chặn action sai, check mode hoặc thiếu hai SHA khi Apply
+      ansible.builtin.assert:
+        that:
+          - not ansible_check_mode
+          - groups['control_plane'] | length == 1
+          - tunnel_bootstrap_action in ['plan', 'apply', 'verify']
+          - tunnel_bootstrap_action != 'apply' or tunnel_bootstrap_expected_source_sha is match('^[a-f0-9]{64}$')
+          - tunnel_bootstrap_action != 'apply' or tunnel_bootstrap_expected_state_sha is match('^[a-f0-9]{64}$')
+        quiet: true
+
+    - name: Đọc origin main và đóng gói chính xác source trên laptop
+      ansible.builtin.command:
+        argv:
+          - '{{ ansible_playbook_python }}'
+          - '{{ playbook_dir }}/../scripts/manage_jenkins_tunnel_bootstrap.py'
+          - --prepare
+      delegate_to: localhost
+      become: false
+      changed_when: false
+      failed_when: false
+      register: tunnel_source_bundle
+      no_log: true
+
+    - name: Dừng nếu không chuẩn bị được source Git
+      ansible.builtin.assert:
+        that: tunnel_source_bundle.rc == 0
+        fail_msg: "{{ (tunnel_source_bundle.stdout | default('{}', true) | from_json).message | default('Không chuẩn bị được source Tunnel; kiểm Git Windows, quyền đọc repo và CA.') }}"
+        quiet: true
+
+    - name: Chạy Plan/Apply/Verify trên control plane, không Sync Argo
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - |
+            import hashlib, sys, types
+            sources = {{ {'common': tunnel_bootstrap_common, 'helper': tunnel_bootstrap_helper} | to_json }}
+            common = types.ModuleType('manage_ebs_csi_bootstrap')
+            common.__file__ = '/tmp/nt548/a/b/c/d/manage_ebs_csi_bootstrap.py'
+            exec(sources['common'], common.__dict__)
+            sys.modules['manage_ebs_csi_bootstrap'] = common
+            sha = lambda value: hashlib.sha256(value.replace('\r\n', '\n').encode()).hexdigest()
+            exec(sources['helper'], {'__name__': '__main__', '__file__': '/tmp/manage_jenkins_tunnel_bootstrap.py', '_tunnel_helper_sha': sha(sources['helper']), '_common_helper_sha': sha(sources['common'])})
+          - --action
+          - '{{ tunnel_bootstrap_action }}'
+          - --expected-source-sha
+          - '{{ tunnel_bootstrap_expected_source_sha }}'
+          - --expected-state-sha
+          - '{{ tunnel_bootstrap_expected_state_sha }}'
+        stdin: '{{ tunnel_source_bundle.stdout }}'
+      register: tunnel_bootstrap_result
+      changed_when: "(tunnel_bootstrap_result.stdout | default('{}', true) | from_json).changed | default(false)"
+      failed_when: false
+      no_log: true
+
+    - name: Hiển thị kết quả metadata không chứa token
+      ansible.builtin.debug:
+        msg: "{{ tunnel_bootstrap_result.stdout | default('{}', true) | from_json }}"
+
+    - name: Dừng nếu chưa đạt; không tự Apply, rollback hoặc Sync
+      ansible.builtin.assert:
+        that: tunnel_bootstrap_result.rc == 0
+        fail_msg: 'Đối soát Plan/source/owner/state trước; Apply một phần cần review thủ công. Không tự Sync connector.'
+        quiet: true
