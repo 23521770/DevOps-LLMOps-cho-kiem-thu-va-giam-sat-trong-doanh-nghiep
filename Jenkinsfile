@@ -20,6 +20,8 @@ pipeline {
       description: 'Build/quét RAG CPU trên agent; chưa push, restore KB hoặc gọi model.')
     booleanParam(name: 'PUBLISH_FRONTEND', defaultValue: false,
       description: 'Chuẩn bị Plan ECR sau test/scan; vẫn phải duyệt Plan trong Jenkins trước khi push.')
+    booleanParam(name: 'PUBLISH_RAG_IMAGE', defaultValue: false,
+      description: 'Chỉ publish RAG sau build/scan cùng lượt và duyệt Plan riêng; không deploy hoặc gọi model.')
   }
 
   stages {
@@ -33,6 +35,26 @@ pipeline {
           env.CI_SOURCE_URL = source.GIT_URL
         }
         sh 'git rev-parse HEAD'
+      }
+    }
+
+    stage('Validate publication selection') {
+      when { expression { params.PUBLISH_RAG_IMAGE } }
+      steps {
+        script {
+          if (!params.BUILD_RAG_IMAGE) {
+            error('PUBLISH_RAG_IMAGE cần BUILD_RAG_IMAGE=true trong cùng lượt chạy.')
+          }
+          if (env.JOB_NAME != 'ci-root-tests' || env.CHANGE_ID || env.TAG_NAME ||
+              (env.BRANCH_NAME && env.BRANCH_NAME != 'main') ||
+              !(env.CI_SOURCE_BRANCH in ['main', 'origin/main']) ||
+              !(env.CI_SOURCE_URL in [
+                'https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git',
+                'git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git'
+              ])) {
+            error('Chỉ cho phép publish từ ci-root-tests trên main đáng tin cậy.')
+          }
+        }
       }
     }
 
@@ -79,13 +101,17 @@ pipeline {
       options { timeout(time: 45, unit: 'MINUTES') }
       steps {
         // Không cần Docker daemon hoặc model credential; build đúng Git objects.
-        sh '''
-          python3 ci/build-scan-rag.py --action run \
-            --repo "$PWD" --expected-commit "$CI_SOURCE_COMMIT" \
-            --buildctl /opt/jenkins/tools/buildkit-0.35.0/bin/buildctl \
-            --trivy /opt/jenkins/tools/trivy-0.76.2/trivy \
-            --summary-output ".ci-rag-review/build-${BUILD_NUMBER}-image.json"
-        '''
+        script {
+          def result = sh(returnStdout: true, script: '''
+            python3 ci/build-scan-rag.py --action run \
+              --repo "$PWD" --expected-commit "$CI_SOURCE_COMMIT" \
+              --buildctl /opt/jenkins/tools/buildkit-0.35.0/bin/buildctl \
+              --trivy /opt/jenkins/tools/trivy-0.76.2/trivy \
+              --summary-output ".ci-rag-review/build-${BUILD_NUMBER}-image.json"
+          ''').trim()
+          echo result
+          env.CI_RAG_BUILD_RESULT = result
+        }
       }
     }
 
@@ -184,6 +210,141 @@ pipeline {
       options { timeout(time: 3, unit: 'MINUTES') }
       steps {
         sh 'python3 ci/jenkins-frontend-publish.py --action verify --plan-sha "$FRONTEND_PUBLICATION_SHA"'
+      }
+    }
+    stage('RAG publication plan') {
+      when { expression { params.PUBLISH_RAG_IMAGE } }
+      options { timeout(time: 20, unit: 'MINUTES') }
+      steps {
+        script {
+          // Dùng summary do cùng lượt build ghi ngoài artifact directory; không parse JSON trong Groovy sandbox.
+          def fresh = checkout scm
+          if (fresh.GIT_COMMIT != env.CI_SOURCE_COMMIT) {
+            error('Source main đã đổi sau build; dừng trước Plan và chạy build mới.')
+          }
+
+          def runDir = sh(returnStdout: true, script: '''
+            set -eu
+            RAG_BUILD_RESULT_FILE=".ci-rag-review/build-${BUILD_NUMBER}-image.json" \
+            RAG_EXPECTED_COMMIT="$CI_SOURCE_COMMIT" \
+            python3 -c 'import json,os,re; d=json.load(open(os.environ["RAG_BUILD_RESULT_FILE"],encoding="utf-8")); p=d.get("artifacts"); assert d.get("status")=="PASS" and d.get("scope")=="rag_build_scan_only" and d.get("source_commit")==os.environ["RAG_EXPECTED_COMMIT"] and d.get("high_critical")==0 and all(d.get(k) is False for k in ("published","model_called","runtime_smoke_verified","quality_verified")) and isinstance(p,str) and re.fullmatch(r"/var/lib/jenkins-agent/rag-image-reviews/run-[A-Za-z0-9_-]+",p); print(p)'
+          ''').trim()
+          def ociFile = ".ci-rag-review/build-${env.BUILD_NUMBER}-oci.json"
+          withEnv(["RAG_RUN_DIR=${runDir}", "RAG_OCI_OUTPUT=${ociFile}",
+                   "RAG_EXPECTED_COMMIT=${env.CI_SOURCE_COMMIT}"]) {
+            def candidateDir = sh(returnStdout: true, script: '''
+              set -eu
+              set -C
+              python3 ci/prepare-frontend-oci.py --image-kind rag \
+                --run-dir "$RAG_RUN_DIR" \
+                --output-root /var/lib/jenkins-agent/rag-image-reviews \
+                --expected-commit "$RAG_EXPECTED_COMMIT" > "$RAG_OCI_OUTPUT"
+              RAG_OCI_OUTPUT="$RAG_OCI_OUTPUT" RAG_RUN_DIR="$RAG_RUN_DIR" \
+              RAG_EXPECTED_COMMIT="$RAG_EXPECTED_COMMIT" \
+              python3 -c 'import json,os,re; d=json.load(open(os.environ["RAG_OCI_OUTPUT"],encoding="utf-8")); p=d.get("candidate_dir"); assert d.get("status")=="RAG_OCI_PREPARED" and d.get("image_kind")=="rag" and d.get("source_commit")==os.environ["RAG_EXPECTED_COMMIT"] and d.get("source_run_dir")==os.environ["RAG_RUN_DIR"] and all(d.get(k) is False for k in ("aws_called","pushed","model_called","quality_verified","runtime_smoke_verified")) and isinstance(p,str) and re.fullmatch(r"/var/lib/jenkins-agent/rag-image-reviews/oci-[A-Za-z0-9_-]+",p); print(p)'
+            ''').trim()
+            env.RAG_OCI_DIR = candidateDir
+          }
+          echo readFile(file: ociFile).trim()
+
+          def planFile = ".ci-rag-review/build-${env.BUILD_NUMBER}-publish-plan.json"
+          def receipt = "/var/lib/jenkins-agent/rag-image-reviews/publish-plan-jenkins-${env.BUILD_NUMBER}.json"
+          withEnv(["RAG_RUN_DIR=${runDir}", "RAG_OCI_DIR=${env.RAG_OCI_DIR}",
+                   "RAG_PLAN_FILE=${planFile}", "RAG_RECEIPT=${receipt}",
+                   "RAG_EXPECTED_COMMIT=${env.CI_SOURCE_COMMIT}"]) {
+            def planValues = sh(returnStdout: true, script: '''
+              set -eu
+              set -C
+              python3 ci/publish-rag-ecr.py --action plan --repo "$PWD" \
+                --run-dir "$RAG_RUN_DIR" --oci-dir "$RAG_OCI_DIR" \
+                --candidate-commit "$RAG_EXPECTED_COMMIT" --main-commit "$RAG_EXPECTED_COMMIT" \
+                --receipt "$RAG_RECEIPT" > "$RAG_PLAN_FILE"
+              RAG_PLAN_FILE="$RAG_PLAN_FILE" RAG_EXPECTED_COMMIT="$RAG_EXPECTED_COMMIT" \
+              python3 -c 'import json,os,re; d=json.load(open(os.environ["RAG_PLAN_FILE"],encoding="utf-8")); sha=d.get("plan_sha256"); tag=d.get("tag"); digest=d.get("registry_digest"); assert d.get("status")=="RAG_PUBLISH_PLAN_READY" and d.get("pushed") is False and d.get("remote_main_freshness_verified") is False and d.get("jenkins_job_success_verified") is False and tag=="rag-"+os.environ["RAG_EXPECTED_COMMIT"][:12] and isinstance(sha,str) and re.fullmatch(r"[a-f0-9]{64}",sha) and isinstance(digest,str) and re.fullmatch(r"sha256:[a-f0-9]{64}",digest) and type(d.get("already_present")) is bool; print("\t".join((sha,tag,digest,str(d["already_present"]).lower())))'
+            ''').trim().tokenize('\t')
+            if (planValues.size() != 4) {
+              error('Không nhận được Plan ECR RAG có đủ SHA/tag/digest; chưa Apply.')
+            }
+            def plannedRaw = readFile(file: planFile).trim()
+            env.RAG_PUBLICATION_RECEIPT = receipt
+            env.RAG_PUBLICATION_SHA = planValues[0]
+            env.RAG_PUBLICATION_TAG = planValues[1]
+            env.RAG_PUBLICATION_DIGEST = planValues[2]
+            env.RAG_PUBLICATION_REVIEW = """Jenkins ci-root-tests #${env.BUILD_NUMBER}
+Commit: ${env.CI_SOURCE_COMMIT}
+Repository: 685623625363.dkr.ecr.ap-southeast-2.amazonaws.com/nt548-g5-rag-api
+Tag: ${env.RAG_PUBLICATION_TAG}
+OCI manifest digest: ${env.RAG_PUBLICATION_DIGEST}
+Plan SHA-256: ${env.RAG_PUBLICATION_SHA}
+Tag đã có cùng digest: ${planValues[3]}
+GitHub main freshness được Plan đánh dấu chưa xác minh độc lập; kiểm tra commit/nhánh trước khi duyệt.
+Các test và scan trước đó đã đạt. Duyệt chỉ cho phép publish candidate ECR; không deploy, đổi ConfigMap/Secret, restore KB hay gọi model/Bedrock.
+Abort hoặc hết hạn trước Apply thì không copy image."""
+            echo plannedRaw
+            echo env.RAG_PUBLICATION_REVIEW
+          }
+        }
+      }
+    }
+
+    stage('Approve RAG ECR publication') {
+      when { expression { params.PUBLISH_RAG_IMAGE } }
+      options { timeout(time: 10, unit: 'MINUTES') }
+      steps {
+        input id: 'rag-ecr-publication', message: env.RAG_PUBLICATION_REVIEW,
+          ok: 'Apply RAG ECR Plan', submitter: 'admin'
+      }
+    }
+
+    stage('Apply RAG ECR publication') {
+      when { expression { params.PUBLISH_RAG_IMAGE } }
+      options { timeout(time: 12, unit: 'MINUTES') }
+      steps {
+        script {
+          // Dừng nếu Pipeline SCM đổi source trong lúc chờ người duyệt.
+          def fresh = checkout scm
+          if (fresh.GIT_COMMIT != env.CI_SOURCE_COMMIT) {
+            error('Source main đã đổi sau Plan; chưa Apply, cần build/Plan mới.')
+          }
+          def applyFile = ".ci-rag-review/build-${env.BUILD_NUMBER}-publish-apply.json"
+          withEnv(["RAG_APPLY_FILE=${applyFile}", "RAG_EXPECTED_DIGEST=${env.RAG_PUBLICATION_DIGEST}",
+                   "RAG_EXPECTED_TAG=${env.RAG_PUBLICATION_TAG}"]) {
+            sh '''
+              set -eu
+              set -C
+              python3 ci/publish-rag-ecr.py --action apply \
+                --receipt "$RAG_PUBLICATION_RECEIPT" --plan-sha "$RAG_PUBLICATION_SHA" > "$RAG_APPLY_FILE"
+              RAG_RESULT_FILE="$RAG_APPLY_FILE" RAG_EXPECTED_DIGEST="$RAG_EXPECTED_DIGEST" \
+              RAG_EXPECTED_TAG="$RAG_EXPECTED_TAG" \
+              python3 -c 'import json,os; d=json.load(open(os.environ["RAG_RESULT_FILE"],encoding="utf-8")); assert d.get("status")=="RAG_ECR_MANIFEST_VERIFIED" and d.get("registry_digest")==os.environ["RAG_EXPECTED_DIGEST"] and d.get("tag")==os.environ["RAG_EXPECTED_TAG"] and d.get("deployed") is False and d.get("model_called") is False and d.get("quality_verified") is False and d.get("runtime_smoke_verified") is False and d.get("release_eligible") is False'
+              cat "$RAG_APPLY_FILE"
+            '''
+          }
+        }
+      }
+    }
+
+    stage('Verify RAG ECR publication') {
+      when { expression { params.PUBLISH_RAG_IMAGE } }
+      options { timeout(time: 3, unit: 'MINUTES') }
+      steps {
+        script {
+          def verifyFile = ".ci-rag-review/build-${env.BUILD_NUMBER}-publish-verify.json"
+          withEnv(["RAG_VERIFY_FILE=${verifyFile}", "RAG_EXPECTED_DIGEST=${env.RAG_PUBLICATION_DIGEST}",
+                   "RAG_EXPECTED_TAG=${env.RAG_PUBLICATION_TAG}",
+                   "RAG_EXPECTED_IMAGE=685623625363.dkr.ecr.ap-southeast-2.amazonaws.com/nt548-g5-rag-api@${env.RAG_PUBLICATION_DIGEST}"]) {
+            sh '''
+              set -eu
+              set -C
+              python3 ci/publish-rag-ecr.py --action verify \
+                --receipt "$RAG_PUBLICATION_RECEIPT" --plan-sha "$RAG_PUBLICATION_SHA" > "$RAG_VERIFY_FILE"
+              RAG_RESULT_FILE="$RAG_VERIFY_FILE" RAG_EXPECTED_DIGEST="$RAG_EXPECTED_DIGEST" \
+              RAG_EXPECTED_TAG="$RAG_EXPECTED_TAG" RAG_EXPECTED_IMAGE="$RAG_EXPECTED_IMAGE" \
+              python3 -c 'import json,os; d=json.load(open(os.environ["RAG_RESULT_FILE"],encoding="utf-8")); assert d.get("status")=="RAG_ECR_MANIFEST_VERIFIED" and d.get("registry_digest")==os.environ["RAG_EXPECTED_DIGEST"] and d.get("tag")==os.environ["RAG_EXPECTED_TAG"] and d.get("image")==os.environ["RAG_EXPECTED_IMAGE"] and d.get("deployed") is False and d.get("model_called") is False and d.get("quality_verified") is False and d.get("runtime_smoke_verified") is False and d.get("release_eligible") is False and d.get("jenkins_job_success_verified") is False'
+              cat "$RAG_VERIFY_FILE"
+            '''
+          }
+        }
       }
     }
   }
