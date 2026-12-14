@@ -32,6 +32,16 @@ class CaptureTests(unittest.TestCase):
             with self.subTest(value=value[:8]), self.assertRaises(ValueError):
                 module.validate_token(value)
 
+    def test_admin_tunnel_requires_its_own_token(self):
+        admin_id = "e38da93d-b9bd-481b-ab04-a16a24a84e9a"
+        with tempfile.TemporaryDirectory() as tmp:
+            destination = Path(tmp) / "private" / "admin-token"
+            with self.assertRaises(ValueError):
+                module.save_token(destination, token(), admin_id)
+            self.assertFalse(destination.exists())
+            module.save_token(destination, token(admin_id), admin_id)
+            self.assertEqual(destination.read_text(), token(admin_id))
+
     def test_extract_only_without_running_command(self):
         value = token()
         self.assertEqual(module.extract_token("docker run image tunnel run --token " + value), value)

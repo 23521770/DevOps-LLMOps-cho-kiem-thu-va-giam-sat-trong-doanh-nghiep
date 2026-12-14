@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Lưu token tunnel Jenkins ở WSL; không in token hoặc truyền qua process args."""
+"""Lưu token Cloudflare Tunnel ở WSL, giữ token ngoài Git."""
+import argparse
 import base64
 import binascii
 import getpass
@@ -9,12 +10,13 @@ import shlex
 from pathlib import Path
 import stat
 import sys
+from uuid import UUID
 
 TUNNEL_ID = "963ed11d-97e2-415e-9b6d-10b031db0363"
 DESTINATION = Path.home() / ".local/share/nt548/cloudflare-tunnel/jenkins-token"
 
 
-def validate_token(token):
+def validate_token(token, expected_tunnel_id=TUNNEL_ID):
     if not token or len(token) > 8192 or any(ch.isspace() for ch in token):
         raise ValueError("Token trống, quá dài hoặc chứa khoảng trắng; chỉ dán token, không dán cả lệnh.")
     try:
@@ -22,8 +24,8 @@ def validate_token(token):
         payload = json.loads(base64.b64decode(raw + b"=" * (-len(raw) % 4), altchars=b"-_", validate=True))
     except (ValueError, UnicodeError, binascii.Error, json.JSONDecodeError):
         raise ValueError("Token không đúng định dạng Cloudflare.") from None
-    if not isinstance(payload, dict) or payload.get("t") != TUNNEL_ID or not isinstance(payload.get("s"), str) or not payload["s"]:
-        raise ValueError("Token không thuộc tunnel Jenkins đã tạo; kiểm tra lại dashboard.")
+    if not isinstance(payload, dict) or payload.get("t") != expected_tunnel_id or not isinstance(payload.get("s"), str) or not payload["s"]:
+        raise ValueError("Token không thuộc tunnel đã chọn; kiểm tra lại dashboard.")
 
 
 def extract_token(value):
@@ -45,8 +47,8 @@ def extract_token(value):
     return parts[index + 1]
 
 
-def save_token(path, token):
-    validate_token(token)
+def save_token(path, token, expected_tunnel_id=TUNNEL_ID):
+    validate_token(token, expected_tunnel_id)
     directory = path.parent
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     info = directory.lstat()
@@ -66,11 +68,18 @@ def save_token(path, token):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--admin-tunnel-id", type=UUID, help="ID riêng của tunnel nt548-admin-ui")
+    args = parser.parse_args()
+    expected_tunnel_id = str(args.admin_tunnel_id) if args.admin_tunnel_id else TUNNEL_ID
+    if args.admin_tunnel_id and expected_tunnel_id == TUNNEL_ID:
+        parser.error("Tunnel quản trị cần ID khác tunnel webhook.")
+    destination = DESTINATION.with_name("admin-ui-token") if args.admin_tunnel_id else DESTINATION
     if not sys.stdin.isatty():
         raise ValueError("Cần chạy trực tiếp trên terminal WSL.")
     token = extract_token(getpass.getpass("Dán lệnh Docker hoặc tunnel token (không hiện): "))
-    save_token(DESTINATION, token)
-    print(json.dumps({"status": "TUNNEL_TOKEN_SAVED_LOCAL", "path": str(DESTINATION),
+    save_token(destination, token, expected_tunnel_id)
+    print(json.dumps({"status": "TUNNEL_TOKEN_SAVED_LOCAL", "path": str(destination),
                       "cloudflare_connected": False, "kubernetes_changed": False}))
 
 

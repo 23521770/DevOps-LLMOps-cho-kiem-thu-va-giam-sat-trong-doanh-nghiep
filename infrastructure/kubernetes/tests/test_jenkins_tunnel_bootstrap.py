@@ -22,12 +22,13 @@ bootstrap = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(bootstrap)
 
 
-def make_bundle(published=True):
-    files = {name: (ROOT / name).read_text(encoding="utf-8").replace("\r\n", "\n") for name in bootstrap.FILES}
+def make_bundle(published=True, target="webhook"):
+    tunnel = bootstrap.TUNNELS[target]
+    files = {name: (ROOT / name).read_text(encoding="utf-8").replace("\r\n", "\n") for name in tunnel.files}
     helper_sha = bootstrap.digest(files[bootstrap.SCRIPT + "manage_jenkins_tunnel_bootstrap.py"])
     common_sha = bootstrap.digest(files[bootstrap.SCRIPT + "manage_ebs_csi_bootstrap.py"])
     return {
-        "docs": [yaml.safe_load(files[name]) for name in bootstrap.BOOT],
+        "docs": [yaml.safe_load(files[name]) for name in tunnel.bootstrap_files],
         "files": files,
         "revision": "c" * 40,
         "published": published,
@@ -47,6 +48,7 @@ class FakeKube:
         self.write_fails = None
         self.cluster_uid = bootstrap.CLUSTER_UID
         self.missing_tunnel_secret = False
+        self.configmaps = []
 
     def __call__(self, args, payload=None):
         self.calls.append((args, copy.deepcopy(payload)))
@@ -60,7 +62,7 @@ class FakeKube:
         if args[:3] == ["get", "namespace", "jenkins"]:
             return "namespace/jenkins"
         if args[:4] in (["-n", "argocd", "get", "secret"], ["-n", "jenkins", "get", "secret"]):
-            if args[:5] == ["-n", "jenkins", "get", "secret", "jenkins-webhook-tunnel-token"] and self.missing_tunnel_secret:
+            if args[1] == "jenkins" and self.missing_tunnel_secret:
                 raise ValueError("fixture secret not found")
             return "secret/metadata-only"
         if args[:3] == ["get", "crd", "appprojects.argoproj.io"]:
@@ -71,7 +73,7 @@ class FakeKube:
             return json.dumps(value) if value else ""
         if "configmap" in args and "-o" in args and "name" in args:
             if args[:4] == ["-n", "jenkins", "get", "configmap"]:
-                return ""
+                return "\n".join(self.configmaps)
         if "--ignore-not-found=true" in args and "-o" in args and "name" in args:
             identity = args[3] + "/" + args[4]
             return identity if identity in self.collisions else ""
@@ -104,6 +106,7 @@ class JenkinsTunnelBootstrapTests(unittest.TestCase):
         self.assertIn("manage_jenkins_tunnel_bootstrap.py", playbook)
         self.assertIn("tunnel_bootstrap_action", playbook)
         self.assertIn("--expected-source-sha", playbook)
+        self.assertEqual(playbook.count("- --target"), 2)
         self.assertNotIn("argocd app sync", playbook)
         self.assertNotIn("--prune", playbook)
         self.assertNotIn("--force-conflicts", playbook)
@@ -151,6 +154,29 @@ class JenkinsTunnelBootstrapTests(unittest.TestCase):
         self.assertFalse(result["secret_value_read"])
         self.assertEqual(result["unpublished_paths"], [bootstrap.PLAYBOOK])
         self.assertEqual(kube.writes(), [])
+
+    def test_admin_target_applies_only_admin_objects_and_requires_its_own_secret(self):
+        bundle, kube = make_bundle(target="admin-ui"), FakeKube()
+        hashes = self._hashes(bundle)
+        kube.configmaps.append("configmap/jenkins-webhook-origin-ca-123")
+        plan = bootstrap.operate("plan", bundle, *hashes, run=kube, target="admin-ui")
+        self.assertIn((["-n", "jenkins", "get", "secret", "nt548-admin-ui-tunnel-token", "-o", "name"], None), kube.calls)
+        self.assertNotIn((["-n", "jenkins", "get", "secret", "jenkins-webhook-tunnel-token", "-o", "name"], None), kube.calls)
+        self.assertEqual(kube.writes(), [])
+        with self.assertRaisesRegex(ValueError, "Bundle source"):
+            self.apply(bundle, kube, plan)
+        kube.configmaps.append("configmap/admin-ui-origin-ca-456")
+        with self.assertRaisesRegex(ValueError, "ConfigMap CA connector"):
+            bootstrap.operate("plan", bundle, *hashes, run=kube, target="admin-ui")
+        kube.configmaps.pop()
+        result = bootstrap.operate(
+            "apply", bundle, *hashes, run=kube, target="admin-ui",
+            expected_source=plan["source_sha256"], expected_state=plan["cluster_state_sha256"],
+        )
+        self.assertEqual(result["applied"], ["AppProject/nt548-admin-ui-tunnel", "Application/admin-ui-tunnel"])
+        self.assertFalse(result["sync_requested"])
+        verified = bootstrap.operate("verify", bundle, *hashes, run=kube, target="admin-ui")
+        self.assertEqual(verified["status"], "JENKINS_TUNNEL_BOOTSTRAP_VERIFIED")
 
     def test_unpublished_bundle_cannot_apply_or_verify(self):
         payload, kube = make_bundle(False), FakeKube()
