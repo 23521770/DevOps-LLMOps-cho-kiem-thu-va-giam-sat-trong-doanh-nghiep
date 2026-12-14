@@ -477,7 +477,7 @@ Exit 0 là `RAG_ECR_READ_ONLY_PLAN`, exit 1 là lỗi cần đối soát. Chạy
 
 **Owner:** Vân/Lân; Phúc review/vận hành, Phú review runtime/KB. [CLI RAG](../../ci/publish-rag-ecr.py) dùng engine upload/đối soát của [publisher frontend](../../ci/publish-frontend-ecr.py), nhưng bắt buộc verifier/Plan RAG ở mục 9.11 và OCI reference `rag`. Loại image được giữ trong inputs/binding/Plan hash; CLI frontend không nhận receipt RAG và ngược lại. Frontend giữ schema/giá trị mặc định cũ.
 
-Đây là source chuẩn bị publish; nghiệm thu thật xem [CI-02](../../docs/evidence/README.md). Chưa có stage publish RAG trong Jenkins. Người vận hành phải xác nhận riêng build candidate Jenkins SUCCESS và main GitHub mới nhất; source đang chạy phải là checkout main sạch đã review. Candidate có thể là commit main cũ khi toàn bộ context RAG không đổi. Không rebuild rồi coi là cùng artifact.
+Đây là source chuẩn bị publish; nghiệm thu thật xem [CI-02](../../docs/evidence/README.md). Với CLI thủ công, người vận hành xác nhận build Jenkins SUCCESS riêng. Stage Jenkins mới ở phần dưới dùng cùng artifact trong một job, vì vậy job vẫn đang chạy lúc hiển thị Plan và chờ duyệt. Plan không xác minh độc lập GitHub main mới nhất; người duyệt đối chiếu commit/nhánh trước Apply. Source phải là checkout main sạch đã review; không rebuild rồi coi là cùng artifact.
 
 Sau khi verifier/OCI đạt, từ root checkout Linux trên agent, bằng user `jenkins`, thay path/SHA mẫu theo lượt review:
 
@@ -506,6 +506,15 @@ Apply revalidate toàn binding trước copy và sau copy, dùng CI instance rol
 
 `RAG_ECR_MANIFEST_VERIFIED` xác nhận tag/byte manifest OCI trong ECR, không xác nhận chất lượng, KB hoặc deployment. Cờ `jenkins_job_success_verified`, `quality_verified`, `runtime_smoke_verified`, `release_eligible` giữ false; operator xác minh job riêng, promotion vẫn cần evidence đúng image/KB/dataset. Exit 0 là thao tác hiện tại đạt, exit 1 là lỗi cần đối soát. Fixtures: `python3 -m unittest discover -s ci/tests -p 'test_publish_rag_ecr.py' -v`.
 
+### Publish RAG có duyệt trong Jenkins
+
+PUBLISH_RAG_IMAGE mặc định là false. Để tạo và publish một candidate mới, chạy job ci-root-tests trên main với BUILD_RAG_IMAGE=true và PUBLISH_RAG_IMAGE=true; để chạy riêng RAG, giữ PUBLISH_FRONTEND=false. Pipeline từ chối publish nếu thiếu build cùng lượt, sai job/nhánh, build/scan không PASS, source đổi hoặc artifact không thuộc thư mục run của RAG trên agent.
+
+Sau toàn bộ test và scan, Jenkins dùng chính artifact vừa tạo, kiểm source/report, đổi sang OCI và lập receipt Plan ngoài checkout. Stage Plan chỉ đọc ECR. Màn hình duyệt hiển thị commit, tag, OCI manifest digest, Plan SHA-256 và việc tag đã có cùng digest hay chưa. Plan cũng ghi rõ GitHub main freshness chưa được xác minh độc lập; người duyệt cần đối chiếu commit/nhánh trước khi bấm Apply RAG ECR Plan.
+
+Chỉ sau khi tài khoản admin duyệt, Jenkins mới gọi Apply; tiếp theo Verify phải xác nhận tag trỏ đúng manifest digest. Abort/timeout trước Apply không copy image. Nếu Apply lỗi hoặc timeout, không bấm rerun mù; đối chiếu registry/receipt rồi chạy Verify theo đúng Plan. Kết quả Plan/Apply/Verify được archive cùng build. Việc này chỉ publish candidate vào ECR dùng chung, không triển khai Argo/Kubernetes, sửa ConfigMap/Secret, restore KB, gọi Bedrock hay đánh dấu quality_verified/release_eligible.
+
+Đây mới là source trong nhánh review. Chỉ coi stage hoạt động sau khi merge source, chạy một Jenkins build thật trên main và thấy Verify đạt. Lượt chạy đã có trước thay đổi này không thể nghiệm thu publisher mới.
 ### Token và connector Cloudflare Tunnel Jenkins
 
 Tunnel quản lý từ dashboard có ID `963ed11d-97e2-415e-9b6d-10b031db0363`. Trong WSL, chạy `python3 infrastructure/jenkins/scripts/capture-cloudflare-tunnel-token.py` rồi dán tunnel token hoặc nguyên lệnh Docker được Cloudflare cung cấp khi được hỏi; script chỉ trích token, không chạy lệnh. Script kiểm tra ID tunnel, ghi file riêng 0600 ngoài Git và không ghi đè file cũ. Exit 0 chỉ chứng minh file local được lưu, không chứng minh token hợp lệ ở Cloudflare, connector đã kết nối hay webhook công khai. Token này khác secret ký webhook GitHub. Khi cần xoay token phải kiểm và xử lý file cũ trước; không gửi token hoặc file vào chat.
