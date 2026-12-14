@@ -9,27 +9,17 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from typing import NamedTuple
 
 import yaml
 import manage_ebs_csi_bootstrap as common
 
-APP = "jenkins-webhook-tunnel"
-PROJECT = "nt548-jenkins-webhook-tunnel"
 NAMESPACE = "jenkins"
 CLUSTER_UID = "c1c0d4ed-b339-4705-acbc-cbc2993a07c6"
-BOOT = (
-    "gitops/bootstrap/jenkins-webhook-tunnel-project.yaml",
-    "gitops/bootstrap/jenkins-webhook-tunnel-application.yaml",
-)
-APP_FILES = (
-    "gitops/platform/jenkins-webhook-tunnel/deployment.yaml",
-    "gitops/platform/jenkins-webhook-tunnel/kustomization.yaml",
-    "gitops/platform/jenkins-webhook-tunnel/jenkins-origin-ca.crt",
-)
 SCRIPT = "infrastructure/kubernetes/ansible/scripts/"
 PLAYBOOK = "infrastructure/kubernetes/ansible/playbooks/91-bootstrap-jenkins-tunnel-application.yml"
 TEST = "infrastructure/kubernetes/tests/test_jenkins_tunnel_bootstrap.py"
-FILES = BOOT + APP_FILES + (
+COMMON_FILES = (
     SCRIPT + "manage_jenkins_tunnel_bootstrap.py",
     SCRIPT + "manage_ebs_csi_bootstrap.py",
     PLAYBOOK,
@@ -37,11 +27,56 @@ FILES = BOOT + APP_FILES + (
 )
 
 
+class Tunnel(NamedTuple):
+    application: str
+    description: str
+    secret: str
+    ca_configmap: str
+    certificates: tuple
+
+    @property
+    def project(self):
+        return "nt548-" + self.application
+
+    @property
+    def platform_path(self):
+        return "gitops/platform/" + self.application
+
+    @property
+    def bootstrap_files(self):
+        prefix = "gitops/bootstrap/" + self.application
+        return (prefix + "-project.yaml", prefix + "-application.yaml")
+
+    @property
+    def files(self):
+        platform_files = ("deployment.yaml", "kustomization.yaml", *self.certificates)
+        return self.bootstrap_files + tuple(self.platform_path + "/" + name for name in platform_files) + COMMON_FILES
+
+
+TUNNELS = {
+    "webhook": Tunnel(
+        "jenkins-webhook-tunnel",
+        "Connector Cloudflare Tunnel chi danh cho webhook Jenkins",
+        "jenkins-webhook-tunnel-token",
+        "jenkins-webhook-origin-ca",
+        ("jenkins-origin-ca.crt",),
+    ),
+    "admin-ui": Tunnel(
+        "admin-ui-tunnel",
+        "Connector Cloudflare cho giao diện quản trị Jenkins và Argo CD",
+        "nt548-admin-ui-tunnel-token",
+        "admin-ui-origin-ca",
+        ("jenkins-origin-ca.crt", "argocd-origin-ca.crt"),
+    ),
+}
+
+
 def digest(value):
     return hashlib.sha256(value.replace("\r\n", "\n").encode()).hexdigest()
 
 
-def prepare(root, helper_sha, common_sha):
+def prepare(root, helper_sha, common_sha, target="webhook"):
+    tunnel = TUNNELS[target]
     git = common.git_reader(root)
     common.require(git("remote", "get-url", "origin").strip() in (common.REPO, common.HTTPS_REPO), "Sai repo Git.")
     remote = git("ls-remote", "origin", "refs/heads/main").split()
@@ -50,7 +85,7 @@ def prepare(root, helper_sha, common_sha):
     if git("cat-file", "-e", revision + "^{commit}", allow_missing=True) is None:
         git("fetch", "--no-tags", "origin", revision)
     files = {}
-    for name in FILES:
+    for name in tunnel.files:
         path = root / name
         common.require(path.is_file() and not path.is_symlink(), "Thiếu source hoặc symlink: " + name)
         files[name] = path.read_text(encoding="utf-8").replace("\r\n", "\n")
@@ -58,7 +93,7 @@ def prepare(root, helper_sha, common_sha):
     common.require(digest(files[SCRIPT + "manage_ebs_csi_bootstrap.py"]) == common_sha, "Helper chung local sai SHA.")
     missing = [name for name, content in files.items() if git("show", revision + ":" + name, allow_missing=True) != content]
     return {
-        "docs": [yaml.safe_load(files[name]) for name in BOOT],
+        "docs": [yaml.safe_load(files[name]) for name in tunnel.bootstrap_files],
         "files": files,
         "revision": revision,
         "published": not missing,
@@ -69,19 +104,19 @@ def prepare(root, helper_sha, common_sha):
     }
 
 
-def validate(bundle, helper_sha, common_sha):
+def validate(bundle, helper_sha, common_sha, tunnel):
     common.require(set(bundle) == {"docs", "files", "revision", "published", "missing", "helper_sha", "common_sha", "source_sha"}, "Bundle sai schema.")
     common.require(bundle["helper_sha"] == helper_sha and bundle["common_sha"] == common_sha, "Helper khác SHA.")
     common.require(all(re.fullmatch(r"[a-f0-9]{64}", value or "") for value in (helper_sha, common_sha, bundle["source_sha"])), "Hash source sai.")
     files = bundle["files"]
-    common.require(set(files) == set(FILES) and bundle["source_sha"] == common.checksum({"files": files, "helper_sha": helper_sha, "common_sha": common_sha}), "Bundle source bị đổi.")
+    common.require(set(files) == set(tunnel.files) and bundle["source_sha"] == common.checksum({"files": files, "helper_sha": helper_sha, "common_sha": common_sha}), "Bundle source bị đổi.")
     common.require(re.fullmatch(r"[a-f0-9]{40}", bundle["revision"] or "") and type(bundle["published"]) is bool
-                   and isinstance(bundle["missing"], list) and all(name in FILES for name in bundle["missing"])
+                   and isinstance(bundle["missing"], list) and all(name in tunnel.files for name in bundle["missing"])
                    and len(set(bundle["missing"])) == len(bundle["missing"])
                    and bundle["published"] == (bundle["missing"] == []), "Revision/publish không nhất quán.")
-    common.require([yaml.safe_load(files[name]) for name in BOOT] == bundle["docs"], "Manifest trong bundle không khớp file.")
+    common.require([yaml.safe_load(files[name]) for name in tunnel.bootstrap_files] == bundle["docs"], "Manifest trong bundle không khớp file.")
     project, app = bundle["docs"]
-    common.require([common.identity(project), common.identity(app)] == ["AppProject/" + PROJECT, "Application/" + APP], "Sai hai object bootstrap.")
+    common.require([common.identity(project), common.identity(app)] == ["AppProject/" + tunnel.project, "Application/" + tunnel.application], "Sai hai object bootstrap.")
     for obj in (project, app):
         metadata = obj["metadata"]
         common.require(obj["apiVersion"] == "argoproj.io/v1alpha1" and metadata.get("namespace") == "argocd", "Sai API hoặc namespace.")
@@ -89,15 +124,15 @@ def validate(bundle, helper_sha, common_sha):
     repo = common.REPO
     destination = {"server": "https://kubernetes.default.svc", "namespace": NAMESPACE}
     project_spec = {
-        "description": "Connector Cloudflare Tunnel chi danh cho webhook Jenkins",
+        "description": tunnel.description,
         "sourceRepos": [repo],
         "destinations": [destination],
         "clusterResourceWhitelist": [],
         "namespaceResourceWhitelist": [{"group": "", "kind": "ConfigMap"}, {"group": "apps", "kind": "Deployment"}],
     }
     app_spec = {
-        "project": PROJECT,
-        "source": {"repoURL": repo, "targetRevision": "main", "path": "gitops/platform/jenkins-webhook-tunnel"},
+        "project": tunnel.project,
+        "source": {"repoURL": repo, "targetRevision": "main", "path": tunnel.platform_path},
         "destination": destination,
         "syncPolicy": {"syncOptions": ["FailOnSharedResource=true"]},
     }
@@ -106,7 +141,7 @@ def validate(bundle, helper_sha, common_sha):
     return bundle["docs"]
 
 
-def prerequisites(run):
+def prerequisites(run, tunnel):
     common.require(run(["get", "--raw=/readyz"]).strip() == "ok", "Kubernetes API chưa sẵn sàng.")
     ns = json.loads(run(["get", "namespace", "kube-system", "-o", "json"]))
     common.require(ns["metadata"].get("uid") == CLUSTER_UID, "Sai cluster Sydney.")
@@ -117,26 +152,27 @@ def prerequisites(run):
         for node in nodes), "Cần đúng ba node Ready.")
     common.require(run(["get", "namespace", NAMESPACE, "-o", "name"]).strip() == "namespace/" + NAMESPACE, "Namespace jenkins chưa có.")
     run(["-n", "argocd", "get", "secret", "repo-nt548-github", "-o", "name"])
-    run(["-n", NAMESPACE, "get", "secret", "jenkins-webhook-tunnel-token", "-o", "name"])
+    run(["-n", NAMESPACE, "get", "secret", tunnel.secret, "-o", "name"])
     crd = json.loads(run(["get", "crd", "appprojects.argoproj.io", "-o", "json"]))
     schema = next(item for item in crd["spec"]["versions"] if item["name"] == "v1alpha1")["schema"]["openAPIV3Schema"]["properties"]["spec"]["properties"]
     common.require(schema["namespaceResourceWhitelist"]["items"]["properties"]["kind"].get("type") == "string", "Argo CRD thiếu namespace whitelist.")
 
 
-def operate(action, bundle, helper_sha, common_sha, run=common.kubectl, expected_source="", expected_state=""):
+def operate(action, bundle, helper_sha, common_sha, run=common.kubectl, expected_source="", expected_state="", target="webhook"):
     common.require(action in ("plan", "apply", "verify"), "Sai action.")
-    docs = validate(bundle, helper_sha, common_sha)
+    tunnel = TUNNELS[target]
+    docs = validate(bundle, helper_sha, common_sha, tunnel)
     if action != "plan":
         common.require(bundle["published"], "Source chưa khớp origin/main; chưa Apply/Verify.")
-    prerequisites(run)
+    prerequisites(run, tunnel)
     states = [common.get_object(run, obj) for obj in docs]
     for state in states:
         common.owned(state)
     if states[1] is None:
-        for kind, name in (("deployment", APP), ("serviceaccount", APP), ("role", APP), ("rolebinding", APP), ("networkpolicy", APP)):
-            common.require(not run(["-n", NAMESPACE, "get", kind, name, "--ignore-not-found=true", "-o", "name"]).strip(), "Connector object đã có trước Application; đối soát owner.")
+        for kind in ("deployment", "serviceaccount", "role", "rolebinding", "networkpolicy"):
+            common.require(not run(["-n", NAMESPACE, "get", kind, tunnel.application, "--ignore-not-found=true", "-o", "name"]).strip(), "Connector object đã có trước Application; đối soát owner.")
         configs = run(["-n", NAMESPACE, "get", "configmap", "-o", "name"]).splitlines()
-        common.require(not any(line.startswith("configmap/jenkins-webhook-origin-ca-") for line in configs), "ConfigMap CA connector đã có trước Application; đối soát owner.")
+        common.require(not any(line.startswith(f"configmap/{tunnel.ca_configmap}-") or line == f"configmap/{tunnel.ca_configmap}" for line in configs), "ConfigMap CA connector đã có trước Application; đối soát owner.")
     state_sha = common.state_hash(states)
     operations = [{"object": common.identity(desired), "operation": "CREATE" if current is None else "NO_CHANGE" if current["spec"] == desired["spec"] else "UPDATE"} for desired, current in zip(docs, states)]
     result = {
@@ -189,6 +225,7 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prepare", action="store_true")
+    parser.add_argument("--target", choices=TUNNELS, default="webhook")
     parser.add_argument("--action", choices=("plan", "apply", "verify"), default="plan")
     parser.add_argument("--expected-source-sha", default="")
     parser.add_argument("--expected-state-sha", default="")
@@ -197,11 +234,11 @@ def main():
     common_sha = globals().get("_common_helper_sha") or digest(Path(common.__file__).read_text(encoding="utf-8"))
     try:
         if args.prepare:
-            result = prepare(Path(__file__).resolve().parents[4], helper_sha, common_sha)
+            result = prepare(Path(__file__).resolve().parents[4], helper_sha, common_sha, target=args.target)
         else:
             common.require(os.geteuid() == 0, "Remote helper cần Ansible become trên control plane.")
             result = operate(args.action, json.load(sys.stdin), helper_sha, common_sha,
-                             expected_source=args.expected_source_sha, expected_state=args.expected_state_sha)
+                             expected_source=args.expected_source_sha, expected_state=args.expected_state_sha, target=args.target)
         print(json.dumps(result, ensure_ascii=False))
         return int(result.get("status") == "PARTIAL_APPLY_REVIEW_REQUIRED")
     except (ValueError, OSError, KeyError, TypeError, StopIteration, yaml.YAMLError, subprocess.SubprocessError) as error:

@@ -9,6 +9,7 @@
   any_errors_fatal: true
   vars:
     tunnel_bootstrap_action: plan
+    tunnel_bootstrap_target: webhook
     tunnel_bootstrap_expected_source_sha: ''
     tunnel_bootstrap_expected_state_sha: ''
     tunnel_bootstrap_helper: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/manage_jenkins_tunnel_bootstrap.py', rstrip=False) }}"
@@ -20,6 +21,7 @@
           - not ansible_check_mode
           - groups['control_plane'] | length == 1
           - tunnel_bootstrap_action in ['plan', 'apply', 'verify']
+          - tunnel_bootstrap_target in ['webhook', 'admin-ui']
           - tunnel_bootstrap_action != 'apply' or tunnel_bootstrap_expected_source_sha is match('^[a-f0-9]{64}$')
           - tunnel_bootstrap_action != 'apply' or tunnel_bootstrap_expected_state_sha is match('^[a-f0-9]{64}$')
         quiet: true
@@ -30,6 +32,8 @@
           - '{{ ansible_playbook_python }}'
           - '{{ playbook_dir }}/../scripts/manage_jenkins_tunnel_bootstrap.py'
           - --prepare
+          - --target
+          - '{{ tunnel_bootstrap_target }}'
       delegate_to: localhost
       become: false
       changed_when: false
@@ -57,6 +61,8 @@
             sys.modules['manage_ebs_csi_bootstrap'] = common
             sha = lambda value: hashlib.sha256(value.replace('\r\n', '\n').encode()).hexdigest()
             exec(sources['helper'], {'__name__': '__main__', '__file__': '/tmp/manage_jenkins_tunnel_bootstrap.py', '_tunnel_helper_sha': sha(sources['helper']), '_common_helper_sha': sha(sources['common'])})
+          - --target
+          - '{{ tunnel_bootstrap_target }}'
           - --action
           - '{{ tunnel_bootstrap_action }}'
           - --expected-source-sha
