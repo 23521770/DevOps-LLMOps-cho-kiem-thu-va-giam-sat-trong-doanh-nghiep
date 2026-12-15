@@ -200,6 +200,35 @@ class GitOpsTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             call('sync', 'plan', bundle, runner)
 
+    def test_active_baseline_allows_reviewed_image_update_and_rejects_drift(self):
+        resources, _ = render_fixture()
+        config = next(x for x in resources if x['kind'] == 'ConfigMap' and x['metadata']['name'].startswith('rag-config-'))
+        deployment = next(x for x in resources if x['kind'] == 'Deployment')
+        new_release = 'candidate-' + 'a' * 12
+        new_image = m.candidate.IMAGE.split('@')[0] + '@sha256:' + 'a' * 64
+        config['data']['RELEASE_ID'] = new_release
+        desired_pod = deployment['spec']['template']['spec']
+        desired_pod['initContainers'][0]['image'] = new_image
+        desired_pod['containers'][0]['image'] = new_image
+        previous = copy.deepcopy(config)
+        previous['metadata']['name'] = m.candidate.ACTIVE_BASELINE_CONFIG
+        previous['data'] = copy.deepcopy(m.BASELINE_CONFIGS[m.candidate.ACTIVE_BASELINE_CONFIG])
+        live = copy.deepcopy(deployment)
+        live['metadata']['generation'] = 1
+        live['status'] = {'observedGeneration': 1, 'readyReplicas': 1, 'updatedReplicas': 1}
+        pod = live['spec']['template']['spec']
+        pod['initContainers'][0]['image'] = m.candidate.ACTIVE_BASELINE_IMAGE
+        pod['containers'][0].update(image=m.candidate.ACTIVE_BASELINE_IMAGE,
+            envFrom=[{'configMapRef': {'name': m.candidate.ACTIVE_BASELINE_CONFIG}}])
+        objects = [None if x is config else live if x is deployment else copy.deepcopy(x) for x in resources]
+        with patch.object(m.candidate, 'RELEASE_ID', new_release):
+            self.assertTrue(m.check_workloads(objects, resources, previous))
+            pod['initContainers'][0]['image'] = new_image
+            with self.assertRaises(ValueError): m.check_workloads(objects, resources, previous)
+            pod['initContainers'][0]['image'] = m.candidate.ACTIVE_BASELINE_IMAGE
+            previous['data']['QDRANT_URL'] = 'http://wrong:6333'
+            with self.assertRaises(ValueError): m.check_workloads(objects, resources, previous)
+
     def test_budget_image_update_only_changes_reviewed_resources(self):
         runner, bundle = Fake(), fixture(); bootstrap(runner, bundle); old = budget_previous_workloads(runner, bundle)
         plan = call('sync', 'plan', bundle, runner)

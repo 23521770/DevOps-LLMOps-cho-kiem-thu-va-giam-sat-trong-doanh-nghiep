@@ -238,3 +238,20 @@ Kết quả: đạt/chưa đạt | giới hạn: ... | bước tiếp: ...
   scan 14/12/2026 16:13 UTC, 0 HIGH/CRITICAL, corpus/dependencies khớp manifest.
   Không kiểm main mới nhất, KB trên cluster, quality hoặc runtime trong lượt này;
   chưa tự động chạy trong Jenkins hoặc tạo PR GitOps.
+
+- 15/12/2026 — Đọc Deployment RAG thật: `rag-config-5h77fgmhk2` và digest
+  `sha256:b3d94ffc87d7e3b0c8caa07615499e339387e8fd6a76ec4a682b853aee88a3aa`.
+  Bổ sung guard baseline và Plan diff cho candidate tương lai; 55 fixture liên
+  quan đạt, trong đó candidate hiện tại trả no-op trên fixture và drift bị chặn.
+  Chưa chạy Plan hoàn chỉnh trên main, chưa tích hợp job Jenkins hoặc tạo PR GitOps.
+
+- 15/12/2026 — Repo gốc private có `allow_forking=true`; GitHub báo main
+  `protected=false`. Đã tạo fork private
+  `phandinhphuc1234/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep`
+  từ đúng repo gốc. Runner tạo PR thử bằng GitHub giả; chưa có token thật,
+  PR promotion thật hoặc job Jenkins tích hợp. CI agent hiện không có AWS CLI/kubectl.
+
+- 15/12/2026 — Cố định PyYAML `6.0.3` cho test CI; venv mới chạy 11 test
+  liên quan thành công. Checkout Windows/WSL bị CRLF làm sai hash fixture,
+  thêm thuộc tính LF cho hai fixture RAG; sau đó chạy nhóm `test_*rag*.py`:
+  68 test đạt. Chưa chạy Jenkins thật trên commit mới.

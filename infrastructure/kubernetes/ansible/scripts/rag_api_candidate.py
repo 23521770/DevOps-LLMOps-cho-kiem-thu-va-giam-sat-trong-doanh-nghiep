@@ -27,6 +27,10 @@ RECENT_BASELINE_IMAGE = IMAGE.split('@')[0] + '@sha256:f9feadcc24322c150dd87a535
 RECENT_BASELINE_RELEASE_ID = 'candidate-67d561136b5b'
 RELEASE_ID = 'candidate-' + REVISION[:12]
 PREVIOUS_RELEASE_ID = 'candidate-9f7143694ff1'
+# Baseline đã quan sát trong cluster; phải cập nhật khi review một release mới.
+ACTIVE_BASELINE_CONFIG = 'rag-config-5h77fgmhk2'
+ACTIVE_BASELINE_RELEASE_ID = 'candidate-21c16ae2fa37'
+ACTIVE_BASELINE_IMAGE = IMAGE.split('@')[0] + '@sha256:b3d94ffc87d7e3b0c8caa07615499e339387e8fd6a76ec4a682b853aee88a3aa'
 
 
 @dataclass(frozen=True)

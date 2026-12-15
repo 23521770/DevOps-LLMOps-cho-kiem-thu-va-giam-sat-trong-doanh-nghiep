@@ -644,3 +644,59 @@ khớp manifest KB **của checkout đang chạy**. Exit 1 khi sai hoặc thiế
 được vì chỉ đọc. Không sửa Git/cluster, publish hay gọi model. Chưa xác nhận
 checkout bằng main hiện tại, KB thực trên cluster, quality hoặc runtime; chưa
 tạo PR promotion. Identity candidate mặc định của playbook vẫn được ghim như cũ.
+
+### Plan diff cập nhật image RAG dev
+
+Owner Vân; Phúc review. Sau khi công cụ ở mục trước và phần Plan này được merge
+vào main, dùng checkout main sạch, tunnel Jenkins tin cậy, evidence của đúng
+build và kubectl để render Kustomize. Ví dụ trên WSL:
+
+```bash
+python3 ci/plan-rag-dev-gitops.py --build 32 \
+  --jenkins-ca "$HOME/.local/share/nt548/jenkins/cert.pem" \
+  --password-file "$HOME/.local/share/nt548/jenkins/admin-password" \
+  --evidence-dir "$HOME/.local/share/nt548/rag-ci32-evidence-20261215" \
+  --aws-cli '/mnt/c/Program Files/Amazon/AWSCLIV2/aws.exe' \
+  --aws-profile nt548-new \
+  --aws-ca '/mnt/c/Users/MSi/AppData/Local/nt548-aws-ca-bundle.pem' \
+  --kubectl '/mnt/c/Program Files/Docker/Docker/resources/bin/kubectl.exe'
+```
+
+Thay inputs theo build; lệnh **chỉ lập Plan**. Nó đọc remote main, yêu cầu
+checkout sạch đúng main, candidate thuộc lịch sử main và context RAG chưa đổi,
+đối chiếu Jenkins/ECR/scan/KB, render Kustomize rồi trả diff và hash. Nếu image
+đã là hiện tại thì trả `RAG_DEV_GITOPS_ALREADY_CURRENT`. Exit 1 khi điều kiện
+không đạt. Có thể chạy lại; không ghi Git, tạo PR, Sync, thay Secret hay gọi
+Bedrock. Plan không phải bằng chứng quality/runtime và chưa là saved plan Apply.
+
+Guard bổ sung chỉ nhận baseline ConfigMap, image, release đã ghim, Secret đã nối,
+ledger đã mount và Deployment Ready; drift bị chặn. Mỗi PR release mới cần cập
+nhật đúng các pin baseline theo bản đã review. Việc tự tạo PR và chạy Plan trong
+Jenkins vẫn chưa tích hợp hay được xác minh.
+
+### Tạo PR GitOps dev qua fork riêng
+
+Runner `ci/publish-rag-dev-gitops-pr.py` dùng cùng inputs như lệnh Plan ở mục
+trên, thêm `--action plan`. Plan trả `plan_sha256` và diff; nếu candidate đã
+đang dùng, nó trả no-op. Sau review, `--action apply --plan-sha <SHA>` tự
+kiểm lại Jenkins, ECR, scan, KB và main rồi mới tạo branch/commit trên fork
+private `phandinhphuc1234/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep`
+và PR nháp về repo gốc. Không merge hoặc Sync. Nếu main thay đổi, Plan hết
+điều kiện; lập lại. Nếu lỗi/timeout sau Apply, đối soát branch và PR trước khi
+thử lại; runner không ghi đè branch hoặc tự xóa.
+
+Apply yêu cầu **hai token riêng**: token fork chỉ có Contents write trên fork;
+token repo gốc có Contents read và Pull requests write, **không** cấp Contents
+write trên repo gốc. Khi chạy tương tác WSL, runner hỏi qua prompt ẩn; khi
+Jenkins chạy, cần credential được cấu hình riêng và inject vào biến
+`NT548_GITHUB_FORK_TOKEN` và `NT548_GITHUB_PR_TOKEN`. Không đưa token vào
+Git, lệnh, log hay chat. Không gọi Apply nếu chưa có cơ chế bảo vệ credential
+trên trusted job/agent. Main gốc hiện chưa protected; cách tách quyền này giảm
+quyền ghi trực tiếp của token mở PR. Fork phải chứa commit main đã chọn; nếu
+không có, đồng bộ fork và lập Plan mới.
+
+Đây mới là source và fixture GitHub giả; **chưa** tạo PR promotion thật, chưa
+cài job Jenkins, chưa cấp token. CI agent hiện chưa có AWS CLI hoặc kubectl;
+cần chuẩn bị toolchain và chứng minh cách lấy evidence an toàn trước khi bật job.
+Jenkins hiện dùng `loggedInUsersCanDoAnything`; không tạo account đăng nhập giả
+định là read-only khi chưa thay chiến lược phân quyền.

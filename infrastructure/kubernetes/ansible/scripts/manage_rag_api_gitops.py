@@ -30,7 +30,8 @@ BASELINE_CONFIGS = {
     'rag-config-7gcfb2hb2b': preview.expected_config(previous=True),
     'rag-config-m5d4828dhk': dict(preview.expected_config(previous=True), RELEASE_ID=candidate.BUDGET_BASELINE_RELEASE_ID),
     'rag-config-47mfkdcg9b': dict(preview.expected_config(), RELEASE_ID=candidate.BUDGET_BASELINE_RELEASE_ID),
-    'rag-config-dttfkh42d9': dict(preview.expected_config(), RELEASE_ID=candidate.RECENT_BASELINE_RELEASE_ID)}
+    'rag-config-dttfkh42d9': dict(preview.expected_config(), RELEASE_ID=candidate.RECENT_BASELINE_RELEASE_ID),
+    candidate.ACTIVE_BASELINE_CONFIG: dict(preview.expected_config(), RELEASE_ID=candidate.ACTIVE_BASELINE_RELEASE_ID)}
 
 
 def digest(value): return hashlib.sha256(value.replace('\r\n', '\n').encode()).hexdigest()
@@ -236,6 +237,16 @@ def check_workloads(objects, resources, previous_config=None, allow_disconnected
         desired['template']['spec']['containers'][0]['env'] = copy.deepcopy(fake.BASE_ENV)
     if previous_config is not None:
         name = previous_config['metadata']['name']
+        if name == candidate.ACTIVE_BASELINE_CONFIG:
+            common.require(previous_config.get('data') == BASELINE_CONFIGS[name], 'ConfigMap baseline hiện hành đã đổi.')
+            common.require(mounted and connected and status.get('readyReplicas') == 1
+                           and status.get('updatedReplicas') == 1, 'Baseline hiện hành chưa Ready/đủ mount.')
+            baseline = desired['template']['spec']
+            baseline['initContainers'][0]['image'] = candidate.ACTIVE_BASELINE_IMAGE
+            baseline['containers'][0]['image'] = candidate.ACTIVE_BASELINE_IMAGE
+            baseline['containers'][0]['envFrom'] = [{'configMapRef': {'name': name}}]
+            common.require(spec == desired, 'Baseline hiện hành drift ngoài image/config đã review.')
+            return connected
         if name in ('rag-config-47mfkdcg9b', 'rag-config-dttfkh42d9'):
             common.require(previous_config.get('data') == BASELINE_CONFIGS[name], 'ConfigMap baseline đã đổi.')
             common.require(status.get('readyReplicas') == 1 and status.get('updatedReplicas') == 1,
@@ -361,7 +372,7 @@ def sync(action, bundle, docs, states, kb, run, expected_source, expected_state)
     missing = set(keys) - inventory
     new_config = next((k for k in keys if k[:3] == ('', 'ConfigMap', 'rag-dev') and k[3].startswith('rag-config-')), None)
     draft_budget = (action == 'plan' and not bundle['published'] and missing == {new_config}
-                    and extra in ({('', 'ConfigMap', 'rag-dev', 'rag-config-47mfkdcg9b')}, {('', 'ConfigMap', 'rag-dev', 'rag-config-dttfkh42d9')}))
+                    and extra in ({('', 'ConfigMap', 'rag-dev', 'rag-config-47mfkdcg9b')}, {('', 'ConfigMap', 'rag-dev', 'rag-config-dttfkh42d9')}, {('', 'ConfigMap', 'rag-dev', candidate.ACTIVE_BASELINE_CONFIG)}))
     common.require((not missing or draft_budget) and len(extra) <= 2 and all(x[:3] == ('', 'ConfigMap', 'rag-dev') and x[3] in BASELINE_CONFIGS for x in extra),
         'Inventory ngoài bốn object mới và tối đa hai ConfigMap baseline đã review.')
     desired = [{'group': k[0], 'kind': k[1], 'namespace': k[2], 'name': k[3]} for k in keys]
@@ -412,7 +423,7 @@ def sync(action, bundle, docs, states, kb, run, expected_source, expected_state)
                        'ConfigMap mới đã có; đối soát chuyển đổi trước khi Sync lại.')
         prune_resources = [dict(zip(('group', 'kind', 'namespace', 'name'), ident)) for ident in sorted(extra)]
         selected = [new_cm, next(x for x in desired if x['kind'] == 'Deployment'), *prune_resources]
-        budget_rollout = previous['metadata']['name'] in ('rag-config-47mfkdcg9b', 'rag-config-dttfkh42d9')
+        budget_rollout = previous['metadata']['name'] in ('rag-config-47mfkdcg9b', 'rag-config-dttfkh42d9', candidate.ACTIVE_BASELINE_CONFIG)
         mode = 'UPDATE_BUDGET_IMAGE' if budget_rollout else 'RECOVER_CORPUS_COMPATIBILITY'; prune = True
         new_values = next(x['data'] for x in resources if x['kind'] == 'ConfigMap' and x['metadata']['name'] == new_cm['name'])
         changed_keys = sorted(k for k in new_values if new_values[k] != previous['data'].get(k))
