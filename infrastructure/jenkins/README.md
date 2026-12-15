@@ -626,3 +626,27 @@ cả `BUILD_RAG_IMAGE` và `PUBLISH_RAG_IMAGE` sẽ bị từ chối.
 tuổi scan, tương thích KB, quality gate, runtime hay tình trạng deploy. Cần kiểm
 các điều kiện đó và đối chiếu main trước khi tạo PR; sau đó Argo Sync vẫn là
 bước riêng. Không xem output này là release approval hoặc production readiness.
+
+### Đối chiếu candidate RAG với ECR và KB
+
+Sau khi lấy ba file publication/report/DB bằng `fetch_frontend_publication.py
+--image-kind rag` theo [runbook Kubernetes](../kubernetes/README.md#nạp-secret-giả-vào-rag-dev),
+chạy từ WSL khi tunnel Jenkins tin cậy đang mở:
+
+```bash
+python3 ci/verify-rag-promotion-evidence.py --build 32 \
+  --jenkins-ca "$HOME/.local/share/nt548/jenkins/cert.pem" \
+  --password-file "$HOME/.local/share/nt548/jenkins/admin-password" \
+  --evidence-dir "$HOME/.local/share/nt548/rag-ci32-evidence-20261215" \
+  --aws-cli '/mnt/c/Program Files/Amazon/AWSCLIV2/aws.exe' \
+  --aws-profile nt548-new \
+  --aws-ca '/mnt/c/Users/MSi/AppData/Local/nt548-aws-ca-bundle.pem'
+```
+
+Owner Vân; Phúc review. Thay số build và evidence directory tương ứng; script
+không tạo tunnel hoặc tải evidence. Exit 0 chỉ chứng minh Jenkins SUCCESS,
+receipt/report khớp, ECR manifest khớp, scan/DB trong hạn và dependency/corpus
+khớp manifest KB **của checkout đang chạy**. Exit 1 khi sai hoặc thiếu; chạy lại
+được vì chỉ đọc. Không sửa Git/cluster, publish hay gọi model. Chưa xác nhận
+checkout bằng main hiện tại, KB thực trên cluster, quality hoặc runtime; chưa
+tạo PR promotion. Identity candidate mặc định của playbook vẫn được ghim như cũ.

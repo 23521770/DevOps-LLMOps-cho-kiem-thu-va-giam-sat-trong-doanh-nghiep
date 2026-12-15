@@ -81,6 +81,8 @@ def validate(build_number, info, image, oci, plan, publication):
             'job': JOB, 'build': build_number, 'source_commit': commit,
             'image': REPOSITORY + '@' + digest, 'tag': tag,
             'publication_plan_sha256': plan['plan_sha256'],
+            'oci_config_digest': oci['oci_config_digest'],
+            'docker_config_digest': image['config_digest'],
             'jenkins_job_success_verified': True, 'ecr_current_verified': False,
             'scan_freshness_verified': False, 'gitops_compatibility_verified': False,
             'quality_verified': False, 'runtime_smoke_verified': False,

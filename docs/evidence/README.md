@@ -232,3 +232,9 @@ Kết quả: đạt/chưa đạt | giới hạn: ... | bước tiếp: ...
   cùng digest `sha256:b3d94ffc87d7e3b0c8caa07615499e339387e8fd6a76ec4a682b853aee88a3aa`.
   `#35` không bật publish RAG và bị từ chối. Đợt kiểm này không xác minh lại ECR,
   scan freshness, quality hoặc runtime; script chưa chạy tự động trong Jenkins.
+
+- 15/12/2026 — Runner đối chiếu Jenkins #32 và ECR Sydney thật với receipt, scan
+  và KB manifest trong checkout: digest `sha256:b3d94ffc87d7e3b0c8caa07615499e339387e8fd6a76ec4a682b853aee88a3aa`,
+  scan 14/12/2026 16:13 UTC, 0 HIGH/CRITICAL, corpus/dependencies khớp manifest.
+  Không kiểm main mới nhất, KB trên cluster, quality hoặc runtime trong lượt này;
+  chưa tự động chạy trong Jenkins hoặc tạo PR GitOps.
