@@ -167,6 +167,39 @@ class GitOpsTests(unittest.TestCase):
         self.assertEqual(call('bootstrap', 'verify', bundle, runner)['status'], 'RAG_API_BOOTSTRAP_VERIFIED')
         self.assertFalse(any('patch' in args for args, _ in runner.calls))
 
+    def test_current_rag_image_update_and_baseline_drift(self):
+        runner, bundle = Fake(), fixture(False)
+        bootstrap(runner, fixture())
+        previous = budget_previous_workloads(runner, bundle)
+        old_name = 'rag-config-47mfkdcg9b'
+        name = 'rag-config-dttfkh42d9'
+        runner.workloads.pop(('ConfigMap', old_name))
+        previous['metadata'].update(name=name, annotations={'argocd.argoproj.io/tracking-id': f'{m.APP}:/ConfigMap:rag-dev/{name}'})
+        previous['data'] = m.BASELINE_CONFIGS[name].copy()
+        runner.workloads[('ConfigMap', name)] = previous
+        pod = runner.workloads[('Deployment.apps', 'rag-api')]['spec']['template']['spec']
+        pod['initContainers'][0]['image'] = m.candidate.RECENT_BASELINE_IMAGE
+        pod['containers'][0].update(image=m.candidate.RECENT_BASELINE_IMAGE, envFrom=[{'configMapRef': {'name': name}}])
+        resources = runner.objects[m.APP]['status']['resources']
+        for resource in resources:
+            if resource['name'] == old_name:
+                resource['name'] = name
+        new_name = next(x['metadata']['name'] for x in bundle['resources'] if x['kind'] == 'ConfigMap' and x['metadata']['name'].startswith('rag-config-'))
+        runner.objects[m.APP]['status']['resources'] = [x for x in resources if x['name'] != new_name]
+        plan = call('sync', 'plan', bundle, runner)
+        self.assertEqual(plan['status'], 'WOULD_UPDATE_RAG_BUDGET_IMAGE')
+        self.assertEqual(plan['configmap_change']['changed_keys'], ['RELEASE_ID'])
+        self.assertEqual(plan['configmap_change']['prune'], [name])
+        self.assertEqual(plan['previous_image'], m.candidate.RECENT_BASELINE_IMAGE)
+        self.assertFalse(plan['published'] or plan['bedrock_called'] or plan['new_pvc'])
+        previous['data']['QDRANT_URL'] = 'http://unexpected:6333'
+        with self.assertRaises(ValueError):
+            call('sync', 'plan', bundle, runner)
+        previous['data']['QDRANT_URL'] = m.BASELINE_CONFIGS[name]['QDRANT_URL']
+        pod['initContainers'][0]['image'] = 'foreign'
+        with self.assertRaises(ValueError):
+            call('sync', 'plan', bundle, runner)
+
     def test_budget_image_update_only_changes_reviewed_resources(self):
         runner, bundle = Fake(), fixture(); bootstrap(runner, bundle); old = budget_previous_workloads(runner, bundle)
         plan = call('sync', 'plan', bundle, runner)

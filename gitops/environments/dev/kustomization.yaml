@@ -3,6 +3,9 @@ kind: Kustomization
 namespace: rag-dev
 resources:
   - ../../apps/rag/base
+images:
+  - name: 685623625363.dkr.ecr.ap-southeast-2.amazonaws.com/nt548-g5-rag-api
+    digest: sha256:b3d94ffc87d7e3b0c8caa07615499e339387e8fd6a76ec4a682b853aee88a3aa
 patches:
   - path: rag-provider-secret.yaml
   - path: rag-budget-mount.yaml

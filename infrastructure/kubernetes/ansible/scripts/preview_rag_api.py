@@ -81,7 +81,7 @@ def validate(objects, files):
     require(yaml.safe_load(files['gitops/environments/dev/rag-budget-mount.yaml']) == BUDGET_PATCH, 'Patch mount ledger ngoài hợp đồng.')
     require(yaml.safe_load(files['gitops/environments/dev/kustomization.yaml']) ==
         {'apiVersion': 'kustomize.config.k8s.io/v1beta1', 'kind': 'Kustomization', 'namespace': 'rag-dev',
-         'resources': ['../../apps/rag/base'], 'patches': [{'path': 'rag-provider-secret.yaml'},
+         'resources': ['../../apps/rag/base'], 'images': [{'name': candidate.IMAGE.split('@')[0], 'digest': candidate.DIGEST}], 'patches': [{'path': 'rag-provider-secret.yaml'},
           {'path': 'rag-budget-mount.yaml', 'target': {'group': 'apps', 'version': 'v1', 'kind': 'Deployment', 'name': 'rag-api'}}],
          'configMapGenerator': [{'name': 'rag-config', 'envs': ['.env.config']}, {'name': 'rag-kb-manifest', 'files': ['kb-full.json=kb-manifest.json']}]}, 'Overlay có nguồn/patch ngoài phạm vi.')
     require(len(objects) == 4 and [x['kind'] for x in objects].count('ConfigMap') == 2 and
@@ -105,6 +105,9 @@ def validate(objects, files):
     desired = yaml.safe_load(files['gitops/apps/rag/base/deployment.yaml']); desired['metadata']['namespace'] = 'rag-dev'
     desired = apply_budget_mount(fake.apply_patch(desired))
     pod = desired['spec']['template']['spec']
+    # Kustomize images chỉ thay digest trên overlay dev, gồm init và API.
+    pod['initContainers'][0]['image'] = candidate.IMAGE
+    pod['containers'][0]['image'] = candidate.IMAGE
     pod['containers'][0]['envFrom'][0]['configMapRef']['name'] = config['metadata']['name']
     pod['volumes'][0]['configMap']['name'] = kb['metadata']['name']
     require(deployment == desired, 'Deployment khác source/ref ConfigMap.')
