@@ -219,7 +219,7 @@ class SyncTests(unittest.TestCase):
         sources = {k: (ROOT / sync.boot.SCRIPT / f).read_text().replace('\r\n', '\n') for k, f in filenames.items()}
         output = io.StringIO()
         def run(args, **kwargs):
-            return subprocess.CompletedProcess(args, 0, self.kube(args[3:-1], json.loads(kwargs['input']) if kwargs.get('input') else None), '')
+            return subprocess.CompletedProcess(args, 0, self.kube(args[4:], json.loads(kwargs['input']) if kwargs.get('input') else None), '')
         # Loader chạy validator thật với clock cố định để fixture không hết hạn theo ngày.
         report, reference = scan_packet()
         sources['image'] += '\nIMAGE = ' + repr(reference) + '\n_original_validate = validate\nvalidate = lambda packet: _original_validate(packet, __import__("datetime").datetime(2026,12,6,6,tzinfo=__import__("datetime").timezone.utc))\n'

@@ -4,6 +4,7 @@ import importlib.util
 import json
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 import yaml
 
@@ -58,6 +59,31 @@ class FakeKube:
 
 
 class CsiBootstrapTests(unittest.TestCase):
+    def test_kubectl_timeout_precedes_exec_separator_and_preserves_payload(self):
+        commands = [
+            ['-n', 'rag-dev', 'exec', 'rag-api-fixture', '-c', 'rag-api', '--',
+             'python', '-m', 'rag_prototype.bedrock_budget', '--status', '--path', '/app/budget/bedrock.sqlite'],
+            ['-n', 'argocd', 'patch', 'application', 'rag-api-dev', '--type=json', '-p', '[]', '--dry-run=server'],
+        ]
+        for args in commands:
+            response = type('Result', (), {'returncode': 0, 'stdout': 'ok'})()
+            with self.subTest(args=args), patch.object(boot.subprocess, 'run', return_value=response) as run:
+                self.assertEqual(boot.kubectl(args), 'ok')
+                command = run.call_args.args[0]
+                self.assertEqual(command[:4], ['/usr/bin/kubectl', '--kubeconfig',
+                                               '/etc/kubernetes/admin.conf', '--request-timeout=30s'])
+                self.assertEqual(command[4:], args)
+                if '--' in args:
+                    self.assertEqual(command[command.index('--') + 1:], args[args.index('--') + 1:])
+                self.assertEqual(run.call_args.kwargs['timeout'], 45)
+
+    def test_kubectl_failure_does_not_expose_stderr(self):
+        response = type('Result', (), {'returncode': 1, 'stdout': '', 'stderr': 'fixture-sensitive'})()
+        with patch.object(boot.subprocess, 'run', return_value=response):
+            with self.assertRaisesRegex(ValueError, 'kubectl thất bại') as error:
+                boot.kubectl(['-n', 'rag-dev', 'exec', 'pod', '--', 'python'])
+        self.assertNotIn('fixture-sensitive', str(error.exception))
+
     def test_playbook_uses_existing_csi_helper(self):
         playbook = (ROOT/'infrastructure/kubernetes/ansible/playbooks/80-bootstrap-ebs-csi-application.yml').read_text(encoding='utf-8')
         self.assertEqual(playbook.count('manage_ebs_csi_bootstrap.py'), 2)
