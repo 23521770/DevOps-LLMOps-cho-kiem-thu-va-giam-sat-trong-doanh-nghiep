@@ -46,6 +46,46 @@ class FetchTests(unittest.TestCase):
         self.assertEqual(result['status'], 'RAG_PUBLICATION_EVIDENCE_FETCHED')
         self.assertEqual((Path(self.args.output) / 'trivy-report.json').read_bytes(), self.report)
 
+    def test_jenkins_rag_receipt_with_verified_plan_and_reports(self):
+        self.args.image_kind = 'rag'
+        self.args.remote_receipt = '/var/lib/jenkins-agent/rag-image-reviews/publish-plan-jenkins-32.json'
+        self.run = '/var/lib/jenkins-agent/rag-image-reviews/run-fixture'
+        self.receipt['plan']['inputs'].update(run_dir=self.run, image_kind='rag')
+        self.receipt['plan']['binding']['image_kind'] = 'rag'
+        self.args.plan_sha = self.receipt['plan_sha256'] = m.plan_hash(self.receipt['plan'])
+        with mock.patch.object(m, 'read_remote', side_effect=self.read):
+            result = m.fetch(self.args)
+        self.assertEqual(result['status'], 'RAG_PUBLICATION_EVIDENCE_FETCHED')
+        self.assertEqual((Path(self.args.output) / 'trivy-report.json').read_bytes(), self.report)
+
+    def test_jenkins_receipt_rejects_invalid_names_before_ssh(self):
+        self.args.image_kind = 'rag'
+        for suffix in ('0', '01', '-1', '1234567890', '32.json/../../secret', '32x'):
+            self.args.remote_receipt = '/var/lib/jenkins-agent/rag-image-reviews/publish-plan-jenkins-' + suffix + '.json'
+            with self.subTest(suffix=suffix), mock.patch.object(m, 'read_remote') as read:
+                with self.assertRaises(ValueError):
+                    m.fetch(self.args)
+                read.assert_not_called()
+            self.assertFalse(Path(self.args.output).exists())
+
+    def test_jenkins_receipt_rejects_wrong_kind_and_unverified_state(self):
+        self.args.image_kind = 'rag'
+        self.args.remote_receipt = '/var/lib/jenkins-agent/rag-image-reviews/publish-plan-jenkins-32.json'
+        self.run = '/var/lib/jenkins-agent/rag-image-reviews/run-fixture'
+        self.receipt['plan']['inputs'].update(run_dir=self.run, image_kind='rag')
+        self.receipt['plan']['binding']['image_kind'] = 'rag'
+        self.args.plan_sha = self.receipt['plan_sha256'] = m.plan_hash(self.receipt['plan'])
+        self.receipt['state'] = 'ready'
+        with mock.patch.object(m, 'read_remote', side_effect=self.read):
+            with self.assertRaises(ValueError):
+                m.fetch(self.args)
+        self.receipt['state'] = 'verified'
+        self.args.image_kind = 'frontend'
+        with mock.patch.object(m, 'read_remote') as read:
+            with self.assertRaises(ValueError):
+                m.fetch(self.args)
+            read.assert_not_called()
+        self.assertFalse(Path(self.args.output).exists())
     def test_rag_requires_explicit_kind_and_private_rag_namespace(self):
         self.args.image_kind = 'rag'
         self.args.remote_receipt = '/var/lib/jenkins-agent/rag-publish-reviewed-fixture/publish-plan.json'

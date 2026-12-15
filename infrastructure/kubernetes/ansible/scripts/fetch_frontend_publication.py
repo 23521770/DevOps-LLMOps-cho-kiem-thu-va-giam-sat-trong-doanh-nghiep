@@ -56,7 +56,7 @@ def fetch(args):
     ipaddress.IPv4Address(args.host_alias)
     kind = getattr(args, 'image_kind', 'frontend')
     require(kind in ('frontend', 'rag'), 'Sai loại image.')
-    receipt_pattern = RECEIPT if kind == 'frontend' else re.compile(r'^/var/lib/jenkins-agent/rag-(?:publish-reviewed|budget-publish-plan)-[A-Za-z0-9_-]+/publish-plan\.json$')
+    receipt_pattern = RECEIPT if kind == 'frontend' else re.compile(r'^(?:/var/lib/jenkins-agent/rag-(?:publish-reviewed|budget-publish-plan)-[A-Za-z0-9_-]+/publish-plan\.json|/var/lib/jenkins-agent/rag-image-reviews/publish-plan-jenkins-[1-9][0-9]{0,8}\.json)$')
     run_pattern = RUN if kind == 'frontend' else re.compile(r'^/var/lib/jenkins-agent/rag-image-reviews/run-[A-Za-z0-9_-]+$')
     require(receipt_pattern.fullmatch(args.remote_receipt or '') and re.fullmatch(r'[a-f0-9]{64}', args.plan_sha or '')
             and all(PATH.fullmatch(x) for x in (args.known_hosts, args.key, args.agent_sock)), 'Sai input SSH/receipt/hash.')

@@ -25,6 +25,8 @@ def fixture():
     deployment = yaml.safe_load(files['gitops/apps/rag/base/deployment.yaml']); deployment['metadata']['namespace'] = 'rag-dev'
     deployment = m.apply_budget_mount(m.fake.apply_patch(deployment))
     pod = deployment['spec']['template']['spec']
+    pod['initContainers'][0]['image'] = m.candidate.IMAGE
+    pod['containers'][0]['image'] = m.candidate.IMAGE
     pod['containers'][0]['envFrom'][0]['configMapRef']['name'] = config['metadata']['name']
     pod['volumes'][0]['configMap']['name'] = kb['metadata']['name']
     return [config, kb, service, deployment], files
