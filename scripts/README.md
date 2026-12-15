@@ -260,3 +260,7 @@ Theo [AGENTS.md](../AGENTS.md), task triển khai/vận hành có bước tay l�
 | Công cụ | Owner | Inputs | Tác động | Hướng dẫn |
 |---|---|---|---|---|
 | `ci/verify-jenkins-rag-publication.py` | Vân; Phúc review | WSL, tunnel Jenkins TLS, CA, file mật khẩu riêng, build number | Chỉ đọc build/artifact Jenkins; exit 0 khi đối chiếu metadata thành công; không xác minh ECR hiện tại hay deploy | [Jenkins RAG publication](../infrastructure/jenkins/README.md#đối-chiếu-publication-rag-sau-khi-jenkins-kết-thúc) |
+
+| Công cụ | Owner | Inputs | Tác động | Hướng dẫn |
+|---|---|---|---|---|
+| `ci/verify-rag-promotion-evidence.py` | Vân; Phúc review | Jenkins TLS/tunnel, evidence ngoài Git, AWS CLI profile/CA, manifest KB checkout | Chỉ đọc Jenkins/STS/ECR và file; không tạo PR, Sync hay gọi model | [Đối chiếu candidate](../infrastructure/jenkins/README.md#đối-chiếu-candidate-rag-với-ecr-và-kb) |

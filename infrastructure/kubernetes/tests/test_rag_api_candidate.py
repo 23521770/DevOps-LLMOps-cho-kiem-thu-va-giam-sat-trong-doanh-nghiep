@@ -146,4 +146,34 @@ class CandidateTests(unittest.TestCase):
             self.assertEqual(run.call_count, 1)
 
 
+    def test_explicit_candidate_is_bound_without_changing_default(self):
+        scan = scan_fixture()
+        plan = scan['publication']['plan']
+        binding = plan['binding']
+        revision, image, oci_config, docker_config = 'a' * 40, 'sha256:' + 'b' * 64, 'sha256:' + 'c' * 64, 'sha256:' + 'd' * 64
+        plan['inputs'].update(candidate=revision, main=revision)
+        binding['source']['candidate_commit'] = revision
+        binding['tag'] = 'rag-' + revision[:12]
+        binding['artifact'].update(source_commit=revision, config_digest=docker_config)
+        binding['oci'].update(oci_manifest_digest=image, oci_config_digest=oci_config)
+        report = json.loads(scan['report'])
+        report['Metadata']['ImageID'] = docker_config
+        scan['report'] = json.dumps(report)
+        scan['ecr'].update(digest=image, config_digest=oci_config)
+        seal(scan)
+        target = m.CandidateIdentity(revision, revision, scan['publication']['plan_sha256'], image, oci_config, docker_config)
+        m.validate_scan(scan, target)
+        with self.assertRaises(ValueError): m.validate_scan(scan)
+        bad = copy.deepcopy(scan)
+        bad['ecr']['digest'] = 'sha256:' + 'e' * 64
+        with self.assertRaises(ValueError): m.validate_scan(bad, target)
+        self.assertEqual(m.REVISION, '21c16ae2fa374b53edaf7812edc37e44fa796f6d')
+
+    def test_invalid_candidate_identity_fails_closed(self):
+        with self.assertRaises(ValueError):
+            m.CandidateIdentity('not-a-commit', 'a' * 40, 'b' * 64,
+                                'sha256:' + 'c' * 64, 'sha256:' + 'd' * 64,
+                                'sha256:' + 'e' * 64)
+
+
 if __name__ == '__main__': unittest.main()

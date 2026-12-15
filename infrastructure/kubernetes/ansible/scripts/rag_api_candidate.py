@@ -1,5 +1,6 @@
 """Ràng buộc RAG dev với candidate CI và publication đã review; không cấp phép production."""
 from datetime import datetime, timezone
+from dataclasses import dataclass
 import hashlib
 import json
 from pathlib import Path
@@ -28,6 +29,31 @@ RELEASE_ID = 'candidate-' + REVISION[:12]
 PREVIOUS_RELEASE_ID = 'candidate-9f7143694ff1'
 
 
+@dataclass(frozen=True)
+class CandidateIdentity:
+    """Danh tính tường minh của một candidate, không tự chứng minh nguồn tin."""
+    revision: str
+    publication_main: str
+    plan_sha: str
+    digest: str
+    oci_config: str
+    docker_config: str
+
+    def __post_init__(self):
+        for value in (self.revision, self.publication_main):
+            common.require(isinstance(value, str) and re.fullmatch(r'[a-f0-9]{40}', value), 'Sai commit candidate.')
+        common.require(isinstance(self.plan_sha, str) and re.fullmatch(r'[a-f0-9]{64}', self.plan_sha),
+                       'Sai Plan SHA candidate.')
+        for value in (self.digest, self.oci_config, self.docker_config):
+            common.require(isinstance(value, str) and re.fullmatch(r'sha256:[a-f0-9]{64}', value),
+                           'Sai digest candidate.')
+
+
+def current_candidate():
+    # Tạo tại thời điểm gọi để các kiểm thử hiện tại vẫn patch được pin.
+    return CandidateIdentity(REVISION, PUBLICATION_MAIN, PUBLICATION_PLAN_SHA, DIGEST, CONFIG, DOCKER_CONFIG)
+
+
 def sha(raw):
     return 'sha256:' + hashlib.sha256(raw.encode()).hexdigest()
 
@@ -39,7 +65,8 @@ def fresh(value):
     return stamp
 
 
-def check_ecr(aws_cli, profile, ca_bundle):
+def check_ecr(aws_cli, profile, ca_bundle, target=None):
+    target = current_candidate() if target is None else target
     ca = str(ca_bundle)
     if str(aws_cli).lower().endswith('.exe') and ca.startswith('/mnt/'):
         ca = subprocess.check_output(['wslpath', '-w', ca], text=True, timeout=10).strip()
@@ -50,54 +77,55 @@ def check_ecr(aws_cli, profile, ca_bundle):
         return json.loads(result.stdout)
     common.require(call('sts', 'get-caller-identity').get('Account') == ACCOUNT, 'Sai AWS account.')
     details = call('ecr', 'describe-images', '--registry-id', ACCOUNT, '--repository-name', REPOSITORY,
-                   '--image-ids', 'imageTag=rag-' + REVISION[:12]).get('imageDetails', [])
-    common.require(len(details) == 1 and details[0].get('imageDigest') == DIGEST and
+                   '--image-ids', 'imageTag=rag-' + target.revision[:12]).get('imageDetails', [])
+    common.require(len(details) == 1 and details[0].get('imageDigest') == target.digest and
         details[0].get('registryId') == ACCOUNT and details[0].get('repositoryName') == REPOSITORY,
         'Tag RAG không trỏ tới digest đã review.')
     result = call('ecr', 'batch-get-image', '--registry-id', ACCOUNT, '--repository-name', REPOSITORY,
-                  '--image-ids', 'imageDigest=' + DIGEST, '--accepted-media-types', 'application/vnd.oci.image.manifest.v1+json')
+                  '--image-ids', 'imageDigest=' + target.digest, '--accepted-media-types', 'application/vnd.oci.image.manifest.v1+json')
     images = result.get('images') or []
     common.require(not result.get('failures') and isinstance(images, list) and images, 'Không đọc được manifest ECR.')
     for image in images:
         raw = image.get('imageManifest')
-        common.require(isinstance(raw, str) and len(raw.encode()) <= 1024 * 1024 and sha(raw) == DIGEST and
+        common.require(isinstance(raw, str) and len(raw.encode()) <= 1024 * 1024 and sha(raw) == target.digest and
             image.get('registryId') == ACCOUNT and image.get('repositoryName') == REPOSITORY and
-            image.get('imageId', {}).get('imageDigest') == DIGEST and
+            image.get('imageId', {}).get('imageDigest') == target.digest and
             image.get('imageManifestMediaType') == 'application/vnd.oci.image.manifest.v1+json', 'Manifest ECR khác digest/owner.')
         manifest = json.loads(raw)
         common.require(manifest.get('schemaVersion') == 2 and manifest.get('mediaType') == 'application/vnd.oci.image.manifest.v1+json'
-            and manifest.get('config', {}).get('digest') == CONFIG, 'Manifest ECR khác config OCI của candidate.')
-    return {'account': ACCOUNT, 'region': REGION, 'repository': REPOSITORY, 'digest': DIGEST, 'config_digest': CONFIG}
+            and manifest.get('config', {}).get('digest') == target.oci_config, 'Manifest ECR khác config OCI của candidate.')
+    return {'account': ACCOUNT, 'region': REGION, 'repository': REPOSITORY, 'digest': target.digest, 'config_digest': target.oci_config}
 
 
-def validate_scan(scan):
+def validate_scan(scan, target=None):
+    target = current_candidate() if target is None else target
     original_keys = {'publication', 'report', 'db', 'ecr'}
     common.require(isinstance(scan, dict) and set(scan) in (original_keys, original_keys | {'rescan'}),
                    'Thiếu publication/report/DB/ECR RAG hoặc schema sai.')
     receipt = scan['publication']; plan = receipt['plan']
     canonical = json.dumps(plan, sort_keys=True, separators=(',', ':'), ensure_ascii=False)
-    common.require(receipt.get('state') == 'verified' and receipt.get('plan_sha256') == PUBLICATION_PLAN_SHA and
-        hashlib.sha256(canonical.encode()).hexdigest() == PUBLICATION_PLAN_SHA and plan.get('schema_version') == 1,
+    common.require(receipt.get('state') == 'verified' and receipt.get('plan_sha256') == target.plan_sha and
+        hashlib.sha256(canonical.encode()).hexdigest() == target.plan_sha and plan.get('schema_version') == 1,
         'Publication RAG chưa verified hoặc khác Plan đã duyệt.')
     inputs, binding = plan['inputs'], plan['binding']; artifact, oci = binding['artifact'], binding['oci']
     common.require(inputs.get('image_kind') == binding.get('image_kind') == 'rag' and
-        inputs.get('candidate') == binding['source'].get('candidate_commit') == artifact.get('source_commit') == REVISION and
-        inputs.get('main') == PUBLICATION_MAIN and binding.get('repository') == IMAGE.split('@')[0] and
-        binding.get('tag') == 'rag-' + REVISION[:12] and oci.get('oci_manifest_digest') == DIGEST and
-        oci.get('oci_config_digest') == CONFIG and artifact.get('config_digest') == DOCKER_CONFIG and
+        inputs.get('candidate') == binding['source'].get('candidate_commit') == artifact.get('source_commit') == target.revision and
+        inputs.get('main') == target.publication_main and binding.get('repository') == IMAGE.split('@')[0] and
+        binding.get('tag') == 'rag-' + target.revision[:12] and oci.get('oci_manifest_digest') == target.digest and
+        oci.get('oci_config_digest') == target.oci_config and artifact.get('config_digest') == target.docker_config and
         artifact.get('high_critical') == 0, 'Publication sai loại image/candidate/config/digest.')
     common.require(scan['ecr'] == {'account': ACCOUNT, 'region': REGION, 'repository': REPOSITORY,
-        'digest': DIGEST, 'config_digest': CONFIG}, 'Thiếu Verify ECR hiện tại.')
+        'digest': target.digest, 'config_digest': target.oci_config}, 'Thiếu Verify ECR hiện tại.')
     evidence = artifact
     if 'rescan' in scan:
         evidence = scan['rescan']
         common.require(isinstance(evidence, dict) and set(evidence) == {
             'schema_version', 'publication_plan_sha256', 'archive_sha256', 'registry_digest',
             'config_digest', 'report_sha256', 'db_metadata_sha256', 'db_sha256',
-        } and evidence['schema_version'] == 1 and evidence['publication_plan_sha256'] == PUBLICATION_PLAN_SHA
+        } and evidence['schema_version'] == 1 and evidence['publication_plan_sha256'] == target.plan_sha
             and re.fullmatch('sha256:[a-f0-9]{64}', evidence['archive_sha256'])
-            and evidence['archive_sha256'] == artifact['archive_sha256'] and evidence['registry_digest'] == DIGEST
-            and evidence['config_digest'] == DOCKER_CONFIG and re.fullmatch('sha256:[a-f0-9]{64}', evidence['db_sha256']),
+            and evidence['archive_sha256'] == artifact['archive_sha256'] and evidence['registry_digest'] == target.digest
+            and evidence['config_digest'] == target.docker_config and re.fullmatch('sha256:[a-f0-9]{64}', evidence['db_sha256']),
             'Bằng chứng quét lại sai publication, archive, DB hoặc image.')
     for name, field in (('report', 'report_sha256'), ('db', 'db_metadata_sha256')):
         raw = scan[name]
@@ -106,7 +134,7 @@ def validate_scan(scan):
     report, db = json.loads(scan['report']), json.loads(scan['db'])
     updated_at = db['VulnerabilityDB']['UpdatedAt']; created, updated = fresh(report['CreatedAt']), fresh(updated_at)
     common.require(db.get('Version') == '0.76.2' and report.get('SchemaVersion') == 2 and updated <= created and
-        report.get('ArtifactType') == 'container_image' and report.get('Metadata', {}).get('ImageID') == DOCKER_CONFIG,
+        report.get('ArtifactType') == 'container_image' and report.get('Metadata', {}).get('ImageID') == target.docker_config,
         'Scan khác image/DB/version.')
     if 'rescan' in scan:
         old_scan = datetime.fromisoformat(artifact['scanned_at'].replace('Z', '+00:00'))
@@ -125,7 +153,7 @@ def validate_scan(scan):
                    'Image có HIGH/CRITICAL.')
 
 
-def evidence(directory, root, aws_cli, profile, ca_bundle):
+def evidence(directory, root, aws_cli, profile, ca_bundle, target=None):
     common.require(directory.is_absolute() and directory.is_dir() and not directory.is_symlink() and
                    not directory.resolve().is_relative_to(root.resolve()), 'Evidence cần ở ngoài Git.')
     def read(name):
@@ -138,10 +166,10 @@ def evidence(directory, root, aws_cli, profile, ca_bundle):
     common.require(not any(present) or all(present), 'Bộ bằng chứng quét lại thiếu file; dừng thay vì dùng scan cũ.')
     report, db = rescan_names[1:] if all(present) else ('trivy-report.json', 'trivy-db-metadata.json')
     scan = {'publication': json.loads(read('publication.json')), 'report': read(report),
-            'db': read(db), 'ecr': check_ecr(aws_cli, profile, ca_bundle)}
+            'db': read(db), 'ecr': check_ecr(aws_cli, profile, ca_bundle) if target is None else check_ecr(aws_cli, profile, ca_bundle, target)}
     if all(present):
         scan['rescan'] = json.loads(read(rescan_names[0]))
-    validate_scan(scan)
+    validate_scan(scan) if target is None else validate_scan(scan, target)
     return scan
 
 
