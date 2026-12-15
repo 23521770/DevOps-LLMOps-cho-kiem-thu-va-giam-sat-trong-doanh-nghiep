@@ -3,3 +3,6 @@
 gitops/apps/frontend/dev/nginx.conf text eol=lf
 
 gitops/platform/jenkins-webhook-tunnel/cert.pem text eol=lf
+
+# Fixture baseline được ghim SHA theo byte Git, giữ LF khi checkout Windows/WSL.
+ci/fixtures/rag-quality/*.json text eol=lf

@@ -265,3 +265,11 @@ Theo [AGENTS.md](../AGENTS.md), task triển khai/vận hành có bước tay l�
 | Công cụ | Owner | Inputs | Tác động | Hướng dẫn |
 |---|---|---|---|---|
 | `ci/verify-rag-promotion-evidence.py` | Vân; Phúc review | Jenkins TLS/tunnel, evidence ngoài Git, AWS CLI profile/CA, manifest KB checkout | Chỉ đọc Jenkins/STS/ECR và file; không tạo PR, Sync hay gọi model | [Đối chiếu candidate](../infrastructure/jenkins/README.md#đối-chiếu-candidate-rag-với-ecr-và-kb) |
+
+| Công cụ | Owner | Inputs | Tác động | Hướng dẫn |
+|---|---|---|---|---|
+| `ci/plan-rag-dev-gitops.py` | Vân; Phúc review | Checkout main sạch, Jenkins, ECR evidence, AWS CLI/CA, kubectl | Chỉ đọc và render tạm, trả diff; không tạo PR hay Sync | [Plan GitOps RAG](../infrastructure/jenkins/README.md#plan-diff-cập-nhật-image-rag-dev) |
+
+| Công cụ | Owner | Inputs | Tác động | Hướng dẫn |
+|---|---|---|---|---|
+| `ci/publish-rag-dev-gitops-pr.py` | Vân; Phúc review | Inputs Plan, hai token riêng chỉ khi Apply | Plan chỉ đọc; Apply tạo branch trên fork và PR nháp repo gốc, không merge/Sync | [Tạo PR qua fork](../infrastructure/jenkins/README.md#tạo-pr-gitops-dev-qua-fork-riêng) |

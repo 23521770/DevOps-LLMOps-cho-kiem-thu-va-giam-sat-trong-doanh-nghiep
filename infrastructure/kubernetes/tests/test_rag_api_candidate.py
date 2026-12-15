@@ -147,6 +147,7 @@ class CandidateTests(unittest.TestCase):
 
 
     def test_explicit_candidate_is_bound_without_changing_default(self):
+        original_revision = m.REVISION
         scan = scan_fixture()
         plan = scan['publication']['plan']
         binding = plan['binding']
@@ -167,7 +168,7 @@ class CandidateTests(unittest.TestCase):
         bad = copy.deepcopy(scan)
         bad['ecr']['digest'] = 'sha256:' + 'e' * 64
         with self.assertRaises(ValueError): m.validate_scan(bad, target)
-        self.assertEqual(m.REVISION, '21c16ae2fa374b53edaf7812edc37e44fa796f6d')
+        self.assertEqual(m.REVISION, original_revision)
 
     def test_invalid_candidate_identity_fails_closed(self):
         with self.assertRaises(ValueError):
