@@ -597,3 +597,26 @@ ansible-playbook infrastructure/kubernetes/ansible/playbooks/91-bootstrap-jenkin
 Nếu source chưa merge hoặc có file khác `origin/main`, Plan chỉ là bản nháp và Apply/Verify bị chặn; sau khi merge phải chạy Plan mới. Bootstrap thành công vẫn chưa cài connector. Argo Sync cần Plan riêng, duyệt riêng và Verify pod/Cloudflare connection. Public hostname/DNS route `ci-hook.flashsale123.tech` và GitHub webhook là những bước sau nữa; webhook signing secret không phải Cloudflare Tunnel token.
 
 **Publication image connector:** chạy `python infrastructure/jenkins/scripts/publish-cloudflared-ecr.py --action plan` trong PowerShell Windows từ checkout đang review. Plan kiểm AWS account, repo immutable, tag chưa tồn tại, scan dưới 72 giờ và ràng buộc image bằng layer/config/index digest; receipt nằm ngoài Git, không tự ghi đè. Người vận hành tự gọi `--action apply --plan-sha <sha-tu-plan>` sau khi review, rồi chạy `--action verify --plan-sha <sha-tu-plan>`. Plan hết hạn sau hai giờ. ECR credential helper dùng cấu hình Docker tạm và tắt cache token. Nếu push lỗi hoặc digest không khớp, dừng, đối soát ECR và receipt, không tự retry/ghi đè. Exit 0 chỉ chứng minh bước hiện tại, chưa deploy hoặc kết nối tunnel. Fixture: `python -m unittest discover -s infrastructure/jenkins/tests -p test_publish_cloudflared_ecr.py -v`.
+
+### Đối chiếu publication RAG sau khi Jenkins kết thúc
+
+Owner Vân, Phúc review. Từ WSL với tunnel SSH tin cậy đang kết nối Jenkins HTTPS tại
+`localhost:8444`, chạy trên checkout chứa script:
+
+```bash
+python3 ci/verify-jenkins-rag-publication.py --build 32 \
+  --ca-file "$HOME/.local/share/nt548/jenkins/cert.pem" \
+  --password-file "$HOME/.local/share/nt548/jenkins/admin-password"
+```
+
+Thay số build và port nếu cần. Script dùng CA và file mật khẩu admin cục bộ;
+không in mật khẩu, chỉ gửi HTTP GET tới localhost, kiểm TLS, build kết thúc
+SUCCESS, commit, tham số build/publish, artifact và khớp digest. Exit 0 nghĩa là
+metadata Jenkins hợp lệ, 1 là thiếu dữ liệu hoặc không khớp. Có thể chạy lại;
+không push, mở PR hoặc thay tài nguyên. Script không mở tunnel. Build không bật
+cả `BUILD_RAG_IMAGE` và `PUBLISH_RAG_IMAGE` sẽ bị từ chối.
+
+Đây là một kiểm tra đầu vào cho promotion, **chưa** xác minh lại ECR hiện tại,
+tuổi scan, tương thích KB, quality gate, runtime hay tình trạng deploy. Cần kiểm
+các điều kiện đó và đối chiếu main trước khi tạo PR; sau đó Argo Sync vẫn là
+bước riêng. Không xem output này là release approval hoặc production readiness.

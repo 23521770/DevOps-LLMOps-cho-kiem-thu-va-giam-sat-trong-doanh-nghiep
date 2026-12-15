@@ -256,3 +256,7 @@ Khi tác vụ đã đủ điều kiện đưa vào giao diện chung, thêm rout
 Theo [AGENTS.md](../AGENTS.md), task triển khai/vận hành có bước tay lặp lại phải cập nhật script + README + danh mục + kiểm tra trong cùng đợt, không chờ người dùng nhắc. Task chỉ giải thích khái niệm không cần script mới.
 
 **OS/Kubernetes:** code A–D1 ở domain [infrastructure/kubernetes](../infrastructure/kubernetes/README.md); thiết kế tại [Ansible từ Ubuntu WSL](../docs/engineering/infrastucture/ansible-bootstrap.md). Playbook là entrypoint, không thêm wrapper chỉ để gọi nó. Có roles `node_os`/`container_runtime`/`kubernetes_packages`/`control_plane` và fixtures được discovery bởi Linux/CI; CNI/join/verify toàn cluster chưa có. Sau init không dùng 10/20/30 làm bảo trì. Phân biệt người vận hành báo, output remote đầy đủ và kiểm local tại [checklist](../docs/evidence/README.md).
+
+| Công cụ | Owner | Inputs | Tác động | Hướng dẫn |
+|---|---|---|---|---|
+| `ci/verify-jenkins-rag-publication.py` | Vân; Phúc review | WSL, tunnel Jenkins TLS, CA, file mật khẩu riêng, build number | Chỉ đọc build/artifact Jenkins; exit 0 khi đối chiếu metadata thành công; không xác minh ECR hiện tại hay deploy | [Jenkins RAG publication](../infrastructure/jenkins/README.md#đối-chiếu-publication-rag-sau-khi-jenkins-kết-thúc) |
