@@ -190,8 +190,9 @@ class BootstrapTests(unittest.TestCase):
         self.assertLess(len(code.encode()), 131072)
         def run(args, **kwargs):
             self.assertEqual(args[:3], ['/usr/bin/kubectl', '--kubeconfig', '/etc/kubernetes/admin.conf'])
+            self.assertEqual(args[3], '--request-timeout=30s')
             value = json.loads(kwargs['input']) if kwargs.get('input') is not None else None
-            return subprocess.CompletedProcess(args, 0, self.kube(args[3:-1], value), '')
+            return subprocess.CompletedProcess(args, 0, self.kube(args[4:], value), '')
         output = io.StringIO()
         with patch.dict(sys.modules), patch.object(sys, 'argv', ['python', '--action', 'plan']), patch.object(sys, 'stdin', io.StringIO(json.dumps(self.bundle))), patch('subprocess.run', side_effect=run), patch('os.geteuid', return_value=0, create=True), contextlib.redirect_stdout(output):
             with self.assertRaises(SystemExit) as exit_result: exec(compile(code, '<loader>', 'exec'), {})

@@ -107,7 +107,7 @@ def validate(bundle):
 
 
 def kubectl(args, payload=None):
-    result = subprocess.run(["/usr/bin/kubectl", "--kubeconfig", "/etc/kubernetes/admin.conf", *args, "--request-timeout=30s"],
+    result = subprocess.run(["/usr/bin/kubectl", "--kubeconfig", "/etc/kubernetes/admin.conf", "--request-timeout=30s", *args],
                             input=json.dumps(payload) if payload is not None else None,
                             capture_output=True, text=True, timeout=45)
     require(result.returncode == 0, "kubectl thất bại tại " + " ".join(args[:3]) + "; chưa tự force/rollback. Đối soát objects và chạy Plan lại.")
