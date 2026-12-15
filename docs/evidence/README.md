@@ -226,3 +226,9 @@ Kết quả: đạt/chưa đạt | giới hạn: ... | bước tiếp: ...
 | 20/10 — bootstrap | Tạo bucket, migrate state và no-change theo output người vận hành | [Report](../archive/reports/infrastructure-history.md#bootstrap); còn các phép kiểm BS chưa nghiệm thu |
 
 21 báo cáo rời đã gộp thành ba [bản lịch sử theo chủ đề](../archive/README.md); trường hợp SSH key nằm trong runbook, các mốc docs/quyết định giữ tại archive README. Các file trùng đã xóa; không dùng kết quả cũ để tick một phép kiểm mới. [Về mục lục tài liệu](../README.md).
+
+- 15/12/2026 — Kiểm thử công cụ đối chiếu metadata RAG bằng Jenkins thật:
+  `ci-root-tests #32` kết thúc SUCCESS, commit `21c16ae2fa37`, artifact build/OCI/Plan/Verify
+  cùng digest `sha256:b3d94ffc87d7e3b0c8caa07615499e339387e8fd6a76ec4a682b853aee88a3aa`.
+  `#35` không bật publish RAG và bị từ chối. Đợt kiểm này không xác minh lại ECR,
+  scan freshness, quality hoặc runtime; script chưa chạy tự động trong Jenkins.

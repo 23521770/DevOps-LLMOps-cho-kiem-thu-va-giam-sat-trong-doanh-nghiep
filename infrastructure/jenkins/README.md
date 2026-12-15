@@ -603,3 +603,26 @@ Nếu source chưa merge hoặc có file khác `origin/main`, Plan chỉ là b�
 `ci/cleanup-ci-artifacts.py` chạy trong Jenkins khi `BUILD_RAG_IMAGE=true`, trước stage build/quét RAG. Pipeline thực hiện đủ ba bước `plan` → `apply` → `verify` với Plan lưu trong checkout tạm của chính build. Script chỉ xem các thư mục review artifact có prefix đã allowlist trong `/var/lib/jenkins-agent/rag-image-reviews`, `/var/lib/jenkins-agent/frontend-image-reviews` và `$HOME/.cache/nt548/rag-image-reviews`; chỉ mục cũ hơn 10 phút mới được chọn. Symlink, root sai loại, chạy bằng root, checksum Plan sai hoặc path ngoài allowlist đều bị chặn.
 
 Apply chỉ xóa các thư mục artifact đã có trong Plan; không chạm workspace, `$JENKINS_HOME`, BuildKit cache, ECR, Kubernetes hay Secret. `verify` xác nhận từng path đã biến mất. Fixture chạy offline bằng `python -m unittest ci.tests.test_cleanup_ci_artifacts -v`; bước này không thay thế việc kiểm tra disk/RAM của `ci/build-scan-rag.py` và không tự chứng minh build cloud đã thành công.
+
+### Đối chiếu publication RAG sau khi Jenkins kết thúc
+
+Owner Vân, Phúc review. Từ WSL với tunnel SSH tin cậy đang kết nối Jenkins HTTPS tại
+`localhost:8444`, chạy trên checkout chứa script:
+
+```bash
+python3 ci/verify-jenkins-rag-publication.py --build 32 \
+  --ca-file "$HOME/.local/share/nt548/jenkins/cert.pem" \
+  --password-file "$HOME/.local/share/nt548/jenkins/admin-password"
+```
+
+Thay số build và port nếu cần. Script dùng CA và file mật khẩu admin cục bộ;
+không in mật khẩu, chỉ gửi HTTP GET tới localhost, kiểm TLS, build kết thúc
+SUCCESS, commit, tham số build/publish, artifact và khớp digest. Exit 0 nghĩa là
+metadata Jenkins hợp lệ, 1 là thiếu dữ liệu hoặc không khớp. Có thể chạy lại;
+không push, mở PR hoặc thay tài nguyên. Script không mở tunnel. Build không bật
+cả `BUILD_RAG_IMAGE` và `PUBLISH_RAG_IMAGE` sẽ bị từ chối.
+
+Đây là một kiểm tra đầu vào cho promotion, **chưa** xác minh lại ECR hiện tại,
+tuổi scan, tương thích KB, quality gate, runtime hay tình trạng deploy. Cần kiểm
+các điều kiện đó và đối chiếu main trước khi tạo PR; sau đó Argo Sync vẫn là
+bước riêng. Không xem output này là release approval hoặc production readiness.
