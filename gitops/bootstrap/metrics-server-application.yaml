@@ -17,7 +17,7 @@ spec:
         valueFiles:
           - $values/gitops/platform/metrics-server/values.yaml
     - repoURL: git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
-      targetRevision: main
+      targetRevision: feat/azure-deployment
       ref: values
   destination:
     server: https://kubernetes.default.svc
