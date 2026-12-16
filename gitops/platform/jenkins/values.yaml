@@ -40,26 +40,7 @@ controller:
   # Đổi plugin hoặc JCasC về sau cần quy trình cập nhật có review riêng.
   initializeOnce: true
   # Chạy trước init chart và chỉ ghi plugin vào emptyDir đã có.
-  customInitContainers:
-    - name: prepare-pinned-plugins
-      image: 685623625363.dkr.ecr.ap-southeast-2.amazonaws.com/nt548-g5-rag-api@sha256:127a98a06523bda1a72978060a3bae69559d83620e4140cf72bb40d27204ebe8
-      imagePullPolicy: IfNotPresent
-      command:
-        - /usr/local/bin/nt548-prepare-plugins
-      securityContext:
-        runAsUser: 1000
-        runAsNonRoot: true
-        allowPrivilegeEscalation: false
-        readOnlyRootFilesystem: true
-        capabilities:
-          drop:
-            - ALL
-      volumeMounts:
-        - name: jenkins-home
-          mountPath: /var/jenkins_home
-          readOnly: true
-        - name: plugin-dir
-          mountPath: /var/jenkins_plugins
+  customInitContainers: []
   testEnabled: false
   # Không cấp quyền xem ConfigMap cho sidecar; JCasC nạp khi controller khởi động.
   sidecars:
@@ -69,14 +50,7 @@ controller:
     defaultConfig: false
     overwriteConfiguration: true
     # Init bỏ qua home đã bootstrap. JCasC đọc phần webhook từ ConfigMap chart.
-    configUrls:
-      - /var/jenkins_config/nt548-github-webhook.yaml
     configScripts:
-      nt548-github-webhook: |
-        unclassified:
-          githubpluginconfig:
-            hookSecretConfigs:
-              - credentialsId: nt548-jenkins-github-webhook
       nt548-base: |
         jenkins:
           systemMessage: "NT548 nhóm 5 — CI lab; CD thuộc Argo CD"
@@ -106,7 +80,7 @@ controller:
                       workDirPath: "/var/lib/jenkins-agent"
         unclassified:
           location:
-            url: "https://10.50.0.15:32080/"
+            url: "https://10.0.1.12:32080/"
       nt548-smoke-job: |
         jobs:
           - script: >

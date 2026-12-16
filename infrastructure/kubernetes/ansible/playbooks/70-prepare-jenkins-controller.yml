@@ -30,7 +30,7 @@
       ansible.builtin.assert:
         that:
           - (node_raw.stdout | from_json).metadata.labels['kubernetes.io/hostname'] == 'worker-2'
-          - "'10.50.0.15' in ((node_raw.stdout | from_json).status.addresses | selectattr('type', 'equalto', 'InternalIP') | map(attribute='address') | list)"
+          - "'10.0.1.12' in ((node_raw.stdout | from_json).status.addresses | selectattr('type', 'equalto', 'InternalIP') | map(attribute='address') | list)"
         fail_msg: "Worker-2 hoặc private IP đã đổi; sửa PV, values và TLS trước khi tiếp tục."
         quiet: true
     - name: Kiểm thư mục Jenkins home trên worker
@@ -133,7 +133,7 @@
       ansible.builtin.shell: >-
         password="$(cat {{ bootstrap_dir }}/keystore-password)";
         keytool -genkeypair -alias nt548-jenkins -keyalg RSA -keysize 3072
-        -validity 365 -dname CN=10.50.0.15 -ext SAN=ip:10.50.0.15,ip:127.0.0.1,dns:localhost
+        -validity 365 -dname CN=10.0.1.12 -ext SAN=ip:10.0.1.12,ip:127.0.0.1,dns:localhost
         -storetype JKS -keystore {{ bootstrap_dir }}/keystore.jks
         -storepass "$password" -keypass "$password" -noprompt
       args:

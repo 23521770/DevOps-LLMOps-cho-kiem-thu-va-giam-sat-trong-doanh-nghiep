@@ -9,7 +9,7 @@ spec:
   project: nt548-platform-jenkins
   sources:
     - repoURL: git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
-      targetRevision: main
+      targetRevision: feat/azure-deployment
       path: gitops/platform/jenkins/storage
     - repoURL: https://charts.jenkins.io
       chart: jenkins
@@ -19,7 +19,7 @@ spec:
         valueFiles:
           - $values/gitops/platform/jenkins/values.yaml
     - repoURL: git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
-      targetRevision: main
+      targetRevision: feat/azure-deployment
       ref: values
   destination:
     server: https://kubernetes.default.svc
