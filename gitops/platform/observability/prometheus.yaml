@@ -1,0 +1,109 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s
+      evaluation_interval: 15s
+    rule_files:
+      - /etc/prometheus/alerts.yml
+    scrape_configs:
+      - job_name: rag-api
+        metrics_path: /metrics
+        static_configs:
+          - targets: [rag-api.rag-dev.svc.cluster.local:8000]
+            labels:
+              environment: dev
+              traffic_class: synthetic
+      - job_name: node-exporter
+        static_configs:
+          - targets: [node-exporter.observability.svc.cluster.local:9100]
+  alerts.yml: |
+    groups:
+      - name: nt548-rag-sli
+        rules:
+          - alert: RagApiTargetDown
+            expr: up{job="rag-api"} == 0
+            for: 5m
+            labels:
+              severity: critical
+            annotations:
+              summary: RAG API metrics endpoint is unavailable
+          - alert: RagApiHighErrorRate
+            expr: sum(rate(rag_requests_total{outcome="error"}[5m])) / clamp_min(sum(rate(rag_requests_total[5m])), 1) > 0.05
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: RAG API error rate exceeds 5 percent
+          - alert: RagApiHighP95Latency
+            expr: histogram_quantile(0.95, sum by (le) (rate(rag_request_duration_seconds_bucket[5m]))) > 15
+            for: 10m
+            labels:
+              severity: warning
+            annotations:
+              summary: RAG API p95 latency exceeds 15 seconds
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+  labels:
+    app.kubernetes.io/name: prometheus
+    app.kubernetes.io/part-of: nt548-observability
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: prometheus
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: prometheus
+        app.kubernetes.io/part-of: nt548-observability
+    spec:
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v3.5.0
+          imagePullPolicy: IfNotPresent
+          args:
+            - --config.file=/etc/prometheus/prometheus.yml
+            - --storage.tsdb.path=/prometheus
+            - --storage.tsdb.retention.time=7d
+            - --storage.tsdb.retention.size=2GB
+            - --web.enable-lifecycle
+          ports:
+            - name: http
+              containerPort: 9090
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: 500m, memory: 768Mi}
+          readinessProbe:
+            httpGet: {path: /-/ready, port: http}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          volumeMounts:
+            - {name: config, mountPath: /etc/prometheus}
+            - {name: data, mountPath: /prometheus}
+      volumes:
+        - name: config
+          configMap: {name: prometheus-config}
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+  labels:
+    app.kubernetes.io/name: prometheus
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: prometheus
+  ports:
+    - name: http
+      port: 9090
+      targetPort: http
