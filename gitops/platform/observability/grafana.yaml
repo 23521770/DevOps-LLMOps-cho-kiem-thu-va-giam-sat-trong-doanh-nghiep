@@ -64,6 +64,9 @@ spec:
       labels:
         app.kubernetes.io/name: grafana
         app.kubernetes.io/part-of: nt548-observability
+      annotations:
+        # Đổi revision khi ConfigMap dashboard/provider đổi để Grafana nạp lại cấu hình qua Argo.
+        nt548.io/observability-config-revision: "v1"
     spec:
       containers:
         - name: grafana

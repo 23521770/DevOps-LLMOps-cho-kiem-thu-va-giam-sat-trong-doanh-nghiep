@@ -33,6 +33,12 @@ class ObservabilitySourceTests(unittest.TestCase):
         self.assertNotIn("type: NodePort", source)
         self.assertIn("GF_AUTH_ANONYMOUS_ENABLED", source)
 
+    def test_grafana_rollout_revision_is_declared(self):
+        docs = list(yaml.safe_load_all((ROOT / "gitops/platform/observability/grafana.yaml").read_text(encoding="utf-8")))
+        deployment = next(doc for doc in docs if doc.get("kind") == "Deployment")
+        annotations = deployment["spec"]["template"]["metadata"]["annotations"]
+        self.assertEqual(annotations["nt548.io/observability-config-revision"], "v1")
+
 
 if __name__ == "__main__":
     unittest.main()
