@@ -1,7 +1,7 @@
 # Observability và FinOps
 
 **Owner:** Dương Gia Kiệt. Phối hợp: Phú (API/LLM usage), Phúc (SLI/alert/recovery), Lân (capacity/AWS cost).
-**Trạng thái:** đã bổ sung bản chạy local trong repository; chưa triển khai hoặc nghiệm thu trên Kubernetes/AWS.
+**Trạng thái:** source GitOps observability đã được chuẩn bị theo Kustomize; chưa Apply/Sync hoặc nghiệm thu trên Kubernetes/AWS cho đến khi Plan/Apply/Verify hoàn tất.
 **Bàn giao ba môi trường:** dùng [environments.md](../../architecture/environments.md). Labels `environment=dev|staging|production` và `traffic_class=user|synthetic|evaluation` phải đến từ cấu hình/scrape đáng tin, không từ request header. Dashboard/SLI/alerts filter riêng theo environment; lỗi staging không được tính thành lỗi production.
 
 Shared backend cần quyền đọc nội dung phù hợp, không chỉ nhãn. Kiệt cùng Phú/Phúc nghiệm thu ENV-09 và theo dõi production khi fault staging.
@@ -144,11 +144,12 @@ Thay `0`, source và date bằng dữ liệu đã xác minh **trước khi dùng
 
 ## 5. Giới hạn còn lại trước khi gọi là hoàn tất nhóm
 
-1. Chưa có kiểm thử chạy stack trên EC2/Kubernetes; compose local chỉ là smoke test.
-2. Mẫu `environment=dev` local không chứng minh tách dữ liệu/quyền hoặc ENV-09 trên ba app environments. Cần chạy request riêng dev/staging/production và lưu bằng chứng theo [acceptance matrix](../../architecture/environments.md#11-acceptance-matrix-bằng-chứng-để-báo-cáo-với-thầy).
-3. CloudWatch log shipping, quyền đọc Phoenix, retention Phoenix, TLS/auth ingress và Alertmanager receiver cần cấu hình theo hạ tầng/mạng được nhóm duyệt.
-4. Chưa tích hợp metrics usage từ evaluator/judge, AWS Cost Explorer/CUR hoặc billing verification.
-5. Chưa đủ cửa sổ đo để khẳng định SLO 28 ngày. Số liệu demo chỉ đại diện khoảng demo.
+1. Bản Kubernetes dùng emptyDir cho Prometheus/Phoenix/Grafana để kịp demo; mất dữ liệu khi Pod bị thay thế. Chưa gọi đây là retention production.
+2. Chưa có kiểm thử chạy stack trên EC2/Kubernetes; compose local chỉ là smoke test cho đến khi Argo Verify đạt.
+3. Mẫu `environment=dev` local không chứng minh tách dữ liệu/quyền hoặc ENV-09 trên ba app environments. Cần chạy request riêng dev/staging/production và lưu bằng chứng theo [acceptance matrix](../../architecture/environments.md#11-acceptance-matrix-bằng-chứng-để-báo-cáo-với-thầy).
+4. CloudWatch log shipping, quyền đọc Phoenix, retention Phoenix, TLS/auth ingress và Alertmanager receiver cần cấu hình theo hạ tầng/mạng được nhóm duyệt.
+5. Chưa tích hợp metrics usage từ evaluator/judge, AWS Cost Explorer/CUR hoặc billing verification.
+6. Chưa đủ cửa sổ đo để khẳng định SLO 28 ngày. Số liệu demo chỉ đại diện khoảng demo.
 
 Mỗi kết quả thực chạy cần ghi commit, ngày, environment, lệnh/kịch bản, expected/actual, exit code, artifact/hash và giới hạn; không lưu secrets. Theo [evidence guide](../../evidence/README.md), thiết kế hoặc dashboard mẫu không phải evidence triển khai.
 

@@ -1,0 +1,79 @@
+---
+# Chỉ bootstrap AppProject/Application; không Sync workload.
+- import_playbook: 00-preflight.yml
+
+- name: Plan, Apply hoặc Verify bootstrap Argo observability
+  hosts: control_plane
+  gather_facts: false
+  become: true
+  any_errors_fatal: true
+  vars:
+    observability_bootstrap_action: plan
+    observability_expected_source_sha: ''
+    observability_expected_state_sha: ''
+    observability_helper: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/manage_observability_bootstrap.py', rstrip=False) }}"
+    observability_common: "{{ lookup('ansible.builtin.file', playbook_dir + '/../scripts/manage_ebs_csi_bootstrap.py', rstrip=False) }}"
+  tasks:
+    - name: Chặn sai action, thiếu hash hoặc check mode
+      ansible.builtin.assert:
+        that:
+          - not ansible_check_mode
+          - groups['control_plane'] | length == 1
+          - observability_bootstrap_action in ['plan', 'apply', 'verify']
+          - observability_bootstrap_action != 'apply' or observability_expected_source_sha is match('^[a-f0-9]{64}$')
+          - observability_bootstrap_action != 'apply' or observability_expected_state_sha is match('^[a-f0-9]{64}$')
+        quiet: true
+
+    - name: Đối chiếu source observability với origin main
+      ansible.builtin.command:
+        argv:
+          - '{{ ansible_playbook_python }}'
+          - '{{ playbook_dir }}/../scripts/manage_observability_bootstrap.py'
+          - --prepare
+      delegate_to: localhost
+      become: false
+      register: observability_bundle
+      changed_when: false
+      failed_when: false
+      no_log: true
+
+    - name: Dừng nếu source không chuẩn bị được
+      ansible.builtin.assert:
+        that: observability_bundle.rc == 0
+        fail_msg: "{{ (observability_bundle.stdout | default('{}', true) | from_json).message | default('Không chuẩn bị được source observability.') }}"
+        quiet: true
+
+    - name: Điều phối bootstrap observability, không Sync
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - |
+            import hashlib, sys, types
+            common_source = {{ observability_common | to_json }}
+            helper_source = {{ observability_helper | to_json }}
+            module = types.ModuleType('manage_ebs_csi_bootstrap')
+            exec(common_source, module.__dict__)
+            sys.modules['manage_ebs_csi_bootstrap'] = module
+            exec(helper_source, {'__name__': '__main__', '_observability_source_sha': hashlib.sha256(helper_source.replace('\r\n', '\n').encode()).hexdigest()})
+          - --action
+          - '{{ observability_bootstrap_action }}'
+          - --expected-source-sha
+          - '{{ observability_expected_source_sha }}'
+          - --expected-state-sha
+          - '{{ observability_expected_state_sha }}'
+        stdin: '{{ observability_bundle.stdout }}'
+      register: observability_result
+      changed_when: "(observability_result.stdout | default('{}', true) | from_json).changed | default(false)"
+      failed_when: false
+      no_log: true
+
+    - name: Báo Plan và metadata bootstrap
+      ansible.builtin.debug:
+        msg: "{{ observability_result.stdout | default('{}', true) | from_json }}"
+
+    - name: Dừng khi bootstrap lỗi
+      ansible.builtin.assert:
+        that: observability_result.rc == 0
+        fail_msg: 'Đối soát object trước khi thử lại; không force hay Sync tự động.'
+        quiet: true
