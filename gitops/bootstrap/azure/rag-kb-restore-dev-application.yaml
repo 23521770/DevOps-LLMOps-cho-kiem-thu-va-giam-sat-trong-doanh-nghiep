@@ -1,0 +1,19 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: rag-kb-restore-dev
+  namespace: argocd
+  labels:
+    app.kubernetes.io/managed-by: nt548-bootstrap
+spec:
+  project: nt548-rag-kb-restore-dev
+  source:
+    repoURL: git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
+    targetRevision: feat/azure-deployment
+    path: gitops/apps/rag/kb-restore/azure
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: rag-dev
+  syncPolicy:
+    syncOptions:
+      - FailOnSharedResource=true
