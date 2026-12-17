@@ -96,6 +96,21 @@ pipeline {
       }
     }
 
+    stage('Cleanup stale CI artifacts') {
+      when { expression { params.BUILD_RAG_IMAGE } }
+      options { timeout(time: 3, unit: 'MINUTES') }
+      steps {
+        // Dọn riêng review artifact cũ trước build RAG; không chạm workspace/Jenkins home.
+        sh '''
+          set -eu
+          plan=".ci-rag-review/build-${BUILD_NUMBER}-cleanup.json"
+          python3 ci/cleanup-ci-artifacts.py --action plan --min-age-minutes 10 --plan-file "$PWD/$plan"
+          python3 ci/cleanup-ci-artifacts.py --action apply --plan-file "$PWD/$plan"
+          python3 ci/cleanup-ci-artifacts.py --action verify --plan-file "$PWD/$plan"
+        '''
+      }
+    }
+
     stage('RAG image build and scan') {
       when { expression { params.BUILD_RAG_IMAGE } }
       options { timeout(time: 45, unit: 'MINUTES') }
