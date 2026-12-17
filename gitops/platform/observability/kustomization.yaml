@@ -8,3 +8,5 @@ resources:
   - network-policy.yaml
   - node-exporter.yaml
   - phoenix.yaml
+  - alertmanager.yaml
+  - alert-webhook.yaml
