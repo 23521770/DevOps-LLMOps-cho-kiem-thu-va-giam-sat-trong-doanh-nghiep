@@ -1,0 +1,143 @@
+pipeline {
+    agent { label 'ci-linux' }
+
+    options {
+        disableConcurrentBuilds()
+        disableRestartFromStage()
+        skipDefaultCheckout(true)
+        timeout(time: 120, unit: 'MINUTES')
+        buildDiscarder(logRotator(numToKeepStr: '5'))
+    }
+
+    triggers {
+        pollSCM('H/5 * * * *')
+    }
+
+    parameters {
+        booleanParam(
+            name: 'PLAN_ONLY',
+            defaultValue: true,
+            description: 'Kiểm tra điều kiện build; chưa build hoặc push'
+        )
+
+        choice(
+            name: 'IMAGE_KIND',
+            choices: ['both', 'frontend', 'rag'],
+            description: 'Chọn candidate cần build'
+        )
+    }
+
+    stages {
+        stage('Checkout and Validate') {
+            steps {
+                script {
+                    def source = checkout scm
+
+                    env.CI_SOURCE_COMMIT = source.GIT_COMMIT
+
+                    if (
+                        env.JOB_NAME != 'ci-azure-ghcr' ||
+                        env.CHANGE_ID ||
+                        env.TAG_NAME ||
+                        !(source.GIT_BRANCH in [
+                            'feat/azure-deployment',
+                            'origin/feat/azure-deployment'
+                        ]) ||
+                        !(source.GIT_URL in [
+                            'https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git',
+                            'git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git'
+                        ])
+                    ) {
+                        error('Untrusted job, repository or branch')
+                    }
+
+                    env.CI_KINDS = params.IMAGE_KIND == 'both' ?
+                        'frontend rag' : params.IMAGE_KIND
+                }
+
+                sh 'git rev-parse HEAD'
+            }
+        }
+
+        stage('Secret Scan') {
+            steps {
+                sh 'python3 scripts/quality/scan-secrets.py'
+            }
+        }
+
+        stage('Quality Gate Replay') {
+            steps {
+                sh 'python3 ci/check-rag-quality.py --action replay'
+            }
+        }
+
+        stage('Build Preflight') {
+            steps {
+                sh '''
+                    df -h /var/lib/jenkins-agent
+                    free -h
+
+                    for kind in $CI_KINDS
+                    do
+                        python3 ci/azure-ghcr-candidate.py plan "$kind"
+                    done
+                '''
+            }
+        }
+
+        stage('Build and Trivy Scan') {
+            when {
+                expression { !params.PLAN_ONLY }
+            }
+
+            steps {
+                sh '''
+                    for kind in $CI_KINDS
+                    do
+                        python3 ci/azure-ghcr-candidate.py build "$kind"
+                    done
+                '''
+            }
+        }
+
+        stage('Push GHCR and Verify Digest') {
+            when {
+                expression { !params.PLAN_ONLY }
+            }
+
+            steps {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'ghcr-push',
+                        usernameVariable: 'GHCR_USER',
+                        passwordVariable: 'GHCR_TOKEN'
+                    )
+                ]) {
+                    sh '''
+                        set +x
+
+                        for kind in $CI_KINDS
+                        do
+                            python3 ci/azure-ghcr-candidate.py publish "$kind"
+                        done
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            archiveArtifacts(
+                artifacts: ".ci-azure-ghcr/build-${env.BUILD_NUMBER}/**/*.json",
+                allowEmptyArchive: true
+            )
+        }
+        success {
+            echo 'PIPELINE_SUCCESS'
+        }
+        failure {
+            echo 'PIPELINE_FAILED'
+        }
+    }
+}
