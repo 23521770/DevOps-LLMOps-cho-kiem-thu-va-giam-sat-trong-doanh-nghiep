@@ -1,0 +1,35 @@
+pipeline {
+    agent { label 'ci-linux' }
+
+    triggers {
+        pollSCM('H/2 * * * *')
+    }
+
+    options {
+        disableConcurrentBuilds()
+        skipDefaultCheckout(true)
+        timeout(time: 10, unit: 'MINUTES')
+        buildDiscarder(logRotator(numToKeepStr: '10'))
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+                sh 'git rev-parse HEAD'
+            }
+        }
+
+        stage('Quality Gate Replay') {
+            steps {
+                sh 'python3 ci/check-rag-quality.py --action replay'
+            }
+        }
+
+        stage('Verify Trigger') {
+            steps {
+                echo 'GITHUB_TRIGGER_OK'
+            }
+        }
+    }
+}
