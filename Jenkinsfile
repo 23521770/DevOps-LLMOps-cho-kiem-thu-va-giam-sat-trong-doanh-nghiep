@@ -230,25 +230,31 @@ pipeline {
             python3 -c 'import json,os,re; d=json.load(open(os.environ["RAG_BUILD_RESULT_FILE"],encoding="utf-8")); p=d.get("artifacts"); assert d.get("status")=="PASS" and d.get("scope")=="rag_build_scan_only" and d.get("source_commit")==os.environ["RAG_EXPECTED_COMMIT"] and d.get("high_critical")==0 and all(d.get(k) is False for k in ("published","model_called","runtime_smoke_verified","quality_verified")) and isinstance(p,str) and re.fullmatch(r"/var/lib/jenkins-agent/rag-image-reviews/run-[A-Za-z0-9_-]+",p); print(p)'
           ''').trim()
           def ociFile = ".ci-rag-review/build-${env.BUILD_NUMBER}-oci.json"
+          // Artifact build root có thể do provisioning tạo sẵn và không thuộc user
+          // Jenkins. OCI phải được tạo trong thư mục riêng của user agent.
+          def ociRoot = sh(returnStdout: true, script: 'printf "%s/.cache/nt548/rag-image-reviews" "$HOME"').trim()
           withEnv(["RAG_RUN_DIR=${runDir}", "RAG_OCI_OUTPUT=${ociFile}",
+                   "RAG_OCI_ROOT=${ociRoot}",
                    "RAG_EXPECTED_COMMIT=${env.CI_SOURCE_COMMIT}"]) {
             def candidateDir = sh(returnStdout: true, script: '''
               set -eu
               set -C
+              umask 077
+              mkdir -p "$RAG_OCI_ROOT"
               python3 ci/prepare-frontend-oci.py --image-kind rag \
                 --run-dir "$RAG_RUN_DIR" \
-                --output-root /var/lib/jenkins-agent/rag-image-reviews \
+                --output-root "$RAG_OCI_ROOT" \
                 --expected-commit "$RAG_EXPECTED_COMMIT" > "$RAG_OCI_OUTPUT"
-              RAG_OCI_OUTPUT="$RAG_OCI_OUTPUT" RAG_RUN_DIR="$RAG_RUN_DIR" \
+              RAG_OCI_OUTPUT="$RAG_OCI_OUTPUT" RAG_RUN_DIR="$RAG_RUN_DIR" RAG_OCI_ROOT="$RAG_OCI_ROOT" \
               RAG_EXPECTED_COMMIT="$RAG_EXPECTED_COMMIT" \
-              python3 -c 'import json,os,re; d=json.load(open(os.environ["RAG_OCI_OUTPUT"],encoding="utf-8")); p=d.get("candidate_dir"); assert d.get("status")=="RAG_OCI_PREPARED" and d.get("image_kind")=="rag" and d.get("source_commit")==os.environ["RAG_EXPECTED_COMMIT"] and d.get("source_run_dir")==os.environ["RAG_RUN_DIR"] and all(d.get(k) is False for k in ("aws_called","pushed","model_called","quality_verified","runtime_smoke_verified")) and isinstance(p,str) and re.fullmatch(r"/var/lib/jenkins-agent/rag-image-reviews/oci-[A-Za-z0-9_-]+",p); print(p)'
+              python3 -c 'import json,os; d=json.load(open(os.environ["RAG_OCI_OUTPUT"],encoding="utf-8")); p=d.get("candidate_dir"); root=os.environ["RAG_OCI_ROOT"].rstrip("/"); assert d.get("status")=="RAG_OCI_PREPARED" and d.get("image_kind")=="rag" and d.get("source_commit")==os.environ["RAG_EXPECTED_COMMIT"] and d.get("source_run_dir")==os.environ["RAG_RUN_DIR"] and all(d.get(k) is False for k in ("aws_called","pushed","model_called","quality_verified","runtime_smoke_verified")) and isinstance(p,str) and p.startswith(root + "/oci-"); print(p)'
             ''').trim()
             env.RAG_OCI_DIR = candidateDir
           }
           echo readFile(file: ociFile).trim()
 
           def planFile = ".ci-rag-review/build-${env.BUILD_NUMBER}-publish-plan.json"
-          def receipt = "/var/lib/jenkins-agent/rag-image-reviews/publish-plan-jenkins-${env.BUILD_NUMBER}.json"
+          def receipt = "${ociRoot}/publish-plan-jenkins-${env.BUILD_NUMBER}.json"
           withEnv(["RAG_RUN_DIR=${runDir}", "RAG_OCI_DIR=${env.RAG_OCI_DIR}",
                    "RAG_PLAN_FILE=${planFile}", "RAG_RECEIPT=${receipt}",
                    "RAG_EXPECTED_COMMIT=${env.CI_SOURCE_COMMIT}"]) {
