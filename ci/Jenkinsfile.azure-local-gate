@@ -1,0 +1,33 @@
+pipeline {
+    agent { label 'ci-linux' }
+
+    options {
+        disableConcurrentBuilds()
+        timeout(time: 5, unit: 'MINUTES')
+        skipDefaultCheckout()
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Evaluation Quality Gate') {
+            steps {
+                sh '''
+                    python3 ci/check-local-runtime-gate.py \
+                    docs/evidence/evaluation/local-quality-gate.json
+                '''
+            }
+        }
+    }
+
+    post {
+        always {
+            archiveArtifacts artifacts: 'local-gate-verdict.json',
+                allowEmptyArchive: true
+        }
+    }
+}
