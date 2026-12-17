@@ -1,0 +1,17 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-rag-production
+  namespace: argocd
+spec:
+  project: nt548-platform-rag-production
+  source:
+    repoURL: git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
+    targetRevision: feat/azure-deployment
+    path: gitops/platform/environments/azure-production
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: rag-production
+  syncPolicy:
+    syncOptions:
+      - FailOnSharedResource=true
