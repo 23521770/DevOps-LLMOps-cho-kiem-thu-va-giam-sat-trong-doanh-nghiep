@@ -86,7 +86,7 @@ def validate(bundle, hashes):
     project, app = (x['spec'] for x in docs)
     dest = {'server': 'https://kubernetes.default.svc', 'namespace': 'rag-dev'}
     common.require(project.get('sourceRepos') == [common.REPO] and project.get('destinations') == [dest] and project.get('clusterResourceWhitelist') == [] and project.get('namespaceResourceWhitelist') == [{'group': '', 'kind': 'ConfigMap'}, {'group': '', 'kind': 'Service'}, {'group': 'apps', 'kind': 'Deployment'}], 'Project ngoài phạm vi.')
-    common.require(app.get('project') == PROJECT and app.get('destination') == dest and app.get('source') == {'repoURL': common.REPO, 'targetRevision': 'main', 'path': 'gitops/environments/dev'} and app.get('syncPolicy') == {'syncOptions': ['FailOnSharedResource=true', 'RespectIgnoreDifferences=true']} and app.get('ignoreDifferences') == fake.IGNORE and set(app) == {'project', 'destination', 'source', 'syncPolicy', 'ignoreDifferences'}, 'Application sai nguồn/policy hoặc ignore quá rộng.')
+    common.require(app.get('project') == PROJECT and app.get('destination') == dest and app.get('source') == {'repoURL': common.REPO, 'targetRevision': 'main', 'path': 'gitops/environments/dev'} and app.get('syncPolicy') == {'automated': {'prune': True, 'selfHeal': True}, 'syncOptions': ['FailOnSharedResource=true', 'RespectIgnoreDifferences=true', 'PruneLast=true']} and app.get('ignoreDifferences') == fake.IGNORE and set(app) == {'project', 'destination', 'source', 'syncPolicy', 'ignoreDifferences'}, 'Application sai nguồn/policy hoặc ignore quá rộng.')
     preview.validate(bundle['resources'], files)
     return docs
 
@@ -455,7 +455,9 @@ def sync(action, bundle, docs, states, kb, run, expected_source, expected_state)
             out.update(status='WOULD_CONNECT_RAG_FAKE_SECRET', restart_required=True,
                 operations=[{'kind': 'Deployment', 'name': 'rag-api', 'operation': 'ADD_SECRET_REF_AND_RELOADER_OPT_IN'}])
     out.update(mode=mode, sync_resources=selected, prune=prune)
-    options = docs[1]['spec']['syncPolicy']['syncOptions'] + (['PruneLast=true'] if prune else [])
+    options = list(docs[1]['spec']['syncPolicy']['syncOptions'])
+    if prune and 'PruneLast=true' not in options:
+        options.append('PruneLast=true')
     operation = {'initiatedBy': {'username': 'nt548-operator', 'automated': False}, 'sync': {'prune': prune,
         'resources': selected, 'syncOptions': options, 'syncStrategy': {'apply': {}}, 'revision': bundle['revision']}}
     patch = [{'op': 'test', 'path': '/metadata/resourceVersion', 'value': app['metadata']['resourceVersion']}, {'op': 'add', 'path': '/operation', 'value': operation}]

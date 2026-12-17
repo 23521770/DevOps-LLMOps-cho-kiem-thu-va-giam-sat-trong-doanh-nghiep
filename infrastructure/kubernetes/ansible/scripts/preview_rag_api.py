@@ -73,7 +73,7 @@ def expected_config(previous=False):
         'USE_MOCK_EMBEDDING': 'false', 'USE_PYVI': 'true', 'HF_HOME': '/cache/hf', 'HOME': '/cache', 'TMPDIR': '/tmp',
         'RAG_TRAFFIC_CLASS': 'synthetic', 'OTEL_SERVICE_NAME': 'rag-api',
         'OTEL_EXPORTER_OTLP_TRACES_ENDPOINT': 'http://phoenix.observability.svc.cluster.local:6006/v1/traces',
-        'OTEL_TRACES_SAMPLER_ARG': '0', 'RAG_LATENCY_TARGET_SECONDS': '15', 'LLM_PRICING_USD_PER_1M_TOKENS_JSON': '{}'}
+        'OTEL_TRACES_SAMPLER_ARG': '1.0', 'RAG_LATENCY_TARGET_SECONDS': '15', 'LLM_PRICING_USD_PER_1M_TOKENS_JSON': '{}'}
 
 
 def validate(objects, files):

@@ -125,7 +125,11 @@ def owned(current):
         require(meta.get("labels", {}).get("app.kubernetes.io/managed-by") == "nt548-bootstrap", "Không tiếp quản bootstrap object có owner khác: " + identity(current))
         require(not meta.get("ownerReferences") and not meta.get("finalizers") and not meta.get("annotations", {}).get("argocd.argoproj.io/tracking-id") and not meta.get("labels", {}).get("argocd.argoproj.io/instance"), "Bootstrap object đã có owner/finalizer khác.")
         if current["kind"] == "Application":
-            require("automated" not in current.get("spec", {}).get("syncPolicy", {}) and not current.get("operation"), "Application có auto-sync/operation đang chạy; cần đối soát trước.")
+            policy = current.get("spec", {}).get("syncPolicy", {})
+            allowed_dev_autosync = (meta.get("name") == "rag-api-dev" and meta.get("namespace") == "argocd"
+                                    and policy.get("automated") == {"prune": True, "selfHeal": True}
+                                    and policy.get("syncOptions") == ["FailOnSharedResource=true", "RespectIgnoreDifferences=true", "PruneLast=true"])
+            require(("automated" not in policy or allowed_dev_autosync) and not current.get("operation"), "Application có auto-sync/operation đang chạy; cần đối soát trước.")
 
 
 def state_hash(states):
