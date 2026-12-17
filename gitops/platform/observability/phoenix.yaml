@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: phoenix
+  labels:
+    app.kubernetes.io/name: phoenix
+    app.kubernetes.io/part-of: nt548-observability
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: phoenix
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: phoenix
+        app.kubernetes.io/part-of: nt548-observability
+    spec:
+      containers:
+        - name: phoenix
+          image: arizephoenix/phoenix:12.19.0
+          imagePullPolicy: IfNotPresent
+          env:
+            - {name: PHOENIX_WORKING_DIR, value: /mnt/data}
+            - {name: PHOENIX_PORT, value: "6006"}
+          ports:
+            - {name: http, containerPort: 6006}
+            - {name: otlp-grpc, containerPort: 4317}
+            - {name: otlp-http, containerPort: 4318}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: 500m, memory: 768Mi}
+          readinessProbe:
+            httpGet: {path: /, port: http}
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          volumeMounts:
+            - {name: data, mountPath: /mnt/data}
+      volumes:
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: phoenix
+  labels:
+    app.kubernetes.io/name: phoenix
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: phoenix
+  ports:
+    - {name: http, port: 6006, targetPort: http}
+    - {name: otlp-grpc, port: 4317, targetPort: otlp-grpc}
+    - {name: otlp-http, port: 4318, targetPort: otlp-http}
