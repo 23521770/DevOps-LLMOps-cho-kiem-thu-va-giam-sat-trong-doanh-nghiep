@@ -1,0 +1,18 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: rag-dev
+resources:
+  - ../dev
+images:
+  - name: 685623625363.dkr.ecr.ap-southeast-2.amazonaws.com/nt548-g5-rag-api
+    newName: ghcr.io/23521770/nt548-g5-rag-frontend
+    digest: sha256:1ff1f61f5dd60a80ec0e594221a7d12e62f7c241d09145d609cb55f83fe45231
+patches:
+  - target:
+      kind: Deployment
+      name: rag-frontend
+    patch: |-
+      - op: add
+        path: /spec/template/spec/imagePullSecrets
+        value:
+          - name: ghcr-pull
