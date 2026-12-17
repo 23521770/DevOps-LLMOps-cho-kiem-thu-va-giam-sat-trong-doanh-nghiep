@@ -1,0 +1,78 @@
+{
+  "min(up{job=\"rag-api\"})": {
+    "status": "success",
+    "data": {
+      "resultType": "vector",
+      "result": [
+        {
+          "metric": {},
+          "value": [
+            1797495122.073,
+            "1"
+          ]
+        }
+      ]
+    }
+  },
+  "sum(rag_requests_total)": {
+    "status": "success",
+    "data": {
+      "resultType": "vector",
+      "result": [
+        {
+          "metric": {},
+          "value": [
+            1797495122.483,
+            "2"
+          ]
+        }
+      ]
+    }
+  },
+  "sum by (outcome)(rag_requests_total)": {
+    "status": "success",
+    "data": {
+      "resultType": "vector",
+      "result": [
+        {
+          "metric": {
+            "outcome": "DEMO_MOCK"
+          },
+          "value": [
+            1797495122.936,
+            "2"
+          ]
+        }
+      ]
+    }
+  },
+  "sum(rag_llm_tokens_total)": {
+    "status": "success",
+    "data": {
+      "resultType": "vector",
+      "result": []
+    }
+  },
+  "sum(rag_llm_cost_usd_total)": {
+    "status": "success",
+    "data": {
+      "resultType": "vector",
+      "result": []
+    }
+  },
+  "histogram_quantile(0.95,sum by(le)(rate(rag_request_duration_seconds_bucket[5m])))": {
+    "status": "success",
+    "data": {
+      "resultType": "vector",
+      "result": [
+        {
+          "metric": {},
+          "value": [
+            1797495124.609,
+            "NaN"
+          ]
+        }
+      ]
+    }
+  }
+}

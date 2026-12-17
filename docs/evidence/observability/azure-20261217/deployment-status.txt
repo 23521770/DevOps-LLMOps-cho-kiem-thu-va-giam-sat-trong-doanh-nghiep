@@ -1,0 +1,12 @@
+NAME                         READY   UP-TO-DATE   AVAILABLE   AGE
+deployment.apps/grafana      1/1     1            1           10m
+deployment.apps/prometheus   1/1     1            1           10m
+
+NAME                              READY   STATUS    RESTARTS   AGE
+pod/grafana-8c95847c-swz6n        1/1     Running   0          10m
+pod/prometheus-5f6b76f467-4kwzv   1/1     Running   0          10m
+NAME                     SYNC STATUS   HEALTH STATUS
+platform-observability   Synced        Healthy
+NAME                          CPU(cores)   MEMORY(bytes)   
+grafana-8c95847c-swz6n        2m           83Mi            
+prometheus-5f6b76f467-4kwzv   1m           19Mi            
