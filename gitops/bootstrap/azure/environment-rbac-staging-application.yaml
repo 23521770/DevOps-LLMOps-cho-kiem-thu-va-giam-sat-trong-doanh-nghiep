@@ -1,0 +1,17 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-rbac-staging
+  namespace: argocd
+spec:
+  project: nt548-environment-rbac
+  source:
+    repoURL: git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
+    targetRevision: feat/azure-deployment
+    path: gitops/platform/environment-rbac/staging
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: rag-staging
+  syncPolicy:
+    syncOptions:
+      - FailOnSharedResource=true
