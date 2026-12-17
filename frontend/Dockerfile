@@ -14,7 +14,7 @@ FROM nginx:alpine-slim@sha256:4c734d33ee731135dc9f2349914a34551c920f4451fca8bb05
 
 # Vá BusyBox/OpenSSL theo report Trivy; review lại khi nâng image nền.
 RUN apk add --no-cache --upgrade \
-    busybox=1.37.0-r32 busybox-binsh=1.37.0-r32 ssl_client=1.37.0-r32 \
+    busybox=1.37.0-r33 busybox-binsh=1.37.0-r33 ssl_client=1.37.0-r33 \
     libcrypto3=3.5.10-r0 libssl3=3.5.10-r0
 
 COPY --from=builder /app/dist /usr/share/nginx/html

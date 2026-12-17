@@ -85,7 +85,7 @@ npm run dev
 
 ### BƯỚC 3 (Tùy chọn): Đóng gói Docker cho Frontend (Môi trường DevOps/Production)
 
-Image runtime dùng Nginx Alpine ghim digest. Dockerfile ghim BusyBox (`busybox`, `busybox-binsh`, `ssl_client`) ở `1.37.0-r32` và OpenSSL (`libcrypto3`, `libssl3`) ở `3.5.10-r0`, theo phiên bản vá trong report Trivy cho CVE-2026-140044 và CVE-2026-107494. Khi Alpine thay phiên bản hoặc bỏ package này, build có thể dừng; review phiên bản/image nền mới và quét lại, không bỏ qua bước quét. Sửa Dockerfile chưa chứng minh Jenkins hoặc image đã đạt; bằng chứng chạy thực tế nằm trong [checklist](../docs/evidence/README.md).
+Image runtime dùng Nginx Alpine ghim digest. Dockerfile ghim BusyBox (`busybox`, `busybox-binsh`, `ssl_client`) ở `1.37.0-r33` và OpenSSL (`libcrypto3`, `libssl3`) ở `3.5.10-r0`, theo phiên bản vá hiện tại trong report Trivy cho CVE-2026-38754 và các CVE OpenSSL liên quan. Khi Alpine thay phiên bản hoặc bỏ package này, build có thể dừng; review phiên bản/image nền mới và quét lại, không bỏ qua bước quét. Sửa Dockerfile chưa chứng minh Jenkins hoặc image đã đạt; bằng chứng chạy thực tế nằm trong [checklist](../docs/evidence/README.md).
 
 > 💡 **Lưu ý:** Bước này **chỉ cần khi đi nộp bài, đóng gói sản phẩm hoặc deploy lên Kubernetes**. Khi đang phát triển hoặc demo trên máy local, bạn chỉ cần dùng `npm run dev` ở Bước 2.
 
