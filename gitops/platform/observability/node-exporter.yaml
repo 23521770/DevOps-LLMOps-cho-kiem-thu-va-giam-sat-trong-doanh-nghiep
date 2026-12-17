@@ -2,9 +2,6 @@ apiVersion: apps/v1
 kind: DaemonSet
 metadata:
   name: node-exporter
-  labels:
-    app.kubernetes.io/name: node-exporter
-    app.kubernetes.io/part-of: nt548-observability
 spec:
   selector:
     matchLabels:
@@ -15,32 +12,53 @@ spec:
         app.kubernetes.io/name: node-exporter
         app.kubernetes.io/part-of: nt548-observability
     spec:
-      hostNetwork: true
-      hostPID: true
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/os: linux
       tolerations:
-        - operator: Exists
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: node-exporter
           image: quay.io/prometheus/node-exporter:v1.9.1
-          args: [--path.rootfs=/host]
+          args:
+            - --path.procfs=/host/proc
+            - --path.sysfs=/host/sys
+            - --collector.disable-defaults
+            - --collector.cpu
+            - --collector.meminfo
+            - --collector.loadavg
+            - --collector.diskstats
           ports:
             - name: metrics
               containerPort: 9100
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
           resources:
             requests: {cpu: 25m, memory: 32Mi}
             limits: {cpu: 100m, memory: 128Mi}
           volumeMounts:
-            - {name: root, mountPath: /host, readOnly: true}
+            - {name: proc, mountPath: /host/proc, readOnly: true}
+            - {name: sys, mountPath: /host/sys, readOnly: true}
       volumes:
-        - name: root
-          hostPath: {path: /}
+        - name: proc
+          hostPath: {path: /proc, type: Directory}
+        - name: sys
+          hostPath: {path: /sys, type: Directory}
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: node-exporter
-  labels:
-    app.kubernetes.io/name: node-exporter
 spec:
   clusterIP: None
   selector:

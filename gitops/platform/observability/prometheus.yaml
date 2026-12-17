@@ -17,6 +17,11 @@ data:
             labels:
               environment: dev
               traffic_class: synthetic
+      - job_name: node-exporter
+        dns_sd_configs:
+          - names: [node-exporter.observability.svc.cluster.local]
+            type: A
+            port: 9100
   alerts.yml: |
     groups:
       - name: nt548-rag-sli
@@ -57,6 +62,8 @@ spec:
       app.kubernetes.io/name: prometheus
   template:
     metadata:
+      annotations:
+        nt548.io/observability-config-revision: "v2"
       labels:
         app.kubernetes.io/name: prometheus
         app.kubernetes.io/part-of: nt548-observability

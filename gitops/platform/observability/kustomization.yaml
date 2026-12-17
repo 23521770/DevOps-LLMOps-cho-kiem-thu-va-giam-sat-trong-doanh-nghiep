@@ -6,3 +6,5 @@ resources:
   - prometheus.yaml
   - grafana.yaml
   - network-policy.yaml
+  - node-exporter.yaml
+  - phoenix.yaml

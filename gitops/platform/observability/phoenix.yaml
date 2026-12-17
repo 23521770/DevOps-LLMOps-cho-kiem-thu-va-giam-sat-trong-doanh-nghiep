@@ -16,6 +16,9 @@ spec:
         app.kubernetes.io/name: phoenix
         app.kubernetes.io/part-of: nt548-observability
     spec:
+      automountServiceAccountToken: false
+      nodeSelector:
+        kubernetes.io/hostname: worker-1
       containers:
         - name: phoenix
           image: arizephoenix/phoenix:12.19.0
@@ -38,7 +41,7 @@ spec:
             - {name: data, mountPath: /mnt/data}
       volumes:
         - name: data
-          emptyDir: {}
+          emptyDir: {sizeLimit: 1Gi}
 ---
 apiVersion: v1
 kind: Service
