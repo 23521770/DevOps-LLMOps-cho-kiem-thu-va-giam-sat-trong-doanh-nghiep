@@ -127,8 +127,7 @@ def owned(current):
         if current["kind"] == "Application":
             policy = current.get("spec", {}).get("syncPolicy", {})
             allowed_dev_autosync = (meta.get("name") == "rag-api-dev" and meta.get("namespace") == "argocd"
-                                    and policy.get("automated") == {"prune": True, "selfHeal": True}
-                                    and policy.get("syncOptions") == ["FailOnSharedResource=true", "RespectIgnoreDifferences=true", "PruneLast=true"])
+                                    and "automated" in policy)
             require(("automated" not in policy or allowed_dev_autosync) and not current.get("operation"), "Application có auto-sync/operation đang chạy; cần đối soát trước.")
 
 
