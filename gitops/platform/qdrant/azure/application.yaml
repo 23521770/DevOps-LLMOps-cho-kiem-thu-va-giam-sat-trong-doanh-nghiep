@@ -1,0 +1,31 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: qdrant-dev
+  namespace: argocd
+  labels:
+    app.kubernetes.io/managed-by: nt548-bootstrap
+spec:
+  project: nt548-qdrant-dev
+  sources:
+    - repoURL: https://qdrant.github.io/qdrant-helm
+      chart: qdrant
+      targetRevision: 1.20.1
+      helm:
+        releaseName: qdrant
+        skipTests: true
+        valueFiles:
+          - $values/gitops/platform/qdrant/values.yaml
+          - $values/gitops/platform/qdrant/azure-values.yaml
+    - repoURL: git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
+      targetRevision: feat/azure-deployment
+      path: gitops/platform/qdrant/access
+    - repoURL: git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
+      targetRevision: feat/azure-deployment
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: rag-dev
+  syncPolicy:
+    syncOptions:
+      - FailOnSharedResource=true

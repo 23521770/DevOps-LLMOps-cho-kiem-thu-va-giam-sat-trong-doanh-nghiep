@@ -1,0 +1,11 @@
+image:
+  repository: ghcr.io/23521770/nt548-g5-qdrant
+  tag: "v1.19.2@sha256:fca4fb94bea1f8718572736826ff57076ab287e4979c5f9a1c506be4fdabe12b"
+  useUnprivilegedImage: false
+
+imagePullSecrets:
+  - name: ghcr-pull
+
+persistence:
+  storageClassName: nt548-azure-local
+  size: 5Gi
