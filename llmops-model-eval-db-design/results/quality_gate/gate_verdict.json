@@ -1,0 +1,38 @@
+{
+  "verdict": "FAIL",
+  "exit_code": 1,
+  "max_drop_threshold": 0.05,
+  "regressions": [
+    "faithfulness"
+  ],
+  "5_mutated_cases_comparison": {
+    "baseline_mean": {
+      "faithfulness": 0.9778,
+      "answer_relevancy": 0.7127,
+      "context_precision": 1.0,
+      "context_recall": 1.0
+    },
+    "mutant_candidate_mean": {
+      "faithfulness": 0.3806,
+      "answer_relevancy": 0.7645,
+      "context_precision": 1.0,
+      "context_recall": 1.0
+    },
+    "faithfulness_delta": -0.5972
+  },
+  "full_ci50_composite_comparison": {
+    "baseline_mean": {
+      "faithfulness": 0.7134,
+      "answer_relevancy": 0.5462,
+      "context_precision": 0.6417,
+      "context_recall": 0.7733
+    },
+    "composite_candidate_mean": {
+      "faithfulness": 0.6536,
+      "answer_relevancy": 0.5514,
+      "context_precision": 0.6417,
+      "context_recall": 0.7733
+    },
+    "faithfulness_delta": -0.0598
+  }
+}

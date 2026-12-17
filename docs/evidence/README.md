@@ -1,6 +1,6 @@
 # Checklist nghiệm thu và hiện trạng
 
-**Duy trì:** từng owner cập nhật mục mình, người nhận bàn giao review. **Cập nhật tài liệu:** 05/12/2026. **Trạng thái:** bản tổng hợp để nhóm review. Đây là nơi theo dõi trạng thái chung; lịch và phân công đầy đủ nằm ở [execution plan](../project/execution-plan.md).
+**Duy trì:** từng owner cập nhật mục mình, người nhận bàn giao review. **Cập nhật tài liệu:** 17/12/2026. **Trạng thái:** bản tổng hợp để nhóm review. Đây là nơi theo dõi trạng thái chung; lịch và phân công đầy đủ nằm ở [execution plan](../project/execution-plan.md).
 
 Nguồn cập nhật: source/checks local và output người vận hành theo từng mốc bên dưới. Mốc 23–24/10 gồm Terraform, Ansible A/D1; thời điểm đó CNI/join chưa có. Các mốc sau xác nhận Calico/join, ba node Ready, Argo CD và Metrics API; không suy từ log cũ rằng cụm vẫn đang chạy hôm nay. Mọi kết quả cloud là snapshot tại lúc kiểm; phần còn mở được ghi trên từng checklist.
 
@@ -10,6 +10,19 @@ Nguồn cập nhật: source/checks local và output người vận hành theo t
 - `[ ]`: chưa triển khai, còn thiếu kiểm tra hoặc kết quả trước đã mất hiệu lực; lý do ghi ngay trên dòng.
 - Mỗi mục có ID để issue/PR tham chiếu. Owner cập nhật tại đây khi bàn giao; người nhận review bằng chứng trước khi đóng.
 - Tiêu chí chi tiết như BS-01–BS-08 và ENV-01–ENV-12 giữ trong thiết kế nguồn, không sao chép thành nhiều bảng tiến độ.
+
+## 0. Azure — chốt phạm vi đồ án (17/12/2026)
+
+Phụ lục thực nghiệm: [tổng kết, biểu đồ và số liệu](evaluation/README.md). Nhánh Azure là phạm vi triển khai cuối kỳ; các mốc AWS bên dưới được giữ làm lịch sử, không coi là triển khai lại.
+
+- [x] **AZ-01 — Dev trên Azure:** 3 node Ready, Argo CD quản lý Jenkins/metrics/RAG/Qdrant/observability; KB restore đã xác minh snapshot `ec48164d5b2508de0aad`, 405 tài liệu/21.904 chunks. RAG API cấu hình Ollama `qwen3-fast:8b`; pod /api/tags HTTP 200 theo log vận hành.
+- [ ] **AZ-02 — Smoke generation thật:** cần lưu một câu frontend có citation đúng, một câu từ chối đúng; trace mock trước đó không phải minh chứng generation Ollama.
+- [x] **AZ-03 — Kết quả lịch sử:** giữ nguyên 19 file tại [results](../../llmops-model-eval-db-design/results/README.md) từ commit `6ca23676b5f194725a575cff6925a08b586eca92` (CI-50, Holdout-100, Behavior-30 và thử nghiệm phụ). Gate lịch sử PASS/FAIL/ERROR replay; chưa gắn release digest Azure. 405 là số tài liệu, không phải 405 câu benchmark.
+- [x] **AZ-04 — Ollama runtime local:** 40 ca, 37 contract PASS, 3 FAIL (QA-008/015/032) theo output người vận hành; [số liệu quan sát](evaluation/ollama-runtime-observed.json). Đã ghi checkpoint RAGAS có sẵn, chưa xác minh full score.
+- [ ] **AZ-05 — RAGAS và Jenkins local gate:** thiếu raw collect/score hoàn chỉnh và verdict thật. Không tạo gate PASS giả; ba lỗi contract khiến kỳ vọng FAIL khi report hợp lệ. Local trial không đủ điều kiện release. Có script tổng hợp offline tại phụ lục.
+- [x] **AZ-06 — Observability:** Prometheus/Grafana/Node Exporter/Phoenix/Alertmanager local webhook theo log và ảnh smoke; chưa xác minh dashboard token/cost với generation Ollama thật.
+- [x] **AZ-07 — Cách ly môi trường:** staging/production chỉ foundation namespace/RBAC/quota/NetworkPolicy, HOLD; kiểm thử RBAC/quota theo log, không khẳng định workload production hoặc E2E network isolation. Rollback Git đã được người vận hành xác nhận; chưa có nghiệm thu rollback E2E production.
+- [ ] **AZ-08 — Pipeline tự động toàn tuyến:** CI Azure GHCR có khai báo build/scan/push và chế độ PLAN_ONLY; image và dev đã triển khai nhưng chưa có log cuối chứng minh toàn tuyến CI tự chạy evaluator + gate + promote. Giữ HOLD, không nhân bản stack hoặc chạy lại AWS trong phạm vi chốt.
 
 ## 1. AWS foundation — Lân, Phúc review
 

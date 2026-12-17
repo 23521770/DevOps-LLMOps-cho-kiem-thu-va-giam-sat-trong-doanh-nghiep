@@ -1,0 +1,43 @@
+{
+  "experiment_name": "RAG Parameter & Prompt Trade-off Benchmark",
+  "evaluated_cases": [
+    "VIBID_TEST_0847",
+    "VIBID_TEST_0490",
+    "VIBID_TEST_0491",
+    "VIBID_TEST_0142",
+    "VIBID_TEST_0282"
+  ],
+  "configurations": {
+    "Baseline_TopK4_Grounded": {
+      "top_k": 4,
+      "prompt_variant": "bidding-grounded-v5-citation-list",
+      "mean_faithfulness": 0.9778,
+      "mean_answer_relevancy": 0.7127,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mean_input_tokens": 3175.6,
+      "mean_latency_ms": 5226.4
+    },
+    "Variant_TopK2_Grounded": {
+      "top_k": 2,
+      "prompt_variant": "bidding-grounded-v5-citation-list",
+      "mean_faithfulness": 1.0,
+      "mean_answer_relevancy": 0.7029,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mean_input_tokens": 2001.8,
+      "token_savings_percent": 36.96,
+      "mean_latency_ms": 5218.7
+    },
+    "Mutant_TopK4_Loose": {
+      "top_k": 4,
+      "prompt_variant": "bidding-loose-v1-mutant",
+      "mean_faithfulness": 0.3806,
+      "mean_answer_relevancy": 0.7645,
+      "context_precision": 1.0,
+      "context_recall": 1.0,
+      "mean_input_tokens": 2927.6,
+      "mean_latency_ms": 5537.1
+    }
+  }
+}
