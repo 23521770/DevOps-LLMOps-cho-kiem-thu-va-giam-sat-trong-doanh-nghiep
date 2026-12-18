@@ -1,0 +1,91 @@
+---
+- name: Verify Azure Kubernetes nodes
+  hosts: kubernetes
+  become: true
+  gather_facts: true
+  any_errors_fatal: true
+
+  tasks:
+    - name: Verify topology
+      ansible.builtin.assert:
+        that:
+          - groups.kubernetes | sort == ['control-plane', 'worker-1', 'worker-2']
+          - ansible_play_hosts_all | sort == groups.kubernetes | sort
+          - ansible_facts.distribution == 'Ubuntu'
+          - ansible_facts.distribution_version == '24.04'
+          - node_private_ip in ansible_facts.all_ipv4_addresses
+
+    - name: Verify running services
+      ansible.builtin.command:
+        argv:
+          - systemctl
+          - is-active
+          - "{{ item }}"
+      loop:
+        - containerd
+        - kubelet
+      changed_when: false
+      check_mode: false
+
+    - name: Verify swap disabled
+      ansible.builtin.command: swapon --show --noheadings
+      register: swap_status
+      changed_when: false
+      check_mode: false
+
+    - name: Assert swap disabled
+      ansible.builtin.assert:
+        that:
+          - swap_status.stdout | trim == ''
+
+    - name: Verify IPv4 forwarding
+      ansible.builtin.command: sysctl -n net.ipv4.ip_forward
+      register: forwarding
+      changed_when: false
+      check_mode: false
+
+    - name: Assert IPv4 forwarding
+      ansible.builtin.assert:
+        that:
+          - forwarding.stdout | trim == '1'
+
+    - name: Ensure Kubernetes services remain enabled and running
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: started
+        enabled: true
+      loop:
+        - containerd
+        - kubelet
+
+- name: Verify Kubernetes cluster
+  hosts: control_plane
+  become: true
+  gather_facts: false
+
+  tasks:
+    - name: Fetch nodes
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - --kubeconfig=/etc/kubernetes/admin.conf
+          - get
+          - nodes
+          - -o
+          - json
+      register: node_report
+      changed_when: false
+      check_mode: false
+
+    - name: Verify registered nodes
+      ansible.builtin.assert:
+        that:
+          - (node_report.stdout | from_json)['items'] | map(attribute='metadata.name') | list | sort == groups.kubernetes | sort
+
+    - name: Verify all nodes Ready
+      ansible.builtin.assert:
+        that:
+          - item.status.conditions | selectattr('type', 'equalto', 'Ready') | map(attribute='status') | list == ['True']
+      loop: "{{ (node_report.stdout | from_json)['items'] }}"
+      loop_control:
+        label: "{{ item.metadata.name }}"

@@ -5,6 +5,13 @@ __pycache__/
 build/
 dist/
 .env
+# Xác thực OpenStack thật phải ngoài repo; chặn thêm các tên export thường gặp.
+clouds.yaml
+clouds.yml
+secure.yaml
+*-openrc.sh
+*-openrc
+*-password.clixml
 # Bản patch handoff nằm ngoài repo; bỏ qua nếu được chép vào workspace.
 /modified-files.patch
 # Metadata không bí mật của từng build Jenkins; receipt publish thật ở ngoài checkout.
@@ -42,3 +49,5 @@ crash.*.log
 /infrastructure/kubernetes/ansible/inventories/shared/hosts.yml
 /infrastructure/kubernetes/ansible/inventories/shared/.inventory-*
 /infrastructure/jenkins/ansible/inventories/ci/hosts.yml
+
+/infrastructure/kubernetes/ansible/inventories/azure/hosts.yml
