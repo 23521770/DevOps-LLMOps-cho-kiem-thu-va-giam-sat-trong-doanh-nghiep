@@ -1,0 +1,3 @@
+NAME                      STATUS   VOLUME                 CAPACITY   ACCESS MODES   STORAGECLASS        VOLUMEATTRIBUTESCLASS   AGE
+qdrant-storage-qdrant-0   Bound    nt548-qdrant-dev       5Gi        RWO            nt548-azure-local   <unset>                 36h
+rag-budget-ledger         Bound    nt548-rag-budget-dev   1Gi        RWO            nt548-azure-local   <unset>                 150m

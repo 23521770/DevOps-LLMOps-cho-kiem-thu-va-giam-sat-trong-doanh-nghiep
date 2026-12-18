@@ -1,0 +1,4 @@
+/health/live 200 {"status":"live"}
+/health/ready 200 {"status":"ready","snapshot_id":"ec48164d5b2508de0aad"}
+QDRANT_POINTS: 21904
+{"budget_microusd": 1000000, "calls_reserved": 3, "max_calls": 10, "reserved_microusd": 115866, "status": "BUDGET_LEDGER_STATUS"}

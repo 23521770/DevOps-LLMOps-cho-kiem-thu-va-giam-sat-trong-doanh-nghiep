@@ -1,0 +1,20 @@
+STABLE_REVISION=6
+deployment.apps/rag-api patched
+WAITING_FOR_READINESS_FAILURE
+2s          Warning   Unhealthy           pod/rag-api-647f7d867-bqj8v     Readiness probe failed: HTTP probe failed with statuscode: 404
+NAME                                        READY   STATUS      RESTARTS   AGE   IP               NODE       NOMINATED NODE   READINESS GATES
+qdrant-0                                    1/1     Running     0          36h   10.244.226.72    worker-1   <none>           <none>
+rag-api-647f7d867-bqj8v                     0/1     Running     0          33s   10.244.226.98    worker-1   <none>           <none>
+rag-frontend-749b7f49c4-szxx6               1/1     Running     0          36h   10.244.133.202   worker-2   <none>           <none>
+rag-kb-restore-ec48164d5b2508de0aad-pg5v9   0/1     Completed   0          36h   10.244.226.73    worker-1   <none>           <none>
+READINESS_FAILURE_CONFIRMED
+Warning: resource deployments/rag-api was previously managed with 'kubectl apply'. Rolling back will not update the kubectl.kubernetes.io/last-applied-configuration annotation, which may cause unexpected behavior on future 'kubectl apply' operations. Consider using 'kubectl apply' with your previous configuration file instead.
+deployment.apps/rag-api rolled back
+Waiting for deployment "rag-api" rollout to finish: 0 out of 1 new replicas have been updated...
+Waiting for deployment "rag-api" rollout to finish: 0 out of 1 new replicas have been updated...
+Waiting for deployment "rag-api" rollout to finish: 0 out of 1 new replicas have been updated...
+Waiting for deployment "rag-api" rollout to finish: 0 out of 1 new replicas have been updated...
+Waiting for deployment "rag-api" rollout to finish: 0 of 1 updated replicas are available...
+deployment "rag-api" successfully rolled out
+ROLLBACK_SECONDS=32
+ROLLBACK_SUCCESS

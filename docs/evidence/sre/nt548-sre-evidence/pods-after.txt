@@ -1,0 +1,5 @@
+NAME                                        READY   STATUS      RESTARTS   AGE   IP               NODE       NOMINATED NODE   READINESS GATES
+qdrant-0                                    1/1     Running     0          36h   10.244.226.72    worker-1   <none>           <none>
+rag-api-7d8b665c98-mz5fm                    1/1     Running     0          55s   10.244.226.97    worker-1   <none>           <none>
+rag-frontend-749b7f49c4-szxx6               1/1     Running     0          36h   10.244.133.202   worker-2   <none>           <none>
+rag-kb-restore-ec48164d5b2508de0aad-pg5v9   0/1     Completed   0          36h   10.244.226.73    worker-1   <none>           <none>

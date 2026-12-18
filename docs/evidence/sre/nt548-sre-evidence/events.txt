@@ -1,0 +1,11 @@
+LAST SEEN   TYPE      REASON             OBJECT                          MESSAGE
+55s         Normal    Killing            pod/rag-api-7d8b665c98-4rkhd    Stopping container rag-api
+55s         Normal    Scheduled          pod/rag-api-7d8b665c98-mz5fm    Successfully assigned rag-dev/rag-api-7d8b665c98-mz5fm to worker-1
+55s         Normal    SuccessfulCreate   replicaset/rag-api-7d8b665c98   Created pod: rag-api-7d8b665c98-mz5fm
+54s         Normal    Pulled             pod/rag-api-7d8b665c98-mz5fm    Container image "ghcr.io/23521770/nt548-g5-rag-api@sha256:94a3ade730d0731b8698b3af3aa09d8fd4a8a94198d5a120aa7e1601aef7d656" already present on machine and can be accessed by the pod
+54s         Normal    Created            pod/rag-api-7d8b665c98-mz5fm    Container created
+54s         Normal    Started            pod/rag-api-7d8b665c98-mz5fm    Container started
+52s         Normal    Pulled             pod/rag-api-7d8b665c98-mz5fm    Container image "ghcr.io/23521770/nt548-g5-rag-api@sha256:94a3ade730d0731b8698b3af3aa09d8fd4a8a94198d5a120aa7e1601aef7d656" already present on machine and can be accessed by the pod
+52s         Normal    Created            pod/rag-api-7d8b665c98-mz5fm    Container created
+52s         Normal    Started            pod/rag-api-7d8b665c98-mz5fm    Container started
+35s         Warning   Unhealthy          pod/rag-api-7d8b665c98-mz5fm    Startup probe failed: Get "http://10.244.226.97:8000/health/live": dial tcp 10.244.226.97:8000: connect: connection refused

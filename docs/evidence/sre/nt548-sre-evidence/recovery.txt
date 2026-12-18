@@ -1,0 +1,5 @@
+OLD_POD=rag-api-7d8b665c98-4rkhd
+pod "rag-api-7d8b665c98-4rkhd" deleted from rag-dev namespace
+NEW_POD=rag-api-7d8b665c98-mz5fm
+RECOVERY_SECONDS=31
+RAG_POD_RECOVERY_PASS
