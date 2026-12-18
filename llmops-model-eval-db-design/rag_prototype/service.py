@@ -52,9 +52,12 @@ async def lifespan(app: FastAPI):
         # Không khởi động paid API nếu chưa có ledger đã provision riêng.
         budget = None
         if config.llm_provider == "bedrock":
-            if (config.bedrock_model_id != BEDROCK_MODEL or config.aws_region != "us-east-1"
+            if ((config.aws_region, config.bedrock_model_id) not in {
+                        ("us-east-1", BEDROCK_MODEL),
+                        ("ap-southeast-2", "au.anthropic.claude-haiku-4-5-20251001-v1:0"),
+                    }
                     or type(config.llm_max_tokens) is not int or not 1 <= config.llm_max_tokens <= 1024):
-                raise BudgetError("Budget API chỉ hỗ trợ Haiku US Geo, us-east-1 và tối đa 1024 output tokens.")
+                raise BudgetError("Budget API chỉ hỗ trợ Haiku US/AU Geo đúng region và tối đa 1024 output tokens.")
             budget = BedrockBudget.from_environment()
         if not config.kb_manifest_path:
             raise ValueError("API cần KB_MANIFEST_PATH đã ready; chạy CLI --action ingest trước.")

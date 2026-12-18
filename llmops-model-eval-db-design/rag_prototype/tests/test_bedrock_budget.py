@@ -149,6 +149,28 @@ class BudgetTests(unittest.TestCase):
             asyncio.run(start())
         self.assertFalse(app.state.ready)
 
+    def test_paid_api_au_attaches_guard_before_serving(self):
+        from rag_prototype import service
+        self.init(calls=1)
+        generator = SimpleNamespace(max_tokens=10, _generate_bedrock=lambda _: ('ok', {}))
+        pipeline = SimpleNamespace(generator=generator, close=lambda: None)
+        config = SimpleNamespace(llm_provider='bedrock', kb_manifest_path='/test/manifest',
+                                 bedrock_model_id='au.anthropic.claude-haiku-4-5-20251001-v1:0', aws_region='ap-southeast-2', llm_max_tokens=1024)
+        telemetry = SimpleNamespace(service_name='rag', environment='test', release_id='test', shutdown=lambda: None)
+        app = SimpleNamespace(state=SimpleNamespace())
+        async def start():
+            async with service.lifespan(app):
+                self.assertTrue(app.state.ready)
+                self.assertEqual(generator._generate_bedrock('question')[0], 'ok')
+                with self.assertRaises(ProviderError):
+                    generator._generate_bedrock('second')
+        with patch.object(service, 'Telemetry', return_value=telemetry), \
+             patch.object(service, 'RAGConfig', return_value=config), \
+             patch.object(service, 'RAGPipeline', return_value=pipeline), \
+             patch.dict('os.environ', {'RAG_BEDROCK_LEDGER_PATH': str(self.path)}):
+            asyncio.run(start())
+        self.assertFalse(app.state.ready)
+
     def test_paid_api_rejects_unpriced_model_or_region(self):
         from rag_prototype import service
         app = SimpleNamespace(state=SimpleNamespace())

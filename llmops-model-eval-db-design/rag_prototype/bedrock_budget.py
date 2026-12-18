@@ -111,7 +111,7 @@ class BedrockBudget:
             raise BudgetError('Không đọc được ledger.') from exc
 
     def reserve(self, system_prompt, user_prompt, max_output_tokens):
-        # 2/10 USD per million token cao hơn giá tham khảo US Geo; không là hóa đơn/hard cap AWS.
+        # 2/10 USD per million token cao hơn giá tham khảo Haiku US/AU Geo; không là hóa đơn/hard cap AWS.
         input_bound = len((system_prompt + user_prompt).encode('utf-8')) + 8192
         if input_bound > 100_000 or type(max_output_tokens) is not int or not 1 <= max_output_tokens <= 1024:
             raise BudgetError('Prompt hoặc output vượt phạm vi dự toán; chặn Bedrock.')
