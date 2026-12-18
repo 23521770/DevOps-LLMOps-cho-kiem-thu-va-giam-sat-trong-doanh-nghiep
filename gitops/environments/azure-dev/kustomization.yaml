@@ -6,7 +6,7 @@ resources:
 images:
   - name: 685623625363.dkr.ecr.ap-southeast-2.amazonaws.com/nt548-g5-rag-api
     newName: ghcr.io/23521770/nt548-g5-rag-api
-    digest: sha256:f04db99f862ebe05cdc052975732e64011ca1448ed41f601c74c571bae4f1a6c
+    digest: sha256:94a3ade730d0731b8698b3af3aa09d8fd4a8a94198d5a120aa7e1601aef7d656
 patches:
   - target:
       kind: Deployment
