@@ -24,6 +24,7 @@ data:
       - name: nt548
         orgId: 1
         type: file
+        updateIntervalSeconds: 30
         disableDeletion: true
         options:
           path: /var/lib/grafana/dashboards
@@ -41,11 +42,452 @@ data:
       "refresh": "15s",
       "panels": [
         {"type":"timeseries","title":"Request rate","gridPos":{"h":8,"w":12,"x":0,"y":0},"targets":[{"expr":"sum(rate(rag_requests_total[5m]))","legendFormat":"requests/s"}]},
-        {"type":"timeseries","title":"Error rate","gridPos":{"h":8,"w":12,"x":12,"y":0},"targets":[{"expr":"sum(rate(rag_requests_total{outcome=\"error\"}[5m])) / clamp_min(sum(rate(rag_requests_total[5m])),1e-9)","legendFormat":"error ratio"}]},
+        {"type":"timeseries","title":"Error rate","gridPos":{"h":8,"w":12,"x":12,"y":0},"targets":[{"expr":"sum(rate(rag_requests_total{outcome=\"ERROR\"}[5m])) / clamp_min(sum(rate(rag_requests_total[5m])),1e-9)","legendFormat":"error ratio"}]},
         {"type":"timeseries","title":"p95 latency","gridPos":{"h":8,"w":12,"x":0,"y":8},"targets":[{"expr":"histogram_quantile(0.95,sum by (le)(rate(rag_request_duration_seconds_bucket[5m])))","legendFormat":"seconds"}]},
         {"type":"timeseries","title":"Known token cost","gridPos":{"h":8,"w":12,"x":12,"y":8},"targets":[{"expr":"sum(rate(rag_llm_cost_usd_total[5m]))","legendFormat":"USD/s"}]}
       ]
     }
+  rag-finops.json: |
+    {
+      "annotations": {
+        "list": [
+          {
+            "builtIn": 1,
+            "datasource": {
+              "type": "grafana",
+              "uid": "-- Grafana --"
+            },
+            "enable": true,
+            "hide": true,
+            "iconColor": "rgba(0, 211, 255, 1)",
+            "name": "Annotations & Alerts",
+            "type": "dashboard"
+          }
+        ]
+      },
+      "editable": false,
+      "graphTooltip": 1,
+      "id": null,
+      "links": [
+        {
+          "asDropdown": false,
+          "icon": "external link",
+          "includeVars": false,
+          "keepTime": false,
+          "tags": [],
+          "targetBlank": true,
+          "title": "Phoenix traces",
+          "tooltip": "Search traces in Phoenix using the trace_id returned by /ask or found in structured logs.",
+          "type": "link",
+          "url": "http://localhost:16006"
+        }
+      ],
+      "panels": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "description": "Cumulative API request rate for the selected environment.",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 12,
+            "x": 0,
+            "y": 0
+          },
+          "id": 1,
+          "targets": [
+            {
+              "expr": "sum(rate(rag_requests_total{environment=~\"$environment\",traffic_class=~\"$traffic_class\"}[5m]))",
+              "refId": "A"
+            }
+          ],
+          "title": "Request rate",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "description": "Error requests divided by all observed requests. No traffic is not interpreted as success.",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "min": 0,
+              "max": 1
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 12,
+            "x": 12,
+            "y": 0
+          },
+          "id": 2,
+          "targets": [
+            {
+              "expr": "(sum(rate(rag_requests_total{environment=~\"$environment\",traffic_class=~\"$traffic_class\",outcome=\"ERROR\"}[5m])) / clamp_min(sum(rate(rag_requests_total{environment=~\"$environment\",traffic_class=~\"$traffic_class\"}[5m])), 1e-9)) and on() (sum(rate(rag_requests_total{environment=~\"$environment\",traffic_class=~\"$traffic_class\"}[5m])) > 0)",
+              "refId": "A"
+            }
+          ],
+          "title": "Request error ratio",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "description": "p95 includes all completed request outcomes.",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 12,
+            "x": 0,
+            "y": 7
+          },
+          "id": 3,
+          "targets": [
+            {
+              "expr": "histogram_quantile(0.95, sum by (le) (rate(rag_request_duration_seconds_bucket{environment=~\"$environment\",traffic_class=~\"$traffic_class\"}[5m])))",
+              "refId": "A"
+            }
+          ],
+          "title": "Request latency p95",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "description": "Host metrics from node-exporter; Docker Desktop exposes its Linux VM, not native Windows host metrics.",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "min": 0,
+              "max": 1
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 12,
+            "x": 12,
+            "y": 7
+          },
+          "id": 4,
+          "targets": [
+            {
+              "expr": "1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m]))",
+              "refId": "A"
+            }
+          ],
+          "title": "Node CPU utilization",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "description": "Available node memory as a fraction of total memory.",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "min": 0,
+              "max": 1
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 12,
+            "x": 0,
+            "y": 14
+          },
+          "id": 10,
+          "targets": [
+            {
+              "expr": "1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)",
+              "refId": "A"
+            }
+          ],
+          "title": "Node memory utilization",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "description": "Runtime provider tokens with known token counts.",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 12,
+            "x": 12,
+            "y": 14
+          },
+          "id": 5,
+          "targets": [
+            {
+              "expr": "sum by (token_type) (rate(rag_llm_tokens_total{environment=~\"$environment\",traffic_class=~\"$traffic_class\",usage_role=\"runtime\"}[5m]))",
+              "legendFormat": "{{token_type}}",
+              "refId": "A"
+            }
+          ],
+          "title": "Runtime tokens / second",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "description": "Token cost within the selected dashboard time range, only when usage and both unit prices are known. Does not include AWS infrastructure or evaluation/judge cost.",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "currencyUSD"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 12,
+            "x": 0,
+            "y": 21
+          },
+          "id": 6,
+          "targets": [
+            {
+              "expr": "sum(increase(rag_llm_cost_usd_total{environment=~\"$environment\",traffic_class=~\"$traffic_class\",usage_role=\"runtime\"}[$__range]))",
+              "refId": "A"
+            }
+          ],
+          "title": "Known runtime LLM token cost (selected range)",
+          "type": "stat"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "description": "Provider usage or pricing gaps are shown explicitly, not estimated as zero cost.",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 12,
+            "x": 12,
+            "y": 21
+          },
+          "id": 7,
+          "targets": [
+            {
+              "expr": "sum by (dependency, reason) (increase(rag_usage_unknown_total{environment=~\"$environment\",traffic_class=~\"$traffic_class\"}[$__range]))",
+              "legendFormat": "{{dependency}} / {{reason}}",
+              "refId": "A"
+            }
+          ],
+          "title": "Unknown token usage / price events",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "description": "Release and environment are trusted deployment labels; versions are not attached to high-cardinality request metrics.",
+          "fieldConfig": {
+            "defaults": {
+              "custom": {
+                "align": "auto",
+                "displayMode": "auto"
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  }
+                ]
+              }
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 12,
+            "x": 12,
+            "y": 28
+          },
+          "id": 8,
+          "targets": [
+            {
+              "expr": "rag_build_info{environment=~\"$environment\"}",
+              "format": "table",
+              "instant": true,
+              "refId": "A"
+            }
+          ],
+          "title": "Running release identity",
+          "type": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "description": "RAG stage latency by embedding, Qdrant retrieval and LLM generation.",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 12,
+            "x": 0,
+            "y": 28
+          },
+          "id": 11,
+          "targets": [
+            {
+              "expr": "histogram_quantile(0.95, sum by (stage, le) (rate(rag_stage_duration_seconds_bucket{environment=~\"$environment\",traffic_class=~\"$traffic_class\"}[5m])))",
+              "legendFormat": "{{stage}}",
+              "refId": "A"
+            }
+          ],
+          "title": "Pipeline stage latency p95",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "description": "Good non-mock eligible requests completed within the configured latency target. The latency target is provisional until approved.",
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "min": 0,
+              "max": 1
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 12,
+            "x": 0,
+            "y": 35
+          },
+          "id": 12,
+          "targets": [
+            {
+              "expr": "(sum(rate(rag_good_within_latency_target_total{environment=~\"$environment\",traffic_class=~\"$traffic_class\"}[5m])) / clamp_min(sum(rate(rag_eligible_requests_total{environment=~\"$environment\",traffic_class=~\"$traffic_class\"}[5m])), 1e-9)) and on() (sum(rate(rag_eligible_requests_total{environment=~\"$environment\",traffic_class=~\"$traffic_class\"}[5m])) > 0)",
+              "refId": "A"
+            }
+          ],
+          "title": "Good request ratio within latency target",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "grafana",
+            "uid": "-- Grafana --"
+          },
+          "description": "Only runtime token cost is currently calculated from provider-reported usage and configured prices. AWS billed cost, judge/evaluation usage, storage, EC2 hours, network, and taxes require a verified billing/evaluation source and are not represented as zero.",
+          "gridPos": {
+            "h": 6,
+            "w": 24,
+            "x": 0,
+            "y": 42
+          },
+          "id": 9,
+          "options": {
+            "mode": "markdown",
+            "content": "### FinOps coverage and limitations\n\nThe token-cost panel is **not the AWS bill**. It includes runtime LLM calls only when input/output usage and the matching model rates are configured. Unknown usage/prices are counted separately. AWS infrastructure charges and evaluation/judge costs are not connected to a verified billing feed yet; do not report them as $0. Connect an approved Cost Explorer/CUR source before claiming total project cost.\n\n[Open Phoenix](http://localhost:6006) and search using the `trace_id` returned by `/ask` or written in structured logs."
+          },
+          "title": "FinOps scope",
+          "type": "text"
+        }
+      ],
+      "refresh": "15s",
+      "schemaVersion": 39,
+      "tags": [
+        "rag",
+        "observability",
+        "finops"
+      ],
+      "templating": {
+        "list": [
+          {
+            "current": {
+              "selected": true,
+              "text": "All",
+              "value": "$__all"
+            },
+            "includeAll": true,
+            "allValue": ".*",
+            "label": "Environment",
+            "name": "environment",
+            "options": [],
+            "query": "label_values(rag_requests_total, environment)",
+            "refresh": 1,
+            "type": "query"
+          },
+          {
+            "current": {
+              "selected": true,
+              "text": "All",
+              "value": "$__all"
+            },
+            "includeAll": true,
+            "allValue": ".*",
+            "label": "Traffic class",
+            "name": "traffic_class",
+            "options": [],
+            "query": "label_values(rag_requests_total, traffic_class)",
+            "refresh": 1,
+            "type": "query"
+          }
+        ]
+      },
+      "time": {
+        "from": "now-1h",
+        "to": "now"
+      },
+      "title": "RAG Observability / FinOps",
+      "uid": "rag-observability-finops",
+      "version": 1
+    }
+
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -66,7 +508,7 @@ spec:
         app.kubernetes.io/part-of: nt548-observability
       annotations:
         # Đổi revision khi ConfigMap dashboard/provider đổi để Grafana nạp lại cấu hình qua Argo.
-        nt548.io/observability-config-revision: "v1"
+        nt548.io/observability-config-revision: "v2"
     spec:
       nodeSelector:
         kubernetes.io/hostname: worker-1
