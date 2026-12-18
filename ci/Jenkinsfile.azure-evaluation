@@ -1,0 +1,187 @@
+pipeline {
+    agent { label 'ci-linux' }
+
+    options {
+        disableConcurrentBuilds()
+        disableRestartFromStage()
+        skipDefaultCheckout(true)
+        timeout(time: 18, unit: 'HOURS')
+        buildDiscarder(logRotator(numToKeepStr: '5'))
+    }
+
+    parameters {
+        booleanParam(
+            name: 'PLAN_ONLY',
+            defaultValue: true,
+            description: 'Kiểm tra môi trường, chưa gọi LLM để đánh giá'
+        )
+    }
+
+    environment {
+        DATA = '/mnt/nt548-ci/evaluation-inputs'
+        EVAL_PY = '/mnt/nt548-ci/evaluation-runtime/venv/bin/python'
+        EMBEDDING_CACHE_PATH = '/mnt/nt548-ci/evaluation-runtime/bkai-cache'
+
+        LLM_PROFILE = 'local'
+        LLM_PROVIDER = 'ollama'
+        ALLOW_PAID_LLM = 'false'
+
+        OLLAMA_URL = 'http://100.67.216.103:11435'
+        OLLAMA_MODEL = 'qwen3-fast:8b'
+        QDRANT_URL = 'http://127.0.0.1:16333'
+
+        HF_HUB_OFFLINE = '1'
+        TRANSFORMERS_OFFLINE = '1'
+        OMP_NUM_THREADS = '2'
+        MKL_NUM_THREADS = '2'
+        RAGAS_DO_NOT_TRACK = 'true'
+        PYTHONDONTWRITEBYTECODE = '1'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                script {
+                    def source = checkout scm
+
+                    if (
+                        env.JOB_NAME != 'ci-azure-evaluation' ||
+                        env.CHANGE_ID ||
+                        env.TAG_NAME ||
+                        !(source.GIT_BRANCH in [
+                            'feat/azure-deployment',
+                            'origin/feat/azure-deployment'
+                        ]) ||
+                        source.GIT_URL !=
+                        'https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git'
+                    ) {
+                        error('Untrusted job, repository or branch')
+                    }
+
+                    env.CI_SOURCE_COMMIT = source.GIT_COMMIT
+                    env.PYTHONPATH = "${env.WORKSPACE}/llmops-model-eval-db-design"
+                    env.EVAL_RUN = "${env.WORKSPACE}/.ci-azure-evaluation/build-${env.BUILD_NUMBER}"
+                }
+            }
+        }
+
+        stage('Secret Scan') {
+            steps {
+                sh 'python3 scripts/quality/scan-secrets.py'
+            }
+        }
+
+        stage('Evaluation Preflight') {
+            steps {
+                sh '''
+                    set -eu
+                    umask 077
+
+                    test -x "$EVAL_PY"
+
+                    "$EVAL_PY" -m pip check
+
+                    mkdir -p "$(dirname "$EVAL_RUN")"
+                    mkdir "$EVAL_RUN"
+
+                    cd "$PYTHONPATH"
+
+                    "$EVAL_PY" -u \
+                    "$WORKSPACE/ci/ollama-evaluation/run_local.py" \
+                    plan "$EVAL_RUN"
+                '''
+            }
+        }
+
+        stage('Collect RAG Answers') {
+            when {
+                expression { !params.PLAN_ONLY }
+            }
+
+            steps {
+                sh '''
+                    set -eu
+                    umask 077
+                    cd "$PYTHONPATH"
+
+                    rc=0
+
+                    "$EVAL_PY" -u \
+                    "$WORKSPACE/ci/ollama-evaluation/run_local.py" \
+                    collect "$EVAL_RUN" || rc=$?
+
+                    case "$rc" in
+                        0|1) echo "COLLECT_EXIT=$rc" ;;
+                        *) exit "$rc" ;;
+                    esac
+                '''
+            }
+        }
+
+        stage('RAGAS Evaluation') {
+            when {
+                expression { !params.PLAN_ONLY }
+            }
+
+            steps {
+                sh '''
+                    set -eu
+                    umask 077
+                    cd "$PYTHONPATH"
+
+                    rc=0
+
+                    "$EVAL_PY" -u \
+                    "$WORKSPACE/ci/ollama-evaluation/run_local.py" \
+                    score "$EVAL_RUN" || rc=$?
+
+                    case "$rc" in
+                        0|1) echo "SCORE_EXIT=$rc" ;;
+                        *) exit "$rc" ;;
+                    esac
+                '''
+            }
+        }
+
+        stage('Quality Gate') {
+            when {
+                expression { !params.PLAN_ONLY }
+            }
+
+            steps {
+                sh '''
+                    set -eu
+                    umask 077
+
+                    python3 docs/evidence/evaluation/summarize_ollama.py \
+                    "$DATA/dataset.jsonl" \
+                    "$EVAL_RUN/collect.json" \
+                    "$EVAL_RUN/score-diagnostic.json" \
+                    --out "$EVAL_RUN/local-quality-gate.json"
+
+                    cd "$EVAL_RUN"
+
+                    python3 "$WORKSPACE/ci/check-local-runtime-gate.py" \
+                    local-quality-gate.json
+                '''
+            }
+        }
+    }
+
+    post {
+        always {
+            archiveArtifacts(
+                artifacts: '.ci-azure-evaluation/**/preflight.json,.ci-azure-evaluation/**/local-quality-gate.json,.ci-azure-evaluation/**/local-gate-verdict.json',
+                allowEmptyArchive: true
+            )
+        }
+
+        success {
+            echo 'EVALUATION_PIPELINE_SUCCESS'
+        }
+
+        failure {
+            echo 'EVALUATION_PIPELINE_FAILED'
+        }
+    }
+}

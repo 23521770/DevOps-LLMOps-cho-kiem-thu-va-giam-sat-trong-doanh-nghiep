@@ -101,7 +101,72 @@ class LocalBudget:
     def summary(self):
         return {"provider": "ollama", "paid_api_calls": 0}
 
-if action == "collect":
+if action == "plan":
+    from rag_prototype.config import RAGConfig
+    from rag_prototype.snapshots import load_manifest
+    from rag_prototype.vector_store import QdrantVectorStore
+    from huggingface_hub import try_to_load_from_cache
+
+    assert len(rows) == 40
+    assert len(answerable) == 27
+
+    runtime_cfg = RAGConfig(
+        corpus_path=str(root / "corpus.jsonl"),
+        kb_manifest_path=str(root / "kb-runtime.json"),
+        qdrant_mode="docker",
+        qdrant_url=os.environ["QDRANT_URL"],
+        qdrant_api_key="",
+        use_mock_embedding=False,
+        use_pyvi=True,
+        llm_provider="ollama"
+    )
+
+    verified = load_manifest(root / "kb-runtime.json", runtime_cfg)
+
+    cached = try_to_load_from_cache(
+        runtime_cfg.embedding_model_name,
+        "model.safetensors",
+        revision=runtime_cfg.embedding_revision,
+        cache_dir=os.environ["EMBEDDING_CACHE_PATH"]
+    )
+
+    assert isinstance(cached, str) and Path(cached).is_file()
+
+    store = QdrantVectorStore(
+        mode="docker",
+        url=runtime_cfg.qdrant_url,
+        collection_name=verified["collection"],
+        vector_dim=runtime_cfg.vector_dim,
+        create_if_missing=False
+    )
+
+    try:
+        store.activate_snapshot(
+            verified["snapshot_id"],
+            verified["chunks"],
+            verified["doc_ids"]
+        )
+    finally:
+        store.close()
+
+    result = {
+        "status": "EVALUATION_PREFLIGHT_PASS",
+        "source_commit": report["source_commit"],
+        "prompt_version": PROMPT_VERSION,
+        "dataset_cases": len(rows),
+        "answerable_cases": len(answerable),
+        "documents": verified["documents"],
+        "chunks": verified["chunks"],
+        "snapshot_id": verified["snapshot_id"],
+        "model_digest": model_info["digest"],
+        "model_called": False,
+        "release_eligible": False
+    }
+
+    save(run / "preflight.json", result)
+    print(json.dumps(result, indent=2))
+
+elif action == "collect":
     from rag_prototype.config import RAGConfig
     from rag_prototype.pipeline import RAGPipeline
 
@@ -109,7 +174,7 @@ if action == "collect":
         corpus_path=str(root / "corpus.jsonl"),
         kb_manifest_path=str(root / "kb-runtime.json"),
         qdrant_mode="docker",
-        qdrant_url="http://127.0.0.1:16333",
+        qdrant_url=os.environ["QDRANT_URL"],
         qdrant_api_key="",
         use_mock_embedding=False,
         use_pyvi=True,
@@ -160,4 +225,4 @@ elif action == "score":
     ))
 
 else:
-    raise ValueError("Chỉ hỗ trợ collect, score, gate")
+    raise ValueError("Chỉ hỗ trợ plan, collect, score")
