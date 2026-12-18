@@ -1,0 +1,10 @@
+{
+  "decision": "FAIL",
+  "failures": [
+    "Runtime contract failed",
+    "RAGAS coverage incomplete",
+    "Faithfulness below threshold"
+  ],
+  "scope": "local_trial",
+  "release_eligible": false
+}

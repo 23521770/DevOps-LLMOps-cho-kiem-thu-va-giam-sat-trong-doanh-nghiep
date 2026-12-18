@@ -1,0 +1,37 @@
+{
+  "scope": "local_trial_40",
+  "total_cases": 40,
+  "contract_pass": 37,
+  "contract_fail": 3,
+  "ragas_answerable_cases": 27,
+  "ragas_scored_cases": 21,
+  "metrics_mean_scored_only": {
+    "faithfulness": 0.5261904761904762,
+    "answer_relevancy": 0.7826755653728661,
+    "context_precision": 0.7486772486231922,
+    "context_recall": 0.8095238095238095
+  },
+  "status_counts": {
+    "ANSWERED": 27,
+    "INSUFFICIENT_EVIDENCE": 11,
+    "ERROR": 2
+  },
+  "failed_ids": [
+    "QA-008",
+    "QA-015",
+    "QA-032"
+  ],
+  "score_status_counts": {
+    "SCORED": 21,
+    "ERROR": 5,
+    "FAIL": 1
+  },
+  "dataset_manifest_sha256": "accacae17929b07577f9e5a0eeee6bb8a470292c4dc65d3035febf88df9be3f5",
+  "decision": "FAIL",
+  "release_eligible": false,
+  "source_sha256": {
+    "dataset": "3b240d0170f8994671683ef956cb98df8f39151173a37dba767a17104f465d86",
+    "collect": "afce8af95edd3bd4ec8dc83c5ac2c6b3a4727d7497ade7184f3520c4fc2143e1",
+    "score": "149f5864499717fffe8984b00693d49d91b75c839a4c2d3d82e58058dfadf355"
+  }
+}
