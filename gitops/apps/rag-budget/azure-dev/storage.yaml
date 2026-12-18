@@ -1,0 +1,41 @@
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: nt548-rag-budget-dev
+spec:
+  capacity:
+    storage: 1Gi
+  volumeMode: Filesystem
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: nt548-azure-local
+  claimRef:
+    namespace: rag-dev
+    name: rag-budget-ledger
+  local:
+    path: /var/lib/nt548-rag-budget
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values:
+                - worker-1
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: rag-budget-ledger
+  namespace: rag-dev
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: nt548-azure-local
+  volumeName: nt548-rag-budget-dev
+  resources:
+    requests:
+      storage: 1Gi

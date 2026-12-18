@@ -1,0 +1,24 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rag-api
+spec:
+  template:
+    spec:
+      containers:
+        - name: rag-api
+          env:
+            - name: AWS_BEARER_TOKEN_BEDROCK
+              valueFrom:
+                secretKeyRef:
+                  name: rag-provider-credentials
+                  key: AWS_BEARER_TOKEN_BEDROCK
+            - name: RAG_BEDROCK_LEDGER_PATH
+              value: /app/budget/bedrock.sqlite
+          volumeMounts:
+            - name: budget-ledger
+              mountPath: /app/budget
+      volumes:
+        - name: budget-ledger
+          persistentVolumeClaim:
+            claimName: rag-budget-ledger

@@ -16,6 +16,7 @@ patches:
         path: /spec/template/spec/imagePullSecrets
         value:
           - name: ghcr-pull
+  - path: rag-bedrock-runtime.yaml
 configMapGenerator:
   - name: rag-config
     envs:
