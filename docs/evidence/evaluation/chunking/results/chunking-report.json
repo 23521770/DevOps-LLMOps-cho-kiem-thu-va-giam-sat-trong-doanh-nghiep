@@ -1,0 +1,80 @@
+{
+  "scope": "offline_chunking_retrieval_trial",
+  "case_ids": [
+    "VIBID_TEST_0847",
+    "VIBID_TEST_0490",
+    "VIBID_TEST_0491",
+    "VIBID_TEST_0142",
+    "VIBID_TEST_0282"
+  ],
+  "documents": [
+    "166581"
+  ],
+  "sampled_articles": 10,
+  "corpus_sha256": "823431e59c43ba064a4e924cef63c35bacc008c36066b17c82ee9cbfd0672b66",
+  "source_report_sha256": "285536f27036c8255395b1723d20c7221735cdcb499e7af043ae6bd5b218c83f",
+  "chunker_sha256": "529c4c60a2b5dc68851ca655d1d7839513cbeab72b221bfc7487850381f613b0",
+  "embedding": "BKAI Vietnamese Bi-Encoder",
+  "embedding_revision": "84f9d9ada0d1a3c37557398b9ae9fcedcdf40be0",
+  "query_embedding_seconds": 1.0968530919926707,
+  "paid_llm_calls": 0,
+  "qdrant_modified": false,
+  "release_eligible": false,
+  "limitations": [
+    "Five historical cases on a small article sample",
+    "Historical citations are proxy references, not human gold labels",
+    "Dense retrieval in RAM, not full production retriever",
+    "BKAI context tokens are a proxy, not Claude billing tokens",
+    "Not a RAGAS evaluation or end-to-end generation benchmark"
+  ],
+  "results": [
+    {
+      "max_tokens": 128,
+      "overlap": 32,
+      "top_k": 4,
+      "chunks": 52,
+      "mean_chunk_tokens": 77.28846153846153,
+      "p95_chunk_tokens": 128.0,
+      "chunking_seconds": 0.4820640449761413,
+      "indexing_seconds": 9.898721197998384,
+      "citation_hit_at_4": 1.0,
+      "citation_coverage_at_4": 1.0,
+      "full_citation_coverage_at_4": 1.0,
+      "mean_context_bkai_tokens": 236.8,
+      "mean_search_ms": 0.03712960169650614,
+      "paid_llm_calls": 0
+    },
+    {
+      "max_tokens": 192,
+      "overlap": 32,
+      "top_k": 4,
+      "chunks": 45,
+      "mean_chunk_tokens": 81.82222222222222,
+      "p95_chunk_tokens": 191.8,
+      "chunking_seconds": 0.26743459899444133,
+      "indexing_seconds": 9.014088801981416,
+      "citation_hit_at_4": 1.0,
+      "citation_coverage_at_4": 1.0,
+      "full_citation_coverage_at_4": 1.0,
+      "mean_context_bkai_tokens": 238.0,
+      "mean_search_ms": 0.02991360379382968,
+      "paid_llm_calls": 0
+    },
+    {
+      "max_tokens": 224,
+      "overlap": 32,
+      "top_k": 4,
+      "chunks": 43,
+      "mean_chunk_tokens": 83.62790697674419,
+      "p95_chunk_tokens": 220.79999999999995,
+      "chunking_seconds": 0.20183192400145344,
+      "indexing_seconds": 9.453910622978583,
+      "citation_hit_at_4": 1.0,
+      "citation_coverage_at_4": 1.0,
+      "full_citation_coverage_at_4": 1.0,
+      "mean_context_bkai_tokens": 238.0,
+      "mean_search_ms": 0.024868198670446873,
+      "paid_llm_calls": 0
+    }
+  ]
+}

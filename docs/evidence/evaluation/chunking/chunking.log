@@ -1,0 +1,64 @@
+CASES: 5
+DOCUMENTS: 1
+SAMPLED_ARTICLES: 10
+[BKAI] Tải model revision=84f9d9ada0d1a3c37557398b9ae9fcedcdf40be0, device=cpu...
+Loading weights:   0%|          | 0/199 [00:00<?, ?it/s]Loading weights:   7%|▋         | 13/199 [00:00<00:01, 109.84it/s]Loading weights:  12%|█▏        | 24/199 [00:00<00:01, 105.69it/s]Loading weights:  18%|█▊        | 35/199 [00:00<00:02, 77.74it/s] Loading weights:  22%|██▏       | 44/199 [00:00<00:01, 79.58it/s]Loading weights:  27%|██▋       | 53/199 [00:00<00:02, 72.96it/s]Loading weights:  36%|███▌      | 71/199 [00:00<00:01, 88.20it/s]Loading weights:  40%|████      | 80/199 [00:00<00:01, 80.67it/s]Loading weights:  46%|████▌     | 91/199 [00:01<00:01, 87.53it/s]Loading weights:  50%|█████     | 100/199 [00:01<00:01, 77.10it/s]Loading weights:  56%|█████▌    | 111/199 [00:01<00:01, 77.37it/s]Loading weights:  60%|█████▉    | 119/199 [00:01<00:01, 76.07it/s]Loading weights:  64%|██████▍   | 128/199 [00:01<00:00, 71.79it/s]Loading weights:  74%|███████▍  | 148/199 [00:01<00:00, 81.66it/s]Loading weights:  82%|████████▏ | 164/199 [00:02<00:00, 82.69it/s]Loading weights:  87%|████████▋ | 173/199 [00:02<00:00, 82.26it/s]Loading weights:  93%|█████████▎| 185/199 [00:02<00:00, 90.69it/s]Loading weights:  98%|█████████▊| 196/199 [00:02<00:00, 76.57it/s]Loading weights: 100%|██████████| 199/199 [00:02<00:00, 82.00it/s]
+[BKAI] Model thật đã sẵn sàng.
+
+===== CHUNK_SIZE=128 =====
+{
+  "max_tokens": 128,
+  "overlap": 32,
+  "top_k": 4,
+  "chunks": 52,
+  "mean_chunk_tokens": 77.28846153846153,
+  "p95_chunk_tokens": 128.0,
+  "chunking_seconds": 0.4820640449761413,
+  "indexing_seconds": 9.898721197998384,
+  "citation_hit_at_4": 1.0,
+  "citation_coverage_at_4": 1.0,
+  "full_citation_coverage_at_4": 1.0,
+  "mean_context_bkai_tokens": 236.8,
+  "mean_search_ms": 0.03712960169650614,
+  "paid_llm_calls": 0
+}
+
+===== CHUNK_SIZE=192 =====
+{
+  "max_tokens": 192,
+  "overlap": 32,
+  "top_k": 4,
+  "chunks": 45,
+  "mean_chunk_tokens": 81.82222222222222,
+  "p95_chunk_tokens": 191.8,
+  "chunking_seconds": 0.26743459899444133,
+  "indexing_seconds": 9.014088801981416,
+  "citation_hit_at_4": 1.0,
+  "citation_coverage_at_4": 1.0,
+  "full_citation_coverage_at_4": 1.0,
+  "mean_context_bkai_tokens": 238.0,
+  "mean_search_ms": 0.02991360379382968,
+  "paid_llm_calls": 0
+}
+
+===== CHUNK_SIZE=224 =====
+{
+  "max_tokens": 224,
+  "overlap": 32,
+  "top_k": 4,
+  "chunks": 43,
+  "mean_chunk_tokens": 83.62790697674419,
+  "p95_chunk_tokens": 220.79999999999995,
+  "chunking_seconds": 0.20183192400145344,
+  "indexing_seconds": 9.453910622978583,
+  "citation_hit_at_4": 1.0,
+  "citation_coverage_at_4": 1.0,
+  "full_citation_coverage_at_4": 1.0,
+  "mean_context_bkai_tokens": 238.0,
+  "mean_search_ms": 0.024868198670446873,
+  "paid_llm_calls": 0
+}
+
+CHUNKING_OFFLINE_COMPLETE
+PAID_LLM_CALLS=0
+QDRANT_MODIFIED=False
