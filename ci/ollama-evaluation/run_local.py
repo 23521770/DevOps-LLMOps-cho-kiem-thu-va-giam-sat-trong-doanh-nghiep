@@ -1,0 +1,163 @@
+import os
+import sys
+import json
+import hashlib
+import requests
+from pathlib import Path
+from types import SimpleNamespace
+
+from evaluation.io import read, save, digest
+from local_collect import collect_fresh
+from local_score_diagnostic import score
+from rag_prototype.generator import PROMPT_VERSION
+from evaluation.ollama_adapter import OllamaEvaluator
+from evaluation.ragas_metrics import RagasScorer
+from evaluation.quality_gate import scores
+
+root = Path(os.environ["DATA"])
+manifest = read(root / "manifest.json")
+
+assert manifest["status"] == "EXTERNAL_MATCHED_NOT_REVIEWED"
+assert digest(root / "dataset.jsonl") == manifest["dataset_sha256"]
+assert digest(root / "corpus.jsonl") == manifest["corpus_sha256"]
+assert os.environ["LLM_PROFILE"] == "local"
+assert os.environ["ALLOW_PAID_LLM"] == "false"
+
+url = os.environ["OLLAMA_URL"]
+model = os.environ["OLLAMA_MODEL"]
+
+assert url in {
+    "http://100.67.216.103:11435",
+    "http://127.0.0.1:11434"
+}
+assert model == "qwen3-fast:8b"
+
+rows = [
+    json.loads(line)
+    for line in (root / "dataset.jsonl").read_text().splitlines()
+]
+
+assert len(rows) == manifest["count"]
+assert len({r["id"] for r in rows}) == len(rows)
+
+for row in rows:
+    row["expected_status"] = (
+        "ANSWERED" if row["kind"] == "answerable"
+        else "INSUFFICIENT_EVIDENCE"
+    )
+
+answerable = [r for r in rows if r["kind"] == "answerable"]
+
+assert answerable
+
+action = sys.argv[1]
+run = Path(sys.argv[2])
+run.mkdir(parents=True, exist_ok=True)
+
+session = requests.Session()
+session.trust_env = False
+
+response = session.get(url + "/api/tags", timeout=10)
+response.raise_for_status()
+
+model_info = next(
+    m for m in response.json()["models"] if m["name"] == model
+)
+
+cfg = read(Path("evaluation/config/evaluator.v1.json"))
+cfg.update({
+    "evaluator_id": "nt548-local-ollama-matched-v1",
+    "provider": "ollama",
+    "model_id": model,
+    "model_digest": model_info["digest"]
+})
+
+config_hash = hashlib.sha256(
+    json.dumps(cfg, sort_keys=True).encode()
+).hexdigest()
+
+kb = read(root / "kb-runtime.json")
+
+assert kb["snapshot_id"] == manifest["snapshot_id"]
+
+report = {
+    "schema": "nt548-evaluation-v1",
+    "source_commit": os.environ["CI_SOURCE_COMMIT"],
+    "prompt_version": PROMPT_VERSION,
+    "mock": False,
+    "split": "ci",
+    "config": cfg,
+    "config_sha256": config_hash,
+    "dataset_manifest_sha256": digest(root / "manifest.json"),
+    "kb_manifest_sha256": digest(root / "kb-runtime.json"),
+    "snapshot_id": kb["snapshot_id"],
+    "selected_metrics": cfg["metrics"],
+    "release_eligible": False
+}
+
+judge = OllamaEvaluator(url, model, 1024)
+
+class LocalBudget:
+    def summary(self):
+        return {"provider": "ollama", "paid_api_calls": 0}
+
+if action == "collect":
+    from rag_prototype.config import RAGConfig
+    from rag_prototype.pipeline import RAGPipeline
+
+    runtime = RAGPipeline(RAGConfig(
+        corpus_path=str(root / "corpus.jsonl"),
+        kb_manifest_path=str(root / "kb-runtime.json"),
+        qdrant_mode="docker",
+        qdrant_url="http://127.0.0.1:16333",
+        qdrant_api_key="",
+        use_mock_embedding=False,
+        use_pyvi=True,
+        llm_provider="ollama",
+        ollama_url=url,
+        ollama_model=model
+    ))
+
+    dataset = SimpleNamespace(
+        cases=rows,
+        manifest_hash=report["dataset_manifest_sha256"]
+    )
+
+    report["selected_ids"] = [r["id"] for r in rows]
+
+
+    sys.exit(collect_fresh(
+        dataset, runtime, report,
+        run / "collect.json", LocalBudget()
+    ))
+
+elif action == "score":
+    collected = read(run / "collect.json")
+
+    assert collected["config_sha256"] == config_hash
+    assert collected["source_commit"] == report["source_commit"]
+    assert collected["prompt_version"] == PROMPT_VERSION
+    assert collected["kb_manifest_sha256"] == report["kb_manifest_sha256"]
+    assert collected["status"] in {"COMPLETE", "FAIL"}
+
+    dataset = SimpleNamespace(
+        cases=answerable,
+        manifest_hash=report["dataset_manifest_sha256"],
+        rubrics={}
+    )
+
+    report["selected_ids"] = [r["id"] for r in answerable]
+
+    scorer = RagasScorer(
+        cfg, judge, os.environ["EMBEDDING_CACHE_PATH"]
+    )
+
+    assert not (run / "score-diagnostic.json").exists()
+
+    sys.exit(score(
+        dataset, collected, scorer, None,
+        report, run / "score-diagnostic.json", judge
+    ))
+
+else:
+    raise ValueError("Chỉ hỗ trợ collect, score, gate")
