@@ -85,6 +85,71 @@ pipeline {
             }
         }
 
+
+        stage('Backend Automated Tests') {
+            steps {
+                sh '''
+                    set -eu
+
+                    mkdir -p ".ci-azure-ghcr/build-${BUILD_NUMBER}/tests"
+
+                    python3 -m venv .venv
+
+                    .venv/bin/python -m pip install \
+                        --no-cache-dir \
+                        --disable-pip-version-check \
+                        -e '.[dev]'
+
+                    .venv/bin/python -m pytest -q \
+                        --junitxml=".ci-azure-ghcr/build-${BUILD_NUMBER}/tests/backend.xml"
+
+                    .venv/bin/python -m unittest discover \
+                        -s ci/tests -p 'test_*rag*.py' -v
+
+                    .venv/bin/python -m unittest discover \
+                        -s ci/tests -p 'test_*frontend*.py' -v
+                '''
+            }
+        }
+
+        stage('RAG Contract Tests') {
+            steps {
+                sh '''
+                    set -eu
+
+                    .venv/bin/python -m pip install \
+                        --no-cache-dir \
+                        --disable-pip-version-check \
+                        -r ci/requirements-prototype-tests.txt
+
+                    PYTHONPATH="$PWD/llmops-model-eval-db-design" \
+                    .venv/bin/python -m pytest -q \
+                        llmops-model-eval-db-design/rag_prototype/tests \
+                        --junitxml=".ci-azure-ghcr/build-${BUILD_NUMBER}/tests/rag.xml"
+                '''
+            }
+        }
+
+        stage('Frontend Automated Tests') {
+            steps {
+                dir('frontend') {
+                    sh '''
+                        set -eu
+
+                        node --version
+                        npm --version
+
+                        npm ci --no-audit --no-fund
+                        npm run lint
+                        npm test
+                        npm run typecheck
+                        npm run build
+                        npm audit --audit-level=high
+                    '''
+                }
+            }
+        }
+
         stage('Build and Trivy Scan') {
             when {
                 expression { !params.PLAN_ONLY }
@@ -129,7 +194,7 @@ pipeline {
     post {
         always {
             archiveArtifacts(
-                artifacts: ".ci-azure-ghcr/build-${env.BUILD_NUMBER}/**/*.json",
+                artifacts: ".ci-azure-ghcr/build-${env.BUILD_NUMBER}/**/*.json,.ci-azure-ghcr/build-${env.BUILD_NUMBER}/**/*.xml",
                 allowEmptyArchive: true
             )
         }
