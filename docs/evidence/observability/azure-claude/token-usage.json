@@ -1,0 +1,1 @@
+{"status":"success","data":{"resultType":"vector","result":[{"metric":{"model":"au.anthropic.claude-haiku-4-5-20251001-v1:0","token_type":"input"},"value":[1797608008.719,"2824"]},{"metric":{"model":"au.anthropic.claude-haiku-4-5-20251001-v1:0","token_type":"output"},"value":[1797608008.719,"180"]}]}}
