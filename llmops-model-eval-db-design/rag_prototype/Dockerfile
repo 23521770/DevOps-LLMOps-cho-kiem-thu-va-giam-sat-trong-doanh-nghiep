@@ -5,6 +5,10 @@ RUN --mount=type=secret,id=build_ca \
     if [ -f /run/secrets/build_ca ]; then export SSL_CERT_FILE=/run/secrets/build_ca; fi; \
     apk add --no-cache python-3.11=3.11.18-r1 libstdc++=16.2.0-r4 \
         openssl-4.0-libcrypto=4.0.4-r0 openssl-4.0-libssl=4.0.4-r0 \
+        'glibc-2.44>=2.44-r34' \
+        'glibc-2.44-locale-posix>=2.44-r34' \
+        'ld-linux-2.44>=2.44-r34' \
+        'libcrypt1-2.44>=2.44-r34' \
     && python3.11 -m venv --without-pip /opt/venv
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
