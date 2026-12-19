@@ -1,0 +1,135 @@
+# Local demo only. Luôn ghép với compose.runtime.yaml tại cùng thư mục.
+# Không dùng cho Azure/GitOps. Volume, project và image tách khỏi runtime cũ.
+name: nt548-rag-local
+
+x-local-corpus: &local-corpus
+  CORPUS_PATH: /app/local-corpus/bidding_knowledge_corpus.jsonl
+
+services:
+  kb-restore:
+    image: &local-image nt548-rag-runtime:personal
+    environment: *local-corpus
+    volumes:
+      - type: bind
+        source: ../artifacts/local-corpus/bidding_knowledge_corpus.jsonl
+        target: /app/local-corpus/bidding_knowledge_corpus.jsonl
+        read_only: true
+        bind:
+          create_host_path: false
+
+  kb-tools:
+    image: *local-image
+    environment: *local-corpus
+    volumes:
+      - type: bind
+        source: ../artifacts/local-corpus/bidding_knowledge_corpus.jsonl
+        target: /app/local-corpus/bidding_knowledge_corpus.jsonl
+        read_only: true
+        bind:
+          create_host_path: false
+
+  rag-api:
+    image: *local-image
+    environment:
+      <<: *local-corpus
+      # Tách biến local khỏi LLM_PROVIDER của Azure/Bedrock trong môi trường host.
+      LLM_PROVIDER: ${LOCAL_LLM_PROVIDER:-mock}
+      AWS_BEARER_TOKEN_BEDROCK: ""
+      OPENAI_API_KEY: ""
+      AWS_EC2_METADATA_DISABLED: "true"
+      RAG_BEDROCK_LEDGER_PATH: ""
+      LLM_PRICING_USD_PER_1M_TOKENS_JSON: "{}"
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODEL: ${LOCAL_OLLAMA_MODEL:-qwen3:8b}
+      OTEL_SERVICE_NAME: rag-api
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://phoenix:6006/v1/traces
+      OTEL_TRACES_SAMPLER_ARG: ${GD3_TRACE_SAMPLE_RATE:-0}
+    volumes:
+      - type: bind
+        source: ../artifacts/local-corpus/bidding_knowledge_corpus.jsonl
+        target: /app/local-corpus/bidding_knowledge_corpus.jsonl
+        read_only: true
+        bind:
+          create_host_path: false
+
+  ollama:
+    profiles: ["llm"]
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    environment:
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_NUM_PARALLEL: "1"
+    volumes:
+      - local_ollama_models:/root/.ollama
+
+  phoenix:
+    profiles: ["monitoring"]
+    image: arizephoenix/phoenix:12.19.0
+    restart: unless-stopped
+    environment:
+      PHOENIX_WORKING_DIR: /mnt/data
+    ports:
+      - "127.0.0.1:6006:6006"
+    volumes:
+      - local_phoenix_data:/mnt/data
+
+  prometheus:
+    profiles: ["monitoring"]
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --storage.tsdb.retention.size=2GB
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - local_prometheus_data:/prometheus
+
+  # Chỉ bật khi người vận hành đồng ý quan sát host lab.
+  node-exporter:
+    profiles: ["host-metrics"]
+    image: quay.io/prometheus/node-exporter:v1.9.1
+    restart: unless-stopped
+    pid: host
+    command:
+      - --path.procfs=/host/proc
+      - --path.rootfs=/rootfs
+      - --path.sysfs=/host/sys
+      - --collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($|/)
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro,rslave
+
+  grafana:
+    profiles: ["monitoring"]
+    image: grafana/grafana:12.1.1
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - local_grafana_data:/var/lib/grafana
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+
+volumes:
+  # Override tên volume cố định của runtime gốc, tránh dùng dữ liệu/ledger cũ.
+  gd3_qdrant_data:
+    name: nt548-rag-local-qdrant-data
+  gd3_model_cache:
+    name: nt548-rag-local-model-cache
+  gd3_budget_data:
+    name: nt548-rag-local-disabled-budget-data
+  local_ollama_models:
+  local_phoenix_data:
+  local_prometheus_data:
+  local_grafana_data:
