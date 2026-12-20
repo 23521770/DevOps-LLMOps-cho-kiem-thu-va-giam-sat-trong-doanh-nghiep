@@ -1,0 +1,75 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: nt548-multi-env-demo
+  namespace: argocd
+spec:
+  sourceRepos:
+    - git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
+
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: rag-staging
+
+    - server: https://kubernetes.default.svc
+      namespace: rag-production
+
+  clusterResourceWhitelist: []
+
+  namespaceResourceWhitelist:
+    - group: ""
+      kind: ConfigMap
+
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: rag-release-demo-staging
+  namespace: argocd
+
+spec:
+  project: nt548-multi-env-demo
+
+  source:
+    repoURL: git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
+    targetRevision: feat/azure-deployment
+    path: gitops/demo-release/azure-staging
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: rag-staging
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: false
+
+    syncOptions:
+      - FailOnSharedResource=true
+
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: rag-release-demo-production
+  namespace: argocd
+
+spec:
+  project: nt548-multi-env-demo
+
+  source:
+    repoURL: git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
+    targetRevision: feat/azure-deployment
+    path: gitops/demo-release/azure-production
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: rag-production
+
+  syncPolicy:
+    automated:
+      prune: false
+      selfHeal: false
+
+    syncOptions:
+      - FailOnSharedResource=true
