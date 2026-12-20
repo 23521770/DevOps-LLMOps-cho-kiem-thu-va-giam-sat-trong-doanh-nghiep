@@ -1,0 +1,442 @@
+pipeline {
+    agent { label 'ci-linux' }
+
+    options {
+        disableConcurrentBuilds()
+        disableRestartFromStage()
+        skipDefaultCheckout(true)
+        timeout(time: 10, unit: 'MINUTES')
+    }
+
+    parameters {
+        choice(
+            name: 'REPORT',
+            choices: ['baseline', 'regression'],
+            description: 'Select Evaluation Report'
+        )
+    }
+
+    environment {
+        TARGET_BRANCH = 'feat/azure-deployment'
+
+        REPO_SSH = 'git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git'
+
+        CONFIG_FILE = 'gitops/environments/azure-dev/rag-config.env'
+
+        STAGING_CONFIG = 'gitops/demo-release/azure-staging/release.yaml'
+
+        PRODUCTION_CONFIG = 'gitops/demo-release/azure-production/release.yaml'
+
+        MODEL_ID = 'au.anthropic.claude-haiku-4-5-20251001-v1:0'
+    }
+
+    stages {
+
+        // ======================================
+        // STAGE 1: CHECKOUT
+        // ======================================
+
+        stage('Checkout') {
+            steps {
+                deleteDir()
+
+                script {
+                    def source = checkout scm
+
+                    if (!(source.GIT_BRANCH in [
+                        'feat/azure-deployment',
+                        'origin/feat/azure-deployment'
+                    ])) {
+                        error('Unexpected Git branch')
+                    }
+
+                    if (!(source.GIT_URL in [
+                        env.REPO_SSH,
+                        'https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git'
+                    ])) {
+                        error('Unexpected repository')
+                    }
+                }
+
+                sh '''
+                    set -eu
+
+                    echo "================================"
+                    echo "SOURCE CHECKOUT SUCCESSFUL"
+                    echo "================================"
+
+                    git rev-parse HEAD
+
+                    test -f "$CONFIG_FILE"
+                    test -f "$STAGING_CONFIG"
+                    test -f "$PRODUCTION_CONFIG"
+                '''
+            }
+        }
+
+
+        // ======================================
+        // STAGE 2: EVALUATION QUALITY GATE
+        // ======================================
+
+        stage('Evaluation Quality Gate') {
+            steps {
+                script {
+                    if (!(params.REPORT in ['baseline', 'regression'])) {
+                        error('Invalid REPORT. Use Build with Parameters.')
+                    }
+
+                    withEnv(["REPORT=${params.REPORT}"]) {
+                        sh '''
+                            set -eu
+
+                            echo "================================"
+                            echo "RUNNING EVALUATION QUALITY GATE"
+                            echo "Selected report: $REPORT"
+                            echo "================================"
+
+                            python3 ci/check-rag-quality.py \
+                                --action assess \
+                                --candidate "ci/fixtures/rag-quality/${REPORT}.json" \
+                                --output gate-verdict.json
+
+                            echo "================================"
+                            echo "QUALITY GATE PASS"
+                            echo "================================"
+                        '''
+                    }
+                }
+            }
+        }
+
+
+        // ======================================
+        // STAGE 3: UPDATE THREE ENVIRONMENTS
+        // ======================================
+
+        stage('Update Multi-Environment Demo') {
+            steps {
+                sh '''
+                    set -eu
+
+                    echo "================================"
+                    echo "UPDATING MULTI-ENVIRONMENT DEMO"
+                    echo "================================"
+
+                    # Verify historical report verdict
+
+                    python3 -c '
+import json
+import sys
+
+d = json.load(open("gate-verdict.json"))
+
+valid = (
+    d.get("decision") == "PASS"
+    and d.get("scope") == "historical_report_review"
+    and d.get("release_eligible") is False
+)
+
+sys.exit(0 if valid else 1)
+'
+
+                    # Verify existing Claude configuration
+
+                    grep -Fx 'LLM_PROVIDER=bedrock' "$CONFIG_FILE"
+
+                    grep -Fx "BEDROCK_MODEL_ID=${MODEL_ID}" "$CONFIG_FILE"
+
+                    test "$(grep -c '^RELEASE_ID=' "$CONFIG_FILE")" -eq 1
+
+                    # Generate a common release ID
+
+                    SOURCE_SHA=$(git rev-parse --short=12 HEAD)
+
+                    NEW_RELEASE="claude-${BUILD_NUMBER}-${SOURCE_SHA}"
+
+                    echo "NEW RELEASE ID: $NEW_RELEASE"
+
+
+                    # ==========================
+                    # UPDATE DEV
+                    # ==========================
+
+                    echo "Updating DEV..."
+
+                    sed -i "s|^RELEASE_ID=.*|RELEASE_ID=${NEW_RELEASE}|" \
+                        "$CONFIG_FILE"
+
+                    grep '^RELEASE_ID=' "$CONFIG_FILE"
+
+
+                    # ==========================
+                    # UPDATE STAGING / PRODUCTION
+                    # DEMO CONFIGMAPS
+                    # ==========================
+
+                    for FILE in "$STAGING_CONFIG" "$PRODUCTION_CONFIG"
+                    do
+                        echo "Updating: $FILE"
+
+                        # Preserve real promotion restrictions
+
+                        grep -Fx '  PROMOTION_STATUS: "HOLD"' "$FILE"
+
+                        grep -Fx '  RELEASE_ELIGIBLE: "false"' "$FILE"
+
+                        test "$(grep -c '^  DEMO_RELEASE_ID:' "$FILE")" -eq 1
+
+                        test "$(grep -c '^  DEMO_GATE_RESULT:' "$FILE")" -eq 1
+
+                        sed -i "s|^  DEMO_RELEASE_ID:.*|  DEMO_RELEASE_ID: \\"${NEW_RELEASE}\\"|" \
+                            "$FILE"
+
+                        sed -i 's|^  DEMO_GATE_RESULT:.*|  DEMO_GATE_RESULT: "PASS"|' \
+                            "$FILE"
+
+                        grep -E '^  (DEMO_RELEASE_ID|DEMO_GATE_RESULT|PROMOTION_STATUS|RELEASE_ELIGIBLE):' \
+                            "$FILE"
+                    done
+
+
+                    # ==========================
+                    # VALIDATE CHANGED FILES
+                    # ==========================
+
+                    EXPECTED=$(printf '%s\\n' \
+                        "$CONFIG_FILE" \
+                        "$STAGING_CONFIG" \
+                        "$PRODUCTION_CONFIG" | sort)
+
+                    ACTUAL=$(git diff --name-only | sort)
+
+                    test "$EXPECTED" = "$ACTUAL"
+
+                    git diff --check
+
+                    git diff -- \
+                        "$CONFIG_FILE" \
+                        "$STAGING_CONFIG" \
+                        "$PRODUCTION_CONFIG"
+
+                    echo "================================"
+                    echo "DEV RELEASE UPDATE: SUCCESS"
+                    echo "STAGING DEMO UPDATE: SUCCESS"
+                    echo "PRODUCTION DEMO UPDATE: SUCCESS"
+                    echo "================================"
+                '''
+            }
+        }
+
+
+        // ======================================
+        // STAGE 4: PUSH MANIFEST TO GITHUB
+        // ======================================
+
+        stage('Push Manifest to GitHub') {
+            steps {
+                withCredentials([
+                    sshUserPrivateKey(
+                        credentialsId: 'github-demo-write-v2',
+                        keyFileVariable: 'SSH_KEY',
+                        passphraseVariable: 'SSH_PASSPHRASE'
+                    )
+                ]) {
+                    sh '''
+                        set +x
+                        set -eu
+
+                        echo "================================"
+                        echo "AUTHENTICATING WITH GITHUB"
+                        echo "================================"
+
+                        if [ -z "${SSH_PASSPHRASE:-}" ]; then
+                            echo "ERROR: Missing SSH passphrase"
+                            exit 1
+                        fi
+
+                        # Start temporary SSH agent
+
+                        eval "$(ssh-agent -s)" > /dev/null
+
+                        TMP_DIR=$(mktemp -d)
+
+                        trap 'ssh-agent -k >/dev/null 2>&1 || true; rm -rf "$TMP_DIR"' EXIT
+
+                        # Create SSH askpass helper
+
+                        cat > "$TMP_DIR/askpass" <<'EOF'
+#!/bin/sh
+printf '%s\\n' "$SSH_PASSPHRASE"
+EOF
+
+                        chmod 700 "$TMP_DIR/askpass"
+
+                        export SSH_ASKPASS="$TMP_DIR/askpass"
+                        export SSH_ASKPASS_REQUIRE=force
+                        export DISPLAY=:0
+
+                        # Load private key
+
+                        timeout 15s ssh-add "$SSH_KEY" < /dev/null
+
+                        unset SSH_PASSPHRASE
+
+                        echo "SSH AUTHENTICATION SUCCESSFUL"
+
+
+                        # ==========================
+                        # VERIFY GITHUB HOST KEY
+                        # ==========================
+
+                        KNOWN_HOSTS="$TMP_DIR/github_known_hosts"
+
+                        cat > "$KNOWN_HOSTS" <<'EOF'
+github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+EOF
+
+                        chmod 600 "$KNOWN_HOSTS"
+
+                        EXPECTED_FINGERPRINT="SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU"
+
+                        ACTUAL_FINGERPRINT=$(ssh-keygen -lf "$KNOWN_HOSTS" | awk '{print $2}')
+
+                        if [ "$ACTUAL_FINGERPRINT" != "$EXPECTED_FINGERPRINT" ]; then
+                            echo "ERROR: GitHub fingerprint mismatch"
+                            exit 1
+                        fi
+
+                        echo "GITHUB HOST VERIFIED"
+
+                        export GIT_SSH_COMMAND="ssh -F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile=$KNOWN_HOSTS"
+
+
+                        # ==========================
+                        # VERIFY REMOTE BRANCH
+                        # ==========================
+
+                        REF="refs/heads/${TARGET_BRANCH}"
+
+                        REMOTE_SHA=$(git ls-remote --exit-code "$REPO_SSH" "$REF" | cut -f1)
+
+                        LOCAL_SHA=$(git rev-parse HEAD)
+
+                        if [ "$LOCAL_SHA" != "$REMOTE_SHA" ]; then
+                            echo "ERROR: Remote branch has changed"
+                            echo "Run the pipeline again"
+                            exit 1
+                        fi
+
+
+                        # ==========================
+                        # COMMIT MANIFESTS
+                        # ==========================
+
+                        git config --local user.name "NT548 Jenkins"
+
+                        git config --local user.email "jenkins@nt548.local"
+
+                        git add -- \
+                            "$CONFIG_FILE" \
+                            "$STAGING_CONFIG" \
+                            "$PRODUCTION_CONFIG"
+
+                        EXPECTED=$(printf '%s\\n' \
+                            "$CONFIG_FILE" \
+                            "$STAGING_CONFIG" \
+                            "$PRODUCTION_CONFIG" | sort)
+
+                        ACTUAL=$(git diff --cached --name-only | sort)
+
+                        test "$EXPECTED" = "$ACTUAL"
+
+                        git diff --cached --check
+
+                        git commit -m "chore: update multi-env demo release ${BUILD_NUMBER}"
+
+
+                        # ==========================
+                        # PUSH TO GITHUB
+                        # ==========================
+
+                        git push "$REPO_SSH" HEAD:"$REF"
+
+                        echo "================================"
+                        echo "MANIFESTS PUSHED SUCCESSFULLY"
+                        echo "GIT COMMIT:"
+                        git rev-parse HEAD
+                        echo "WAITING FOR ARGO CD SYNC"
+                        echo "================================"
+                    '''
+                }
+            }
+        }
+
+
+        // ======================================
+        // STAGE 5: RELEASE SUMMARY
+        // ======================================
+
+        stage('Release Summary') {
+            steps {
+                sh '''
+                    set -eu
+
+                    echo "================================"
+                    echo "MULTI-ENVIRONMENT RELEASE SUMMARY"
+                    echo "================================"
+
+                    echo "DEV:"
+                    grep '^RELEASE_ID=' "$CONFIG_FILE"
+
+                    echo "STAGING DEMO:"
+                    grep -E '^  (DEMO_RELEASE_ID|DEMO_GATE_RESULT):' \
+                        "$STAGING_CONFIG"
+
+                    echo "PRODUCTION DEMO:"
+                    grep -E '^  (DEMO_RELEASE_ID|DEMO_GATE_RESULT):' \
+                        "$PRODUCTION_CONFIG"
+
+                    echo "GIT REVISION:"
+                    git rev-parse HEAD
+
+                    echo "================================"
+                    echo "GIT UPDATE COMPLETE"
+                    echo "VERIFY SYNC AND RUNTIME IN ARGO CD"
+                    echo "================================"
+                '''
+            }
+        }
+    }
+
+
+    // ==========================================
+    // POST ACTIONS
+    // ==========================================
+
+    post {
+        always {
+            archiveArtifacts(
+                artifacts: 'gate-verdict.json',
+                allowEmptyArchive: true
+            )
+        }
+
+        success {
+            echo '================================'
+            echo 'QUALITY GATE: PASS'
+            echo 'DEV MANIFEST UPDATE: SUCCESS'
+            echo 'STAGING DEMO UPDATE: SUCCESS'
+            echo 'PRODUCTION DEMO UPDATE: SUCCESS'
+            echo 'WAITING FOR ARGO CD SYNC'
+            echo '================================'
+        }
+
+        failure {
+            echo '================================'
+            echo 'PIPELINE FAILED'
+            echo 'CHECK CONSOLE OUTPUT'
+            echo '================================'
+        }
+    }
+}

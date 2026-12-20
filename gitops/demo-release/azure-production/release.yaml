@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: llmops-demo-release
+  namespace: rag-production
+data:
+  ENVIRONMENT: "production"
+  DEMO_RELEASE_ID: "not-set"
+  DEMO_GATE_RESULT: "NOT_RUN"
+  PROMOTION_STATUS: "HOLD"
+  RELEASE_ELIGIBLE: "false"
