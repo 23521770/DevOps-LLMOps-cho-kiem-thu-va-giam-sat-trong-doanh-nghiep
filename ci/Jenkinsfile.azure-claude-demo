@@ -1,0 +1,276 @@
+
+pipeline {
+    agent { label 'ci-linux' }
+
+    options {
+        disableConcurrentBuilds()
+        disableRestartFromStage()
+        skipDefaultCheckout(true)
+        timeout(time: 10, unit: 'MINUTES')
+    }
+
+    parameters {
+        choice(
+            name: 'REPORT',
+            choices: ['baseline', 'regression'],
+            description: 'Select Evaluation Report'
+        )
+    }
+
+    environment {
+        TARGET_BRANCH = 'feat/azure-deployment'
+
+        REPO_SSH = 'git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git'
+
+        CONFIG_FILE = 'gitops/environments/azure-dev/rag-config.env'
+
+        MODEL_ID = 'au.anthropic.claude-haiku-4-5-20251001-v1:0'
+    }
+
+    stages {
+
+        // STAGE 1: CHECKOUT SOURCE CODE
+        stage('Checkout') {
+            steps {
+                deleteDir()
+
+                script {
+                    def source = checkout scm
+
+                    if (!(source.GIT_BRANCH in [
+                        'feat/azure-deployment',
+                        'origin/feat/azure-deployment'
+                    ])) {
+                        error('Unexpected Git branch')
+                    }
+
+                    if (!(source.GIT_URL in [
+                        env.REPO_SSH,
+                        'https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git'
+                    ])) {
+                        error('Unexpected repository')
+                    }
+                }
+
+                sh '''
+                    echo "Source checkout successful"
+                    git rev-parse HEAD
+                '''
+            }
+        }
+
+        // STAGE 2: EVALUATION QUALITY GATE
+        stage('Evaluation Quality Gate') {
+            steps {
+                sh '''
+                    set -eu
+
+                    echo "================================"
+                    echo "Running Evaluation Quality Gate"
+                    echo "Selected report: $REPORT"
+                    echo "================================"
+
+                    case "$REPORT" in
+                        baseline|regression) ;;
+                        *) exit 2 ;;
+                    esac
+
+                    python3 ci/check-rag-quality.py \
+                        --action assess \
+                        --candidate "ci/fixtures/rag-quality/${REPORT}.json" \
+                        --output gate-verdict.json
+
+                    echo "Quality Gate PASS"
+                '''
+            }
+        }
+
+        // STAGE 3: UPDATE CLAUDE MANIFEST
+        stage('Update Claude Manifest') {
+            steps {
+                sh '''
+                    set -eu
+
+                    echo "================================"
+                    echo "Updating Claude Configuration"
+                    echo "================================"
+
+                    # Verify historical evaluation verdict
+                    python3 -c 'import json,sys; d=json.load(open("gate-verdict.json")); sys.exit(0 if d.get("decision") == "PASS" and d.get("scope") == "historical_report_review" and d.get("release_eligible") is False else 1)'
+
+                    # Verify existing Claude configuration
+                    grep -Fx 'LLM_PROVIDER=bedrock' "$CONFIG_FILE"
+
+                    grep -Fx "BEDROCK_MODEL_ID=${MODEL_ID}" "$CONFIG_FILE"
+
+                    test "$(grep -c '^BEDROCK_MODEL_ID=' "$CONFIG_FILE")" -eq 1
+
+                    test "$(grep -c '^RELEASE_ID=' "$CONFIG_FILE")" -eq 1
+
+                    # Generate new release ID
+                    SOURCE_SHA=$(git rev-parse --short=12 HEAD)
+
+                    NEW_RELEASE="claude-${BUILD_NUMBER}-${SOURCE_SHA}"
+
+                    # Reapply Claude Model ID
+                    sed -i "s|^BEDROCK_MODEL_ID=.*|BEDROCK_MODEL_ID=${MODEL_ID}|" \
+                        "$CONFIG_FILE"
+
+                    # Update Release ID
+                    sed -i "s|^RELEASE_ID=.*|RELEASE_ID=${NEW_RELEASE}|" \
+                        "$CONFIG_FILE"
+
+                    echo "================================"
+                    echo "Updated Claude Configuration"
+                    echo "================================"
+
+                    grep -E '^(LLM_PROVIDER|BEDROCK_MODEL_ID|RELEASE_ID)=' \
+                        "$CONFIG_FILE"
+
+                    echo "Manifest changes:"
+
+                    git diff --check
+
+                    git diff -- "$CONFIG_FILE"
+
+                    # Allow changes only to the dev config
+                    test "$(git diff --name-only)" = "$CONFIG_FILE"
+                '''
+            }
+        }
+
+        // STAGE 4: PUSH MANIFEST TO GITHUB
+        stage('Push Manifest to GitHub') {
+            steps {
+                withCredentials([
+                    sshUserPrivateKey(
+                        credentialsId: 'github-demo-write-v2',
+                        keyFileVariable: 'SSH_KEY',
+                        passphraseVariable: 'SSH_PASSPHRASE'
+                    )
+                ]) {
+                    sh '''
+                        set +x
+                        set -eu
+
+                        echo "================================"
+                        echo "Authenticating with GitHub"
+                        echo "================================"
+
+                        if [ -z "${SSH_PASSPHRASE:-}" ]; then
+                            echo "ERROR: Missing SSH passphrase"
+                            exit 1
+                        fi
+
+                        # Start SSH Agent
+                        eval "$(ssh-agent -s)" > /dev/null
+
+                        TMP_DIR=$(mktemp -d)
+
+                        # Cleanup temporary files
+                        trap 'ssh-agent -k >/dev/null 2>&1 || true; rm -rf "$TMP_DIR"' EXIT
+
+                        # Create SSH askpass helper
+                        cat > "$TMP_DIR/askpass" <<'EOF'
+#!/bin/sh
+printf '%s\\n' "$SSH_PASSPHRASE"
+EOF
+
+                        chmod 700 "$TMP_DIR/askpass"
+
+                        export SSH_ASKPASS="$TMP_DIR/askpass"
+                        export SSH_ASKPASS_REQUIRE=force
+                        export DISPLAY=:0
+
+                        # Load private key
+                        timeout 15s ssh-add "$SSH_KEY" < /dev/null
+
+                        unset SSH_PASSPHRASE
+
+                        echo "SSH authentication successful"
+
+                        # Configure GitHub known_hosts
+                        KNOWN_HOSTS="$TMP_DIR/github_known_hosts"
+
+                        cat > "$KNOWN_HOSTS" <<'EOF'
+github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+EOF
+
+                        chmod 600 "$KNOWN_HOSTS"
+
+                        # Verify official GitHub fingerprint
+                        EXPECTED="SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU"
+
+                        ACTUAL=$(ssh-keygen -lf "$KNOWN_HOSTS" | awk '{print $2}')
+
+                        if [ "$ACTUAL" != "$EXPECTED" ]; then
+                            echo "ERROR: GitHub fingerprint mismatch"
+                            exit 1
+                        fi
+
+                        echo "GitHub host verified successfully"
+
+                        # Configure secure Git SSH connection
+                        export GIT_SSH_COMMAND="ssh -F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile=$KNOWN_HOSTS"
+
+                        # Validate current remote branch
+                        REF="refs/heads/${TARGET_BRANCH}"
+
+                        REMOTE_SHA=$(git ls-remote --exit-code "$REPO_SSH" "$REF" | cut -f1)
+
+                        LOCAL_SHA=$(git rev-parse HEAD)
+
+                        # Prevent overwriting concurrent changes
+                        if [ "$LOCAL_SHA" != "$REMOTE_SHA" ]; then
+                            echo "ERROR: Remote branch has changed"
+                            echo "Run the pipeline again"
+                            exit 1
+                        fi
+
+                        # Configure Git identity
+                        git config --local user.name "NT548 Jenkins"
+
+                        git config --local user.email "jenkins@nt548.local"
+
+                        # Commit updated manifest
+                        git add "$CONFIG_FILE"
+
+                        git commit -m "chore: update Claude demo release ${BUILD_NUMBER}"
+
+                        # Push to Azure deployment branch
+                        git push "$REPO_SSH" HEAD:"$REF"
+
+                        echo "================================"
+                        echo "Manifest updated successfully"
+                        echo "Argo CD can synchronize the new configuration"
+                        echo "================================"
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            archiveArtifacts(
+                artifacts: 'gate-verdict.json',
+                allowEmptyArchive: true
+            )
+        }
+
+        success {
+            echo '================================'
+            echo 'QUALITY GATE: PASS'
+            echo 'MANIFEST UPDATE: SUCCESS'
+            echo 'WAITING FOR ARGO CD SYNC'
+            echo '================================'
+        }
+
+        failure {
+            echo '================================'
+            echo 'PIPELINE FAILED'
+            echo 'CHECK CONSOLE OUTPUT'
+            echo '================================'
+        }
+    }
+}
