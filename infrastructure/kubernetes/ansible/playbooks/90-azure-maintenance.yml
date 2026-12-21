@@ -14,6 +14,28 @@
           - ansible_facts.distribution == 'Ubuntu'
           - ansible_facts.distribution_version == '24.04'
           - node_private_ip in ansible_facts.all_ipv4_addresses
+          - >-
+            node_private_ip == {'control-plane': '10.0.1.10', 'worker-1': '10.0.1.11', 'worker-2': '10.0.1.12'}[inventory_hostname]
+          - azure_vm_name == 'nt548-' ~ inventory_hostname
+
+    - name: Read the Azure VM identity (metadata only)
+      ansible.builtin.uri:
+        url: http://169.254.169.254/metadata/instance/compute?api-version=2021-02-01
+        headers: {Metadata: 'true'}
+        use_proxy: false
+        return_content: true
+        timeout: 5
+      register: azure_identity
+      no_log: true
+      check_mode: false
+      changed_when: false
+
+    - name: Verify Azure name, group and region
+      ansible.builtin.assert:
+        that:
+          - azure_identity.json.name == azure_vm_name
+          - azure_identity.json.resourceGroupName | lower == 'nt548-azure-rg'
+          - azure_identity.json.location | lower == 'indiasouthcentral'
 
     - name: Verify running services
       ansible.builtin.command:
@@ -49,14 +71,12 @@
         that:
           - forwarding.stdout | trim == '1'
 
-    - name: Ensure Kubernetes services remain enabled and running
-      ansible.builtin.systemd_service:
-        name: "{{ item }}"
-        state: started
-        enabled: true
-      loop:
-        - containerd
-        - kubelet
+    - name: Verify services enabled without changing their state
+      ansible.builtin.command:
+        argv: [systemctl, is-enabled, '{{ item }}']
+      loop: [containerd, kubelet]
+      changed_when: false
+      check_mode: false
 
 - name: Verify Kubernetes cluster
   hosts: control_plane

@@ -3,7 +3,7 @@
 - name: Kiểm kết nối và nền OS trước runtime
   ansible.builtin.import_playbook: 10-prepare-nodes.yml
 
-- name: Cài containerd đã pin trên ba EC2 mới
+- name: Cài containerd đã pin trên ba VM Azure mới
   hosts: kubernetes
   gather_facts: false
   become: true

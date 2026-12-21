@@ -24,7 +24,7 @@ frontend)
   ;;
 *) fail 'Mode chỉ nhận api hoặc frontend.' ;;
 esac
-key="$HOME/.ssh/nt548-g5-k8s-2026"
+key="$HOME/.ssh/nt548-azure"
 [[ $host =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || fail 'Cần IPv4 control plane.'
 IFS=. read -r -a octets <<<"$host"
 for octet in "${octets[@]}"; do

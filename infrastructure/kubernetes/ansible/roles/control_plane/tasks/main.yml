@@ -7,7 +7,7 @@
   ansible.builtin.set_fact:
     expected_bootstrap_receipt:
       schema: 1
-      instance_id: '{{ ec2_instance_id }}'
+      azure_vm_name: '{{ azure_vm_name }}'
       private_ip: '{{ node_private_ip }}'
       config_sha256: '{{ expected_init_config | hash("sha256") }}'
       cni_plan: '{{ cluster_contract.cni_plan }}'
@@ -176,4 +176,4 @@
       API readyz=ok; đúng control-plane, endpoint {{ node_private_ip }}:6443;
       Pod {{ cluster_contract.pod_cidr }}, Service {{ cluster_contract.service_cidr }}.
       Chưa join worker/cài Calico; node có thể NotReady và CoreDNS Pending.
-      Kubeconfig/PKI giữ root trên EC2. Sau bước này không chạy lại 10/20/30.
+      Kubeconfig/PKI giữ root trên VM Azure. Sau bước này không chạy lại 10/20/30.

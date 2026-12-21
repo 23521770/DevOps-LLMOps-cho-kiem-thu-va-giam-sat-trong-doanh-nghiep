@@ -1,0 +1,164 @@
+---
+# Chỉ chuẩn bị công cụ sao chép image, không publish hoặc thay IAM/Kubernetes.
+- name: Plan, Apply hoặc Verify Skopeo trên agent Azure
+  hosts: ci_agents
+  gather_facts: true
+  become: true
+  become_method: sudo
+  become_flags: '-H -n'
+  any_errors_fatal: true
+  vars:
+    skopeo_action: "{{ ci_skopeo_action | default('plan') }}"
+    skopeo_package_version: '1.13.3+ds1-2ubuntu0.24.04.3'
+    skopeo_playbook_hash: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/34-azure-skopeo-setup.yml', rstrip=False) | hash('sha256') }}"
+    skopeo_guard_hash: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../../scripts/check-skopeo-apt.py', rstrip=False) | hash('sha256') }}"
+  tasks:
+    - name: Chặn sai action, host hoặc nền tảng
+      ansible.builtin.assert:
+        that:
+          - skopeo_action in ['plan', 'apply', 'verify']
+          - not ansible_check_mode
+          - groups['ci_agents'] | length == 1
+          - ansible_play_hosts_all | length == 1
+          - inventory_hostname == 'ci-linux-1'
+          - ansible_facts.distribution == 'Ubuntu'
+          - ansible_facts.distribution_version == '24.04'
+          - ansible_facts.architecture == 'x86_64'
+          - ci_private_ip == '10.0.1.12'
+          - ci_private_ip in ansible_facts.all_ipv4_addresses
+          - azure_vm_name == 'nt548-worker-2'
+        quiet: true
+        fail_msg: 'Chỉ quản lý đúng agent Azure Ubuntu 24.04 amd64; không dùng --check.'
+
+    - name: Chặn source khác bản đã xem khi Apply hoặc Verify
+      ansible.builtin.assert:
+        that:
+          - ci_skopeo_expected_playbook_sha256 | default('') == skopeo_playbook_hash
+          - ci_skopeo_expected_guard_sha256 | default('') == skopeo_guard_hash
+        quiet: true
+        fail_msg: 'Source không khớp Plan; chạy lại Plan và review trước khi tiếp tục.'
+      when: skopeo_action in ['apply', 'verify']
+
+    - ansible.builtin.import_tasks: tasks/azure-ci-identity.yml
+    - ansible.builtin.import_tasks: tasks/azure-ci-storage.yml
+    - name: Require explicit rebuild approval before any changes
+      ansible.builtin.assert:
+        that:
+          - azure_rebuild_confirmed | default(false) | bool
+        fail_msg: 'Apply is reserved for a reviewed rebuild. Use playbooks 30/31 for the live worker.'
+      when: skopeo_action == 'apply'
+
+    - name: Đọc cấu hình bảo vệ Jenkins agent
+      ansible.builtin.command:
+        argv: [systemctl, show, nt548-jenkins-agent, '--property=User,NoNewPrivileges,ProtectSystem', --no-pager]
+      register: skopeo_agent_protection
+      changed_when: false
+
+    - name: Chặn thay đổi ranh giới service
+      ansible.builtin.assert:
+        that:
+          - "'User=jenkins' in skopeo_agent_protection.stdout_lines"
+          - "'NoNewPrivileges=yes' in skopeo_agent_protection.stdout_lines"
+          - "'ProtectSystem=strict' in skopeo_agent_protection.stdout_lines"
+        quiet: true
+
+    - name: Kiểm Skopeo cài tay ngoài APT
+      ansible.builtin.stat:
+        path: /usr/local/bin/skopeo
+        follow: false
+      register: skopeo_manual
+
+    - name: Không ghi đè công cụ cài tay
+      ansible.builtin.assert:
+        that:
+          - not skopeo_manual.stat.exists
+        quiet: true
+        fail_msg: 'Có /usr/local/bin/skopeo; review trước khi cài qua APT.'
+
+    - name: Đọc package hiện có
+      ansible.builtin.package_facts:
+        manager: apt
+      register: skopeo_package_facts
+
+    - name: Kiểm binary Skopeo tại đường dẫn APT
+      ansible.builtin.stat:
+        path: /usr/bin/skopeo
+        follow: false
+      register: skopeo_system_binary
+
+    - name: Chặn Skopeo khác phiên bản đã pin
+      ansible.builtin.assert:
+        that:
+          - "'skopeo' not in skopeo_package_facts.ansible_facts.packages or (skopeo_package_facts.ansible_facts.packages['skopeo'] | length == 1 and skopeo_package_facts.ansible_facts.packages['skopeo'][0].version == skopeo_package_version)"
+          - "not skopeo_system_binary.stat.exists or ('skopeo' in skopeo_package_facts.ansible_facts.packages and not skopeo_system_binary.stat.islnk and skopeo_system_binary.stat.uid == 0)"
+        quiet: true
+        fail_msg: 'Skopeo đã cài phiên bản khác; không tự nâng cấp/hạ cấp.'
+
+    - name: Kiểm metadata và mô phỏng APT, không cài gói
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, '-']
+        stdin: "{{ lookup('ansible.builtin.file', '../../scripts/check-skopeo-apt.py', rstrip=False) }}"
+      register: skopeo_plan
+      changed_when: false
+      when: skopeo_action in ['plan', 'apply']
+
+    - name: Thông báo kế hoạch không chứa credential
+      ansible.builtin.debug:
+        msg:
+          plan: '{{ skopeo_plan.stdout | from_json }}'
+          playbook_sha256: '{{ skopeo_playbook_hash }}'
+          guard_sha256: '{{ skopeo_guard_hash }}'
+          note: 'Apply/Verify yêu cầu hai SHA từ Plan đã review; không tự publish.'
+      when: skopeo_action == 'plan'
+
+    - name: Cài phiên bản Skopeo đã pin từ APT đã xác thực
+      ansible.builtin.apt:
+        name: 'skopeo={{ skopeo_package_version }}'
+        state: present
+        update_cache: false
+        install_recommends: false
+        allow_unauthenticated: false
+        fail_on_autoremove: true
+      when: skopeo_action == 'apply'
+
+    - name: Giữ version cho đến đợt review nâng cấp
+      ansible.builtin.dpkg_selections:
+        name: skopeo
+        selection: hold
+      when: skopeo_action == 'apply'
+
+    - name: Đọc lại version package sau Apply hoặc khi Verify
+      ansible.builtin.command:
+        argv: [dpkg-query, '-W', '-f=${Version}', skopeo]
+      register: skopeo_installed
+      changed_when: false
+      when: skopeo_action in ['apply', 'verify']
+
+    - name: Đọc trạng thái hold
+      ansible.builtin.command:
+        argv: [apt-mark, showhold]
+      register: skopeo_hold
+      changed_when: false
+      when: skopeo_action in ['apply', 'verify']
+
+    - name: Chạy Skopeo với user Jenkins, không gọi registry
+      ansible.builtin.command:
+        argv: [/usr/bin/skopeo, --version]
+      become_user: jenkins
+      register: skopeo_binary
+      changed_when: false
+      when: skopeo_action in ['apply', 'verify']
+
+    - name: Xác nhận version và hold
+      ansible.builtin.assert:
+        that:
+          - skopeo_installed.stdout == skopeo_package_version
+          - "'skopeo' in skopeo_hold.stdout_lines"
+          - skopeo_binary.stdout == 'skopeo version 1.13.3'
+        quiet: true
+      when: skopeo_action in ['apply', 'verify']
+
+    - name: Báo giới hạn kết quả
+      ansible.builtin.debug:
+        msg: 'SKOPEO_INSTALLED: version/hold đạt; chưa thử copy image, registry, push hay Jenkins stage.'
+      when: skopeo_action in ['apply', 'verify']

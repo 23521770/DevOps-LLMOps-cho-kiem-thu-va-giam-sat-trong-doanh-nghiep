@@ -22,7 +22,7 @@ apiVersion: kubeadm.k8s.io/v1beta4
 kind: ClusterConfiguration
 clusterName: {{ cluster_name }}
 kubernetesVersion: v{{ kubernetes_version }}
-# Endpoint nội bộ giữ nguyên qua stop/start cùng EC2; recreate cần recovery riêng.
+# Endpoint nội bộ giữ nguyên qua stop/start cùng VM Azure; recreate cần recovery riêng.
 controlPlaneEndpoint: "{{ node_private_ip }}:6443"
 imageRepository: registry.k8s.io
 networking:

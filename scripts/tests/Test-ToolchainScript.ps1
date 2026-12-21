@@ -50,7 +50,7 @@ if ($commandName -eq 'docker' -and $args[0] -eq 'compose') { $tool = $global:Too
 $global:LASTEXITCODE = [int]$tool.Code
 Write-Output $tool.Output
 '@
-foreach ($commandName in @('git', 'terraform', 'aws', 'python', 'docker', 'kubectl')) {
+foreach ($commandName in @('git', 'terraform', 'az', 'python', 'docker', 'kubectl')) {
     [IO.File]::WriteAllText((Join-Path $testRoot ($commandName + '.ps1')), $fakeCli)
 }
 
@@ -66,7 +66,7 @@ function Invoke-CheckerCase {
     $fixture = @{
         git = @{ Output = 'git version 2.50.0.windows.1'; Code = 0; Missing = $false }
         terraform = @{ Output = (@{ terraform_version = $pinText } | ConvertTo-Json -Compress); Code = 0; Missing = $false }
-        aws = @{ Output = 'aws-cli/2.38.1 Python/3.13.0 Windows/11'; Code = 0; Missing = $false }
+        az = @{ Output = '{"azure-cli":"2.78.0"}'; Code = 0; Missing = $false }
         python = @{ Output = 'Python 3.14.4'; Code = 0; Missing = $false }
         docker = @{ Output = 'Docker version 28.5.0, build fixture'; Code = 0; Missing = $false }
         compose = @{ Output = 'v2.40.0'; Code = 0 }
@@ -94,8 +94,8 @@ function Invoke-CheckerCase {
             Assert-Result ($report.schema_version -eq 1) 'Schema JSON không đúng.'
         }
         $calls = @(if (Test-Path -LiteralPath $callLog) { Get-Content -LiteralPath $callLog })
-        # Bắt cả lỗi vô tình thêm lệnh gọi AWS/API/daemon vào checker.
-        $allowed = @('git --version', 'terraform version -json', 'aws --version', 'python --version',
+        # Bắt cả lỗi vô tình thêm lệnh gọi Azure/API/daemon vào checker.
+        $allowed = @('git --version', 'terraform version -json', 'az version --output json', 'python --version',
             'docker --version', 'docker compose version --short', 'kubectl version --client=true --output=json')
         foreach ($call in $calls) { Assert-Result ($call -in $allowed) "Lệnh ngoài phạm vi version local: $call" }
         & $Check $report $calls $output
@@ -115,8 +115,8 @@ Invoke-CheckerCase 'Bootstrap đạt; chạy từ ngoài repo và đường dẫ
 Invoke-CheckerCase 'Thiếu Git vẫn thu thập kết quả tool còn lại' -ExpectedExit 1 -ChangeFixture {
     param($fixture) $fixture.git.Missing = $true
 } -Check { param($report) Assert-Result ($report.checks.Count -eq 4) 'Dừng sớm khi thiếu một tool.' }
-Invoke-CheckerCase 'AWS CLI v1 bị từ chối' -ExpectedExit 1 -ChangeFixture {
-    param($fixture) $fixture.aws.Output = 'aws-cli/1.42.0 Python/3.10.0'
+Invoke-CheckerCase 'Azure CLI v1 bị từ chối' -ExpectedExit 1 -ChangeFixture {
+    param($fixture) $fixture.az.Output = '{"azure-cli":"1.42.0"}'
 }
 Invoke-CheckerCase 'Terraform khác minor bị từ chối' -ExpectedExit 1 -ChangeFixture {
     param($fixture) $fixture.terraform.Output = (@{ terraform_version = "$($pin.Major).$($pin.Minor + 1).0" } | ConvertTo-Json -Compress)
@@ -125,7 +125,7 @@ Invoke-CheckerCase 'Terraform khác patch cùng minor trả WARN và exit 0' -Ch
     param($fixture) $fixture.terraform.Output = (@{ terraform_version = "$($pin.Major).$($pin.Minor).$($pin.Build + 1)" } | ConvertTo-Json -Compress)
 } -Check { param($report) Assert-Result (($report.checks | Where-Object Tool -eq 'Terraform').Status -eq 'WARN') 'Thiếu WARN.' }
 Invoke-CheckerCase 'CLI exit lỗi dù output giống version hợp lệ' -ExpectedExit 1 -ChangeFixture {
-    param($fixture) $fixture.aws.Code = 7
+    param($fixture) $fixture.az.Code = 7
 }
 Invoke-CheckerCase 'Terraform JSON lỗi không thành PASS' -ExpectedExit 1 -ChangeFixture {
     param($fixture) $fixture.terraform.Output = 'not-json'
@@ -133,7 +133,7 @@ Invoke-CheckerCase 'Terraform JSON lỗi không thành PASS' -ExpectedExit 1 -Ch
 Invoke-CheckerCase 'Python cũ hơn baseline bị từ chối' -Scope Python -ExpectedExit 1 -ChangeFixture {
     param($fixture) $fixture.python.Output = 'Python 3.10.15'
 }
-Invoke-CheckerCase 'Python scope không gọi AWS hoặc Terraform' -Scope Python -Check {
+Invoke-CheckerCase 'Python scope không gọi Azure hoặc Terraform' -Scope Python -Check {
     param($report, $calls) Assert-Result ($calls.Count -eq 2 -and 'python --version' -in $calls) 'Sai phạm vi Python.'
 }
 Invoke-CheckerCase 'Thiếu Compose plugin trả lỗi' -Scope Containers -ExpectedExit 1 -ChangeFixture {

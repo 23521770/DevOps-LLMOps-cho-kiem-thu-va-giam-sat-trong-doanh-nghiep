@@ -57,11 +57,9 @@ jobs:
       - name: Check PowerShell source
         run: ./ops.ps1 lint powershell -AnalyzerPath (Join-Path $env:RUNNER_TEMP 'PSScriptAnalyzer/PSScriptAnalyzer.psd1')
 
-      - name: Run mock suites without AWS credentials
+      - name: Run mock suites without cloud credentials
         run: ./ops.ps1 test powershell
 
-      - name: Check inventory collector without AWS or WSL
-        run: ./infrastructure/kubernetes/tests/Test-ClusterInventory.ps1
 
   bash:
     name: Bash and Ansible offline checks
@@ -103,14 +101,7 @@ jobs:
       - name: Run node and Ansible fixtures without cloud access
         run: |
           "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s infrastructure/kubernetes/tests -v
-          "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s infrastructure/terraform/enviroment/secrets/tests -v
-          "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s infrastructure/terraform/enviroment/eso-reader-sydney/tests -v
-          "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s infrastructure/terraform/enviroment/ebs-csi-sydney/tests -v
-          "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s infrastructure/jenkins/tests -p 'test_image_tools.py' -v
-          "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s infrastructure/jenkins/tests -p 'test_image_smoke.py' -v
-          "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s infrastructure/jenkins/tests -p 'test_ecr_identity.py' -v
           "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s infrastructure/jenkins/tests -p 'test_skopeo_apt.py' -v
-          "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s infrastructure/jenkins/tests -p 'test_skopeo_playbook.py' -v
           "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s ci/tests -p 'test_build_scan_frontend.py' -v
           "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s ci/tests -p 'test_verify_frontend_candidate.py' -v
           "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s ci/tests -p 'test_plan_frontend_ecr.py' -v
@@ -123,6 +114,13 @@ jobs:
           "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s ci/tests -p 'test_publish_rag_ecr.py' -v
           "$RUNNER_TEMP/nt548-ansible/bin/python" -m unittest discover -s frontend/tests -p 'test_ci_image_runtime.py' -v
 
-      - name: Preview pinned ESO chart and GitOps scope without cluster access
+      - name: Syntax-check Azure playbooks without SSH
         run: |
-          "$RUNNER_TEMP/nt548-ansible/bin/python" infrastructure/kubernetes/ansible/scripts/preview_eso_chart.py
+          bin="$RUNNER_TEMP/nt548-ansible/bin"
+          for domain in kubernetes jenkins; do
+            dir="$PWD/infrastructure/$domain/ansible"
+            export ANSIBLE_CONFIG="$dir/ansible.cfg"
+            for playbook in "$dir"/playbooks/*-azure-*.yml; do
+              "$bin/ansible-playbook" -i "$dir/inventories/azure/hosts.yml.example" "$playbook" --syntax-check
+            done
+          done

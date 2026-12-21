@@ -1,6 +1,0 @@
-aws_account_id     = "REPLACE_WITH_12_DIGIT_ACCOUNT_ID"
-owner              = "nhom-5-infrastructure"
-shared_state_bucket = "REPLACE_WITH_EXISTING_STATE_BUCKET"
-admin_ipv4_cidrs   = ["REPLACE_WITH_CURRENT_PUBLIC_IPV4/32"]
-# Giữ cùng key pair đang dùng cho ba EC2; private key vẫn ở ngoài Git.
-ssh_key_name       = "nt548-g5-k8s-2026"

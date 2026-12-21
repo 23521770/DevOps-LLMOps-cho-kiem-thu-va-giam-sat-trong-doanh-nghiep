@@ -1,7 +1,7 @@
 # Ngày 1 — Terraform Azure
 
 ## Phạm vi
-Tạo riêng hạ tầng Azure tại East Asia, không sửa môi trường AWS cũ.
+Tạo riêng hạ tầng Azure tại India South Central, không sửa môi trường AWS cũ.
 Ba VM Linux Standard_B2as_v2 (2 vCPU, 8 GiB RAM mỗi máy) dùng Ubuntu 24.04 LTS:
 - control-plane: 10.0.1.10
 - worker-1: 10.0.1.11
@@ -17,9 +17,9 @@ Các VM chưa cài Kubernetes, Ansible, Jenkins, Argo CD, RAG hoặc monitoring.
 git status
 git branch --show-current
 az account show -o table
-az vm list-skus --location eastasia --resource-type virtualMachines --size Standard_B2as_v2 --all -o table
-az vm list-usage --location eastasia -o table | Select-String "Total Regional vCPUs|Basv2|Virtual Machines"
-az vm image show --location eastasia --urn Canonical:ubuntu-24_04-lts:server:latest -o table
+az vm list-skus --location indiasouthcentral --resource-type virtualMachines --size Standard_B2as_v2 --all -o table
+az vm list-usage --location indiasouthcentral -o table | Select-String "Total Regional vCPUs|Basv2|Virtual Machines"
+az vm image show --location indiasouthcentral --urn Canonical:ubuntu-24_04-lts:server:latest -o table
 ```
 
 Đảm bảo có ít nhất 6 vCPU regional còn trống và 6 vCPU Basv2 còn trống. SKU không bị hạn chế ở location. Kiểm tra Microsoft.Compute và Microsoft.Network đã Registered.
@@ -43,7 +43,7 @@ Không đưa private key, state hay plan vào GitHub. Nếu IP mạng thay đổ
 ```powershell
 cd infrastructure/terraform/enviroment/azure
 terraform version
-terraform fmt
+terraform fmt -check
 terraform init
 terraform validate
 terraform plan -out=tfplan
@@ -51,7 +51,7 @@ terraform plan -out=tfplan
 
 Kỳ vọng lần đầu trên state mới: 14 to add, 0 to change, 0 to destroy (gồm 5 tài nguyên mạng/resource group, 3 public IP, 3 NIC, 3 VM; OS disk do VM tạo).
 Nếu lỗi ở bất kỳ lệnh nào, dừng lại và kiểm tra trước khi chạy lệnh tiếp theo.
-Kiểm tra plan: đúng East Asia, 3 VM, đúng size, không có tài nguyên AWS và không có hành động destroy ngoài dự kiến.
+Kiểm tra plan: đúng India South Central, 3 VM, đúng size, không có tài nguyên AWS và không có hành động destroy ngoài dự kiến.
 
 **Dừng ở đây. Chưa chạy terraform apply.** Apply sẽ tạo tài nguyên tiêu tốn Azure credit. VM, disk, public IP và lưu lượng có thể tính phí. Việc deallocate VM chỉ dừng phần compute; disk/IP vẫn có thể phát sinh phí. Sau khi được duyệt plan mới triển khai.
 
@@ -63,3 +63,18 @@ Kiểm tra plan: đúng East Asia, 3 VM, đúng size, không có tài nguyên AW
 - B-series là burstable; cần theo dõi CPU credits và disk usage khi chạy Jenkins, Kubernetes và hệ thống giám sát.
 - Tài liệu: https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs
 - Ubuntu URN: https://ubuntu.com/azure/docs/azure-how-to/find-ubuntu-images/
+
+## Ổ CI hiện hữu (worker-2)
+
+Đã đối chiếu Azure CLI: nt548-worker-2-ci-data, LUN 0, 64 GiB, StandardSSD_LRS, caching None.
+File ci-disk.tf mô tả disk và association. Mặc định manage_existing_ci_disk=false, không quản lý hoặc tạo thêm disk.
+Chỉ bật quản lý sau khi đã xác nhận đúng subscription, đúng state đang quản lý 3 VM, sao lưu state ngoài Git và review resource ID. **Không apply plan có create/replace/destroy disk hiện hữu.**
+
+Lệnh chỉ đọc để xem ID (WSL):
+```bash
+az disk show -g NT548-AZURE-RG -n nt548-worker-2-ci-data --query id -o tsv
+az vm show -g NT548-AZURE-RG -n nt548-worker-2 --query id -o tsv
+terraform state list
+```
+
+Việc import disk/attachment là thao tác ghi state riêng cần được duyệt trước. Khi được duyệt, bật TF_VAR_manage_existing_ci_disk=true trong đúng phiên làm việc rồi import chính ID disk hiện hữu vào azurerm_managed_disk.ci_data[0] và ID attachment (VM ID + /dataDisks/nt548-worker-2-ci-data) vào azurerm_virtual_machine_data_disk_attachment.ci_data[0]. Sau đó review terraform plan; không chạy Apply nếu có thay đổi ngoài dự kiến. Không chuyển lại flag false sau khi đã import.

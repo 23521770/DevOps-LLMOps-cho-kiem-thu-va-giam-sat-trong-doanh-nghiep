@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Source trong Ubuntu WSL để giữ venv/config/ssh-agent cho terminal hiện tại.
-# Chỉ kiểm SSH và chạy 00-preflight; không gọi AWS hoặc cấu hình lại EC2/Kubernetes.
+# Chỉ kiểm SSH và chạy 00-preflight; không gọi Azure API hoặc cấu hình lại VM Azure/Kubernetes.
 # Không dùng set -e/-u ở đây vì chúng sẽ đổi tùy chọn của shell đang source file.
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
@@ -26,7 +26,7 @@ _nt548_prepare_session() {
   script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd) || return 1
   ansible_dir=$(cd -- "$script_dir/.." && pwd) || return 1
   venv="$HOME/.local/share/nt548/ansible-venv"
-  inventory="$ansible_dir/inventories/shared/hosts.yml"
+  inventory="$ansible_dir/inventories/azure/hosts.yml"
   playbook="$ansible_dir/playbooks/00-preflight.yml"
 
   for tool in ssh ssh-add ssh-agent ssh-keygen awk; do
@@ -61,7 +61,6 @@ _nt548_prepare_session() {
 import ipaddress
 import json
 from pathlib import Path
-import re
 import sys
 
 try:
@@ -74,18 +73,18 @@ try:
     for name in names:
         host = hosts[name]
         address = str(ipaddress.IPv4Address(host["ansible_host"]))
-        instance = host["ec2_instance_id"]
+        instance = host["azure_vm_name"]
         key = str(Path(host["ansible_ssh_private_key_file"]).expanduser())
         if (host["ansible_user"] != "ubuntu" or host["ansible_connection"] != "ssh"
-                or not re.fullmatch(r"i-[0-9a-f]{17}", instance)
+                or instance != "nt548-" + name
                 or not key.startswith("/") or "\n" in key or "\t" in key
                 or str(host.get("ansible_port", 22)) != "22"
                 or host.get("ansible_ssh_common_args") or host.get("ansible_ssh_extra_args")):
-            raise ValueError("Session chỉ hỗ trợ SSH trực tiếp theo baseline inventory shared.")
+            raise ValueError("Session chỉ hỗ trợ SSH trực tiếp theo baseline inventory azure.")
         rows.append((name, address, instance, key))
     if (len({row[1] for row in rows}) != 3 or len({row[2] for row in rows}) != 3
             or len({row[3] for row in rows}) != 1):
-        raise ValueError("IP/ID phải riêng biệt và dùng cùng một key EC2.")
+        raise ValueError("IP/ID phải riêng biệt và dùng cùng một key VM Azure.")
     for row in rows:
         print("\t".join(row))
 except (KeyError, TypeError, ValueError):
@@ -100,7 +99,7 @@ except (KeyError, TypeError, ValueError):
   key_fingerprint=${key_info#* }
   key_fingerprint=${key_fingerprint%% *}
   if [[ ! "$key_fingerprint" =~ ^SHA256:[A-Za-z0-9+/]{43}$ ]]; then
-    printf '[FAIL] Không đọc được fingerprint khóa đăng nhập EC2.\n' >&2
+    printf '[FAIL] Không đọc được fingerprint khóa đăng nhập VM Azure.\n' >&2
     return 1
   fi
 
@@ -122,20 +121,20 @@ except (KeyError, TypeError, ValueError):
     ;;
   esac
   if ! awk -v expected="$key_fingerprint" '$2 == expected {found=1} END {exit !found}' <<<"$agent_keys"; then
-    printf '[INFO] Nạp đúng key EC2; nhập passphrase khi OpenSSH hỏi trên terminal.\n'
+    printf '[INFO] Nạp đúng key VM Azure; nhập passphrase khi OpenSSH hỏi trên terminal.\n'
     ssh-add "$admin_key" || return 1
     agent_keys=$(ssh-add -l -E sha256) || return 1
     if ! awk -v expected="$key_fingerprint" '$2 == expected {found=1} END {exit !found}' <<<"$agent_keys"; then
-      printf '[FAIL] Agent chưa giữ đúng key EC2; chưa SSH.\n' >&2
+      printf '[FAIL] Agent chưa giữ đúng key VM Azure; chưa SSH.\n' >&2
       return 1
     fi
   else
-    printf '[KEEP] Agent đã giữ đúng key EC2; không hỏi lại passphrase.\n'
+    printf '[KEEP] Agent đã giữ đúng key VM Azure; không hỏi lại passphrase.\n'
   fi
 
   # IP mới vẫn phải được người dùng đối chiếu fingerprint trước khi nhập yes.
   # Không ssh-keyscan để tự tin cậy, không xóa known_hosts hoặc tắt host-key checking.
-  printf '[INFO] Với host chưa biết: đối chiếu ED25519 của đúng EC2 trước khi nhập yes.\n'
+  printf '[INFO] Với host chưa biết: đối chiếu ED25519 của đúng VM Azure trước khi nhập yes.\n'
   while IFS=$'\t' read -r node public_ip instance_id key_path; do
     printf '[SSH] %s | %s | %s\n' "$node" "$instance_id" "$public_ip"
     if ! ssh -n -o HostKeyAlgorithms=ssh-ed25519 -o StrictHostKeyChecking=ask \
@@ -148,7 +147,7 @@ except (KeyError, TypeError, ValueError):
 
   # Dùng cùng inventory và agent vừa chuẩn bị; playbook chỉ kiểm SSH/OS/private IP/sudo.
   "$venv/bin/ansible-playbook" -i "$inventory" "$playbook" || return 1
-  printf '[OK] Phiên WSL và preflight ba EC2 đạt; chưa kiểm Kubernetes/API/Argo CD.\n'
+  printf '[OK] Phiên WSL và preflight ba VM Azure đạt; chưa kiểm Kubernetes/API/Argo CD.\n'
   printf '[INFO] Giữ terminal này để chạy playbook tiếp theo; không cần giữ phiên SSH riêng.\n'
 }
 

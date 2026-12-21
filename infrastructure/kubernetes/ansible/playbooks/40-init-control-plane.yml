@@ -35,7 +35,7 @@
       register: controller_routes
       run_once: true
 
-    - name: Chặn CIDR trùng trước khi ghi file trên EC2
+    - name: Chặn CIDR trùng trước khi ghi file trên VM Azure
       ansible.builtin.set_fact:
         cluster_contract: '{{ cluster_network | nt548_cluster_contract(groups.kubernetes | map("extract", hostvars, "node_private_ip") | list, controller_routes.stdout | from_json) }}'
       run_once: true

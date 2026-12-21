@@ -89,8 +89,8 @@ class PrepareSessionTests(unittest.TestCase):
         self.entry.parent.mkdir(parents=True)
         shutil.copyfile(SOURCE, self.entry)
         (self.domain / "ansible.cfg").write_text("[defaults]\n")
-        (self.domain / "inventories/shared").mkdir(parents=True)
-        (self.domain / "inventories/shared/hosts.yml").write_text("# fixture only\n")
+        (self.domain / "inventories/azure").mkdir(parents=True)
+        (self.domain / "inventories/azure/hosts.yml").write_text("# fixture only\n")
         (self.domain / "playbooks").mkdir()
         (self.domain / "playbooks/00-preflight.yml").write_text("# fixture only\n")
         self.venv = self.home / ".local/share/nt548/ansible-venv"
@@ -108,7 +108,7 @@ class PrepareSessionTests(unittest.TestCase):
         hosts = {}
         for number, name in enumerate(("control-plane", "worker-1", "worker-2"), 11):
             hosts[name] = dict(
-                ansible_host=f"192.0.2.{number}", ec2_instance_id=f"i-{number:017x}",
+                ansible_host=f"192.0.2.{number}", azure_vm_name=f"nt548-{name}",
                 ansible_user="ubuntu", ansible_connection="ssh", ansible_ssh_private_key_file=str(self.key),
             )
         self.config = dict(case="ready", inventory={"_meta": {"hostvars": hosts}})
@@ -196,7 +196,7 @@ test "$VIRTUAL_ENV" = {shlex.quote(str(self.venv))} || exit 94
         hosts = self.config["inventory"]["_meta"]["hostvars"]
         original = dict(hosts["worker-1"])
         for field, value in (("ansible_host", "-oProxyCommand=unsafe"), ("ansible_host", "192.0.2.11"),
-                             ("ansible_user", "root"), ("ec2_instance_id", "wrong-id"),
+                             ("ansible_user", "root"), ("azure_vm_name", "wrong-id"),
                              ("ansible_ssh_private_key_file", "/tmp/different-key"),
                              ("ansible_port", 2222), ("ansible_ssh_common_args", "-oStrictHostKeyChecking=no")):
             with self.subTest(field=field, value=value):
@@ -220,7 +220,7 @@ test "$VIRTUAL_ENV" = {shlex.quote(str(self.venv))} || exit 94
         self.assertEqual(calls, [])
         _, calls = self.run_session(extra_env={"ANSIBLE_INVENTORY": "/tmp/another-inventory"}, success=False)
         self.assertEqual(calls, [])
-        (self.domain / "inventories/shared/hosts.yml").unlink()
+        (self.domain / "inventories/azure/hosts.yml").unlink()
         _, calls = self.run_session(success=False)
         self.assertEqual(calls, [])
 

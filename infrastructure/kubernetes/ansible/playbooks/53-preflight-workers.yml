@@ -1,7 +1,7 @@
 ---
 # Mục đích: kiểm tra hai worker trước bước kubeadm join.
-# Chạy Ansible từ Ubuntu WSL trên laptop; Ansible SSH tới các EC2.
-# Playbook này chỉ đọc trạng thái: không tạo token, join, reset hoặc sửa file trên EC2.
+# Chạy Ansible từ Ubuntu WSL trên laptop; Ansible SSH tới các VM Azure.
+# Playbook này chỉ đọc trạng thái: không tạo token, join, reset hoặc sửa file trên VM Azure.
 # Thứ tự: kiểm kết nối -> đọc thông tin control plane -> phân loại từng worker.
 # Cách chạy từ gốc repo, trong phiên đã kích hoạt venv và ANSIBLE_CONFIG:
 # ansible-playbook infrastructure/kubernetes/ansible/playbooks/53-preflight-workers.yml

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Chạy trên Ubuntu WSL của laptop để chuẩn bị Ansible control node.
-# Controller là máy chạy Ansible, khác với EC2 làm Kubernetes control plane.
+# Controller là máy chạy Ansible, khác với VM Azure làm Kubernetes control plane.
 # Script tạo venv, cài Ansible, tạo inventory mẫu và tùy chọn sao chép SSH key.
-# Không SSH tới EC2, gọi AWS, cài Kubernetes hoặc tạo SSH key mới.
+# Không SSH tới VM Azure, gọi Azure API, cài Kubernetes hoặc tạo SSH key mới.
 # Dòng đầu nhờ env tìm chương trình bash trong PATH khi chạy file trực tiếp.
 
 # Các tùy chọn giúp phát hiện lỗi sớm:
@@ -31,7 +31,7 @@ venv_path="$HOME/.local/share/nt548/ansible-venv"
 # Chuỗi rỗng nghĩa là mặc định không sao chép key; chỉ làm khi có --key-source.
 key_source=''
 # Đây chỉ là nơi lưu bản key trên Linux, không phải lệnh sinh key mới.
-key_target="$HOME/.ssh/nt548-g5-k8s-2026"
+key_target="$HOME/.ssh/nt548-azure"
 
 # Hàm báo lỗi dùng chung: "$*" gộp nội dung truyền vào thành thông báo.
 # >&2 ghi sang stderr (luồng lỗi); exit 1 kết thúc script với trạng thái thất bại.
@@ -129,7 +129,7 @@ fi
 "$venv_path/bin/python" -m pip install --disable-pip-version-check --requirement "$ansible_dir/requirements-controller.txt"
 # Kiểm dependencies đã cài có tương thích theo metadata package; chưa kiểm SSH/K8s.
 "$venv_path/bin/python" -m pip check
-# Cài bộ lọc đọc CSR trên WSL controller; không thay đổi EC2 hoặc cluster.
+# Cài bộ lọc đọc CSR trên WSL controller; không thay đổi VM Azure hoặc cluster.
 "$venv_path/bin/ansible-galaxy" collection install \
   --requirements-file "$ansible_dir/requirements-collections.yml"
 # 7. Sau khi môi trường Python đạt, sao chép key nếu được yêu cầu và đích còn thiếu.
@@ -148,14 +148,14 @@ fi
 
 # 8. Chuẩn bị inventory: danh sách máy mà Ansible sẽ quản lý ở bước chạy sau.
 # hosts.yml là inputs local bị Git ignore; file .example chỉ chứa mẫu REPLACE_*.
-inventory_path="$ansible_dir/inventories/shared/hosts.yml"
+inventory_path="$ansible_dir/inventories/azure/hosts.yml"
 if [[ -e "$inventory_path" || -L "$inventory_path" ]]; then
   # Không ghi lại inventory đã điền; báo lỗi nếu đường đích không phải file thường.
   [[ -f "$inventory_path" && ! -L "$inventory_path" ]] || fail 'hosts.yml không phải file thường.'
   printf '[KEEP] Giữ inventory local hiện có; vẫn cần đối soát IP live.\n'
 else
   # cp sao chép template; -n không ghi đè file đích nếu đã tồn tại.
-  cp -n -- "$ansible_dir/inventories/shared/hosts.yml.example" "$inventory_path"
+  cp -n -- "$ansible_dir/inventories/azure/hosts.yml.example" "$inventory_path"
   printf '[OK] Đã tạo hosts.yml mẫu; điền IP/ID live trước khi chạy preflight.\n'
 fi
 

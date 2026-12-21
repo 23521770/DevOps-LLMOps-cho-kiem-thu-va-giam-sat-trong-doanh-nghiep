@@ -18,7 +18,7 @@ done
 for tool in ssh base64 openssl; do
   command -v "$tool" >/dev/null || fail "Thiếu công cụ: $tool"
 done
-key="$HOME/.ssh/nt548-g5-k8s-2026"
+key="$HOME/.ssh/nt548-azure"
 [[ -f $key && -r $key ]] || fail "Không tìm thấy SSH key đọc được: $key"
 
 # Dùng danh tính SSH đã xác minh ở bước preflight.

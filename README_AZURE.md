@@ -457,9 +457,9 @@ terraform validate
 terraform state list
 ```
 
-Chỉ chạy plan sau khi xác minh state cũ, Azure subscription, region, biến SSH public key và admin SSH CIDR. Không apply nếu plan đề xuất destroy/replace các VM. README Terraform Day 1 có region East Asia lịch sử; ưu tiên cấu hình `variables.tf` và state thực tế (India South Central).
+Chỉ chạy plan sau khi xác minh state cũ, Azure subscription, region, biến SSH public key và admin SSH CIDR. Không apply nếu plan đề xuất destroy/replace các VM. Ưu tiên cấu hình `variables.tf` và state thực tế (India South Central).
 
-Lưu ý tái tạo: ổ CI 64 GiB và các thao tác Ansible agent Azure đã được người vận hành thực hiện trên worker-2, nhưng audit nhánh Azure chưa thấy file Terraform managed disk/attachment và playbook Azure agent 30/31 được commit. Cần đối chiếu và bổ sung các file cấu hình an toàn từ máy quản trị nếu yêu cầu tái tạo toàn bộ cụm mới từ Git. Không push state/credentials, không tạo lại disk hoặc VM hiện tại. Các secret, dữ liệu Qdrant, registry credentials và KB artifact phải được cung cấp theo quy trình bàn giao riêng.
+Lưu ý tái tạo: mã nguồn Terraform cho disk CI 64 GiB và playbook Azure Agent đã được bổ sung tại [infrastructure](infrastructure/README.md). Disk hiện hữu chỉ được quản lý sau import được duyệt; kiểm tra 30/31 là read-only, setup 32–34 dành cho recovery đã review. Chưa xác nhận tái tạo trọn vẹn trên cụm mới; không push state/credentials hoặc tạo lại VM/disk hiện tại.
 
 ## 10. Kịch bản demo cuối kỳ (khuyến nghị)
 
@@ -476,4 +476,4 @@ Khi kết thúc, đóng các terminal tunnel bằng Ctrl+C (không ảnh hưởn
 
 ## 11. Phạm vi nghiệm thu và giới hạn
 
-Các chức năng cốt lõi đủ minh chứng demo: Azure RAG, CI build/scan/push, GitOps dev, report RAGAS và gate replay, observability/token/cost, Kubernetes recovery/rollback, thực nghiệm chunking offline. Những điểm không được xem là đã nghiệm thu: candidate quality gate gắn đúng digest Claude AU và promotion tự động, đánh giá generator đối chứng quy mô đầy đủ, HA/SLO dài hạn, phục hồi Qdrant từ backup, và tái tạo trọn vẹn cụm Azure mới từ Git khi cấu hình disk/agent còn thiếu. Các kết quả quá khứ được lưu làm evidence, không tự động đảm bảo mọi dịch vụ đang hoạt động ở thời điểm đọc tài liệu.
+Các chức năng cốt lõi đủ minh chứng demo: Azure RAG, CI build/scan/push, GitOps dev, report RAGAS và gate replay, observability/token/cost, Kubernetes recovery/rollback, thực nghiệm chunking offline. Những điểm không được xem là đã nghiệm thu: candidate quality gate gắn đúng digest Claude AU và promotion tự động, đánh giá generator đối chứng quy mô đầy đủ, HA/SLO dài hạn, phục hồi Qdrant từ backup, và tái tạo trọn vẹn cụm Azure mới từ Git khi chưa thử recovery trên cụm mới. Các kết quả quá khứ được lưu làm evidence, không tự động đảm bảo mọi dịch vụ đang hoạt động ở thời điểm đọc tài liệu.

@@ -20,7 +20,7 @@ class TunnelTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         root = Path(self.tmp.name)
         (root / '.ssh').mkdir()
-        (root / '.ssh/nt548-g5-k8s-2026').write_text('fake', encoding='utf-8')
+        (root / '.ssh/nt548-azure').write_text('fake', encoding='utf-8')
         self.known = root / 'known_hosts'; self.known.write_text('fake', encoding='utf-8')
         self.log = root / 'ssh.jsonl'
         binary = root / 'bin'; binary.mkdir()

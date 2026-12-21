@@ -121,26 +121,26 @@ class NodeOsFixture(unittest.TestCase):
             data = yaml.safe_load(source.read_text())
             self.replace_actions(data)
             destination.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True))
-        inventory = yaml.safe_load((SOURCE / "ansible/inventories/shared/hosts.yml.example").read_text())
+        inventory = yaml.safe_load((SOURCE / "ansible/inventories/azure/hosts.yml.example").read_text())
         group = inventory["all"]["children"]["kubernetes"]
         group["vars"]["ansible_ssh_private_key_file"] = str(self.key)
         self.state = {"nodes": {}, "calls": []}
-        for index, host in enumerate(NODES, 11):
+        for index, host in enumerate(NODES, 10):
             child = "control_plane" if host == "control-plane" else "workers"
             group["children"][child]["hosts"][host].update(
-                ansible_host=f"192.0.2.{index}", node_private_ip=f"10.50.0.{index}",
-                ec2_instance_id=f"i-{index:017x}",
+                ansible_host=f"192.0.2.{index}", node_private_ip=f"10.0.0.{index}",
+                azure_vm_name=f"nt548-{host}",
             )
             self.state["nodes"][host] = {
                 "facts": {
                     "distribution": "Ubuntu", "distribution_version": "24.04", "architecture": "x86_64",
-                    "all_ipv4_addresses": [f"10.50.0.{index}"], "hostname": f"ip-10-50-0-{index}",
+                    "all_ipv4_addresses": [f"10.0.0.{index}"], "hostname": f"ip-10-0-0-{index}",
                     "default_ipv4": {"macaddress": f"02:00:00:00:00:{index:02x}"},
                     "product_uuid": f"12345678-1234-1234-1234-{index:012x}",
                 },
                 "files": {FSTAB: INITIAL_FSTAB}, "overlay": False, "forwarding": 0,
             }
-        dest = self.domain / "inventories/shared/hosts.yml"
+        dest = self.domain / "inventories/azure/hosts.yml"
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(yaml.safe_dump(inventory))
         self.state_path = self.base / "state.json"

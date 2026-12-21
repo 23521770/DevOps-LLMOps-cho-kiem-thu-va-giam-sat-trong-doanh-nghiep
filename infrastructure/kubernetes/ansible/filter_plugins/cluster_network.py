@@ -12,8 +12,8 @@ Tại sao cần bước này?
 Trong Kubernetes tự triển khai, chúng ta thường có 3 mạng:
 
 1. VPC CIDR:
-   Mạng chứa các máy chủ EC2/VM.
-   Ví dụ: 10.50.0.0/16
+   Mạng chứa các máy chủ VM Azure.
+   Ví dụ: 10.0.0.0/16
 
 2. Pod CIDR:
    Dải địa chỉ IP được sử dụng cho các Pod trong Kubernetes.
@@ -76,7 +76,7 @@ def cluster_contract(network, private_ips, routes):
         # CIDR là cách mô tả một mạng IP.
         #
         # Ví dụ:
-        #   10.50.0.0/16
+        #   10.0.0.0/16
         #
         # Trong IPv4 có 32 bit.
         # /16 nghĩa là 16 bit đầu nhận diện phần NETWORK.
@@ -90,10 +90,10 @@ def cluster_contract(network, private_ips, routes):
         # strict=True:
         #   Chỉ chấp nhận địa chỉ mạng chuẩn.
         #
-        #   Hợp lệ:    10.50.0.0/16
-        #   Không hợp lệ: 10.50.1.10/16
+        #   Hợp lệ:    10.0.0.0/16
+        #   Không hợp lệ: 10.0.1.10/16
         #
-        # Vì 10.50.1.10 là một địa chỉ nằm trong mạng,
+        # Vì 10.0.1.10 là một địa chỉ nằm trong mạng,
         # không phải network address của mạng /16.
 
         vpc, pod, service = (
@@ -110,7 +110,7 @@ def cluster_contract(network, private_ips, routes):
         #
         # Dự án hiện chỉ chấp nhận:
         #
-        # VPC: 10.50.0.0/16
+        # VPC: 10.0.0.0/16
         # CNI plan: calico-vxlan
         #
         # CNI (Container Network Interface):
@@ -134,12 +134,12 @@ def cluster_contract(network, private_ips, routes):
         # thực sự chạy chế độ VXLAN.
 
         if (
-            str(vpc) != "10.50.0.0/16"
+            str(vpc) != "10.0.0.0/16"
             or network["cni_plan"] != "calico-vxlan"
         ):
             raise ValueError(
                 "Baseline hiện chỉ hỗ trợ VPC "
-                "10.50.0.0/16 và Calico VXLAN."
+                "10.0.0.0/16 và Calico VXLAN."
             )
 
         # ==================================================
@@ -231,10 +231,10 @@ def cluster_contract(network, private_ips, routes):
         #
         # Ví dụ:
         #
-        # 10.50.0.0/16 và 10.50.1.0/24
+        # 10.0.0.0/16 và 10.0.1.0/24
         # -> OVERLAP vì mạng /24 nằm trong mạng /16.
         #
-        # 10.50.0.0/16 và 172.20.0.0/16
+        # 10.0.0.0/16 và 172.20.0.0/16
         # -> KHÔNG overlap.
         #
         # Vì sao phải chặn?
@@ -263,12 +263,12 @@ def cluster_contract(network, private_ips, routes):
         # STEP 6: VALIDATE NODE PRIVATE IPS
         # ==================================================
         #
-        # private_ips là địa chỉ của các node EC2/VM.
+        # private_ips là địa chỉ của các node VM Azure.
         #
         # Ví dụ:
-        #   10.50.1.10
-        #   10.50.1.11
-        #   10.50.1.12
+        #   10.0.1.10
+        #   10.0.1.11
+        #   10.0.1.12
         #
         # IPv4Address:
         # Kiểm tra và chuyển một giá trị thành IPv4 address.
@@ -288,8 +288,8 @@ def cluster_contract(network, private_ips, routes):
         #   IP của node phải thuộc dải VPC.
         #
         # Ví dụ:
-        #   10.50.1.10 in 10.50.0.0/16 -> True
-        #   10.60.1.10 in 10.50.0.0/16 -> False
+        #   10.0.1.10 in 10.0.0.0/16 -> True
+        #   10.60.1.10 in 10.0.0.0/16 -> False
         #
         # LƯU Ý:
         # Thuộc VPC chưa chắc đã là IP có thể gán cho node.

@@ -1,0 +1,14 @@
+# Bản hosts.yml thực tế nằm ngoài Git. Dùng địa chỉ SSH/Tailscale của worker-2.
+all:
+  children:
+    ci_agents:
+      vars:
+        ansible_connection: ssh
+        ansible_user: ubuntu
+        ansible_python_interpreter: /usr/bin/python3
+        ansible_ssh_private_key_file: ~/.ssh/nt548-azure
+      hosts:
+        ci-linux-1:
+          ansible_host: REPLACE_WORKER_2_SSH_IPV4
+          ci_private_ip: 10.0.1.12
+          azure_vm_name: nt548-worker-2

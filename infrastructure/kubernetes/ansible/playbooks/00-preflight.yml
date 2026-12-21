@@ -1,11 +1,12 @@
 ---
 # Cụm A chỉ kiểm kết nối/identity/OS/sudo; không cài package hoặc dựng cluster.
-- name: Kiểm đầu vào và kết nối ba EC2 trước bootstrap
+- name: Kiểm đầu vào và kết nối ba VM Azure trước bootstrap
   hosts: kubernetes
   gather_facts: false
   any_errors_fatal: true
   vars:
     expected_nodes: [control-plane, worker-1, worker-2]
+    expected_private_ips: {control-plane: '10.0.1.10', worker-1: '10.0.1.11', worker-2: '10.0.1.12'}
     ipv4_octet: '(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])'
     ipv4_pattern: '^({{ ipv4_octet }}\.){3}{{ ipv4_octet }}$'
     controller_repo_root: '{{ playbook_dir | dirname | dirname | dirname | dirname }}'
@@ -22,7 +23,7 @@
           - groups.get('kubernetes', []) | sort == expected_nodes | sort
           - ansible_play_hosts_all | sort == expected_nodes | sort
         fail_msg: >-
-          Cần bật host-key checking, đúng một control-plane và hai worker của inventory shared, không --limit
+          Cần bật host-key checking, đúng một control-plane và hai worker của inventory azure, không --limit
           hoặc --check ở preflight. Kiểm source bằng --syntax-check/--list-hosts;
           kiểm inventory offline bằng --tags inventory.
         quiet: true
@@ -37,11 +38,8 @@
           - hostvars[item].ansible_python_interpreter | default('') == '/usr/bin/python3'
           - hostvars[item].ansible_host | default('') is match(ipv4_pattern)
           - hostvars[item].node_private_ip | default('') is match(ipv4_pattern)
-          - hostvars[item].node_private_ip | default('') is match('^10\.50\.0\.')
-          - hostvars[item].node_private_ip.split('.')[-1] | int >= 4
-          - hostvars[item].node_private_ip.split('.')[-1] | int <= 254
-          - hostvars[item].ansible_host != hostvars[item].node_private_ip
-          - hostvars[item].ec2_instance_id | default('') is match('^i-[0-9a-f]{17}$')
+          - hostvars[item].node_private_ip == expected_private_ips[item]
+          - hostvars[item].azure_vm_name | default('') == 'nt548-' ~ item
           - hostvars[item].ansible_ssh_private_key_file | default('') | length > 0
         fail_msg: 'Input {{ item }} chưa hợp lệ; điền hosts.yml bằng địa chỉ live, không dùng placeholder/IP cũ.'
         quiet: true
@@ -54,7 +52,7 @@
         that:
           - expected_nodes | map('extract', hostvars, 'ansible_host') | unique | length == 3
           - expected_nodes | map('extract', hostvars, 'node_private_ip') | unique | length == 3
-          - expected_nodes | map('extract', hostvars, 'ec2_instance_id') | unique | length == 3
+          - expected_nodes | map('extract', hostvars, 'azure_vm_name') | unique | length == 3
           - expected_nodes | map('extract', hostvars, 'ansible_ssh_private_key_file') | unique | length == 1
         fail_msg: Public/private IP hoặc instance ID bị trùng, hoặc SSH key không thống nhất.
         quiet: true
@@ -93,8 +91,8 @@
       tags: [always]
 
   tasks:
-    # Ansible không hỏi passphrase tương tác; mở khóa key EC2 bằng ssh-add trước.
-    - name: Kiểm SSH và Python (key EC2 có passphrase cần nạp ssh-agent trong WSL)
+    # Ansible không hỏi passphrase tương tác; mở khóa key VM Azure bằng ssh-add trước.
+    - name: Kiểm SSH và Python (key VM Azure có passphrase cần nạp ssh-agent trong WSL)
       ansible.builtin.ping:
       tags: [connection]
 
@@ -130,7 +128,7 @@
           - root_identity.stdout | trim == '0'
         success_msg: >-
           {{ inventory_hostname }}: SSH/Python, Ubuntu/private IP và sudo đạt.
-          Instance ID {{ ec2_instance_id }} là đầu vào đã khai báo, chưa xác minh qua IMDS/AWS ở playbook này.
+          Tên VM {{ azure_vm_name }} là đầu vào khai báo; đối chiếu IMDS tại playbook 90.
           Bước kiểm này không cài hoặc thay đổi runtime/Kubernetes.
         quiet: true
       tags: [connection]

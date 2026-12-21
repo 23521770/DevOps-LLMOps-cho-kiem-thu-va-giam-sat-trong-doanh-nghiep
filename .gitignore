@@ -51,3 +51,7 @@ crash.*.log
 /infrastructure/jenkins/ansible/inventories/ci/hosts.yml
 
 /infrastructure/kubernetes/ansible/inventories/azure/hosts.yml
+
+# Azure live inventories (never commit management addresses or credentials)
+infrastructure/jenkins/ansible/inventories/azure/hosts.yml
+infrastructure/kubernetes/ansible/inventories/azure/hosts.yml

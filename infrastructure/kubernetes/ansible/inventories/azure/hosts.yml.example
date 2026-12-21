@@ -1,0 +1,27 @@
+# Thay các REPLACE bằng dữ liệu live đã đối soát với đúng ba VM Azure của Terraform.
+# Bản hosts.yml thật được Git ignore; không điền private key/token vào YAML.
+all:
+  children:
+    kubernetes:
+      vars:
+        ansible_connection: ssh
+        ansible_user: ubuntu
+        ansible_python_interpreter: /usr/bin/python3
+        ansible_ssh_private_key_file: ~/.ssh/nt548-azure
+      children:
+        control_plane:
+          hosts:
+            control-plane:
+              ansible_host: REPLACE_CONTROL_PLANE_SSH_IPV4
+              node_private_ip: 10.0.1.10
+              azure_vm_name: nt548-control-plane
+        workers:
+          hosts:
+            worker-1:
+              ansible_host: REPLACE_WORKER_1_SSH_IPV4
+              node_private_ip: 10.0.1.11
+              azure_vm_name: nt548-worker-1
+            worker-2:
+              ansible_host: REPLACE_WORKER_2_SSH_IPV4
+              node_private_ip: 10.0.1.12
+              azure_vm_name: nt548-worker-2

@@ -38,7 +38,7 @@ class InventoryPreflightTests(unittest.TestCase):
         self.repo = self.base / "repo"
         self.domain = self.repo / "infrastructure/kubernetes/ansible"
         (self.domain / "playbooks").mkdir(parents=True)
-        self.inventory = self.domain / "inventories/shared/hosts.yml"
+        self.inventory = self.domain / "inventories/azure/hosts.yml"
         self.inventory.parent.mkdir(parents=True)
         shutil.copyfile(ANSIBLE_SOURCE / "ansible.cfg", self.domain / "ansible.cfg")
         shutil.copyfile(ANSIBLE_SOURCE / "playbooks/00-preflight.yml", self.domain / "playbooks/00-preflight.yml")
@@ -59,17 +59,17 @@ class InventoryPreflightTests(unittest.TestCase):
             PATH=str(self.bin) + os.pathsep + self.env["PATH"],
             SSH_TEST_CALLS=str(self.ssh_marker),
         )
-        self.data = self.yaml.safe_load((ANSIBLE_SOURCE / "inventories/shared/hosts.yml.example").read_text())
+        self.data = self.yaml.safe_load((ANSIBLE_SOURCE / "inventories/azure/hosts.yml.example").read_text())
         group = self.data["all"]["children"]["kubernetes"]
         group["vars"]["ansible_ssh_private_key_file"] = str(self.key)
         self.nodes = {}
         for child in group["children"].values():
             self.nodes.update(child["hosts"])
-        for number, node in enumerate(self.nodes.values(), 11):
+        for number, (name, node) in enumerate(self.nodes.items(), 10):
             node.update(
                 ansible_host=f"192.0.2.{number}",
-                node_private_ip=f"10.50.0.{number}",
-                ec2_instance_id=f"i-{number:017x}",
+                node_private_ip=f"10.0.0.{number}",
+                azure_vm_name=f"nt548-{name}",
             )
 
     def run_play(self, *, extra=(), remote=False, expected_success=True):
@@ -110,7 +110,7 @@ class InventoryPreflightTests(unittest.TestCase):
 
     def test_duplicate_targets_fail_before_ssh(self):
         original = copy.deepcopy(self.data)
-        for field in ("ansible_host", "node_private_ip", "ec2_instance_id"):
+        for field in ("ansible_host", "node_private_ip", "azure_vm_name"):
             with self.subTest(field=field):
                 self.data = copy.deepcopy(original)
                 children = self.data["all"]["children"]["kubernetes"]["children"]
@@ -124,8 +124,8 @@ class InventoryPreflightTests(unittest.TestCase):
             ("ansible_host", "REPLACE_PUBLIC_IPV4"),
             ("ansible_host", "999.1.2.3"),
             ("node_private_ip", "10.20.0.11"),
-            ("node_private_ip", "10.50.0.2"),
-            ("ec2_instance_id", "REPLACE_INSTANCE_ID"),
+            ("node_private_ip", "10.0.0.2"),
+            ("azure_vm_name", "REPLACE_INSTANCE_ID"),
         ]:
             with self.subTest(field=field, value=value):
                 node.clear()
@@ -219,10 +219,10 @@ class ControllerSetupTests(unittest.TestCase):
         self.script = self.domain / "scripts/setup-controller.sh"
         self.script.parent.mkdir(parents=True)
         self.script.write_bytes((ANSIBLE_SOURCE / "scripts/setup-controller.sh").read_bytes())
-        self.inventory = self.domain / "inventories/shared/hosts.yml"
+        self.inventory = self.domain / "inventories/azure/hosts.yml"
         self.inventory.parent.mkdir(parents=True)
         for name in ("ansible.cfg", "requirements-controller.txt",
-                     "requirements-collections.yml", "inventories/shared/hosts.yml.example"):
+                     "requirements-collections.yml", "inventories/azure/hosts.yml.example"):
             shutil.copyfile(ANSIBLE_SOURCE / name, self.domain / name)
         self.bin = self.base / "bin"
         self.bin.mkdir()

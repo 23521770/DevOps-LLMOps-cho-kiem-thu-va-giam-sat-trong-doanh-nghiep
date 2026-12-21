@@ -129,7 +129,7 @@ class ActionModule(ActionBase):
                                    "conditions": [{"type": "Ready", "status": "False"}]},
                     }
                     if node.get("wrong_node"):
-                        item["status"]["addresses"][0]["address"] = "10.50.0.99"
+                        item["status"]["addresses"][0]["address"] = "10.0.0.99"
                     result["stdout"] = json.dumps({"items": [item] * (2 if node.get("extra_node") else 1)})
                 else:
                     raise AssertionError("Kubectl command chua whitelist")
@@ -261,15 +261,15 @@ class NetworkContractTests(unittest.TestCase):
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         self.check = module.cluster_contract
-        self.network = {"vpc_cidr": "10.50.0.0/16", "pod_cidr": "10.244.0.0/16",
+        self.network = {"vpc_cidr": "10.0.0.0/16", "pod_cidr": "10.244.0.0/16",
                         "service_cidr": "10.96.0.0/12", "cni_plan": "calico-vxlan"}
-        self.ips = ["10.50.0.11", "10.50.0.12", "10.50.0.13"]
+        self.ips = ["10.0.0.11", "10.0.0.12", "10.0.0.13"]
 
     def test_nonoverlapping_contract_and_default_route(self):
         self.assertEqual(self.check(self.network, self.ips, [{"dst": "default"}])["pod_cidr"], "10.244.0.0/16")
 
     def test_overlap_noncanonical_duplicate_and_management_cidr_are_rejected(self):
-        cases = [dict(pod_cidr="10.50.0.0/16"), dict(service_cidr="10.244.0.0/16"),
+        cases = [dict(pod_cidr="10.0.0.0/16"), dict(service_cidr="10.244.0.0/16"),
                  dict(pod_cidr="10.244.0.1/16"), dict(additional_management_cidrs=["10.0.0.0/8"])]
         for change in cases:
             with self.subTest(change=change), self.assertRaises(AnsibleFilterError):

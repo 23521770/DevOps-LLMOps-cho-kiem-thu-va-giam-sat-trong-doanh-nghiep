@@ -1,0 +1,34 @@
+---
+- name: Verify correct Azure worker-2 and inventory group
+  ansible.builtin.assert:
+    that:
+      - groups.get('ci_agents', []) == ['ci-linux-1']
+      - ansible_play_hosts_all == ['ci-linux-1']
+      - inventory_hostname == 'ci-linux-1'
+      - azure_vm_name == 'nt548-worker-2'
+      - ci_private_ip == '10.0.1.12'
+      - ci_private_ip in ansible_facts.all_ipv4_addresses
+      - ansible_facts.distribution == 'Ubuntu'
+      - ansible_facts.distribution_version == '24.04'
+      - ansible_facts.architecture == 'x86_64'
+    quiet: true
+
+- name: Read Azure compute identity without credentials
+  ansible.builtin.uri:
+    url: http://169.254.169.254/metadata/instance/compute?api-version=2021-02-01
+    headers: {Metadata: 'true'}
+    use_proxy: false
+    return_content: true
+    timeout: 5
+  register: azure_ci_identity
+  changed_when: false
+  check_mode: false
+  no_log: true
+
+- name: Match actual Azure VM identity
+  ansible.builtin.assert:
+    that:
+      - azure_ci_identity.json.name == azure_vm_name
+      - azure_ci_identity.json.resourceGroupName | lower == 'nt548-azure-rg'
+      - azure_ci_identity.json.location | lower == 'indiasouthcentral'
+    quiet: true

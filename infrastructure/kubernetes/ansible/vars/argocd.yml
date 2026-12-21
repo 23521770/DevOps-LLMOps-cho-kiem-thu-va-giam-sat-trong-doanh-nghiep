@@ -8,5 +8,5 @@ argocd_manifest_url: "https://raw.githubusercontent.com/argoproj/argo-cd/v{{ arg
 # Hash của file đã tải để review, không phải chữ ký nhà phát hành.
 argocd_manifest_sha256: "846c644bc81ce5557dd9048757a9c7353378f25c5eb811c77d32a9e907823599"
 
-# Đường dẫn trên EC2 control plane.
+# Đường dẫn trên VM Azure control plane.
 argocd_manifest_dir: "/var/lib/nt548/argocd/{{ argocd_version }}"

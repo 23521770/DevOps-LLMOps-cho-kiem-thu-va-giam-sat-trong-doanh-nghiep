@@ -1,7 +1,7 @@
 #requires -Version 7.2
 <#
 .SYNOPSIS
-Kiểm tra công cụ local theo phần việc của đồ án, không kết nối AWS hoặc cluster.
+Kiểm tra công cụ local theo phần việc của đồ án, không kết nối Azure hoặc cluster.
 .DESCRIPTION
 Mặc định kiểm tra Bootstrap. Python, Containers và Kubernetes chỉ kiểm công cụ
 cho phần tương ứng; All gom tất cả. Exit 0 khi đạt, exit 1 khi thiếu hoặc lỗi.
@@ -76,8 +76,8 @@ try {
             Accept = { param($value) $value.Major -eq $terraformPin.Major -and $value.Minor -eq $terraformPin.Minor }
         }
         $tools += @{
-            Name = 'AWS CLI'; Command = 'aws'; Arguments = @('--version'); Requirement = 'AWS CLI v2'
-            Parse = { param($value) if ($value -match '^aws-cli/(\d+\.\d+\.\d+)') { $Matches[1] } }
+            Name = 'Azure CLI'; Command = 'az'; Arguments = @('version', '--output', 'json'); Requirement = 'Azure CLI v2'
+            Parse = { param($value) ($value | ConvertFrom-Json -ErrorAction Stop).'azure-cli' }
             Accept = { param($value) $value.Major -eq 2 }
         }
     }
@@ -121,7 +121,7 @@ try {
     }
     else {
         $checks | Format-Table Tool, Version, Status, Requirement, Message -Wrap
-        Write-Host 'Chỉ kiểm CLI local; quyền AWS, Docker daemon, cluster và ứng dụng cần kiểm tra riêng.'
+        Write-Host 'Chỉ kiểm CLI local; quyền Azure, Docker daemon, cluster và ứng dụng cần kiểm tra riêng.'
     }
     if ($passed) { exit 0 }
     exit 1

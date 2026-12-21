@@ -1,0 +1,9 @@
+---
+- name: Verify Azure CI storage on worker-2 (read-only)
+  hosts: ci_agents
+  gather_facts: true
+  become: true
+  any_errors_fatal: true
+  tasks:
+    - ansible.builtin.import_tasks: tasks/azure-ci-identity.yml
+    - ansible.builtin.import_tasks: tasks/azure-ci-storage.yml

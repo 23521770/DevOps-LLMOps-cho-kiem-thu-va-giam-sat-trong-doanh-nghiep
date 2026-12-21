@@ -1,0 +1,56 @@
+---
+- name: Verify existing Azure Jenkins Agent and tools (read-only)
+  hosts: ci_agents
+  gather_facts: true
+  become: true
+  any_errors_fatal: true
+  tasks:
+    - ansible.builtin.import_tasks: tasks/azure-ci-identity.yml
+    - ansible.builtin.import_tasks: tasks/azure-ci-storage.yml
+
+    - name: Check enabled and active services without restarting
+      ansible.builtin.command:
+        argv: [systemctl, show, '{{ item }}', '-p', 'User', '-p', 'Group', '-p', 'WorkingDirectory', '-p', 'LoadState', '-p', 'ActiveState', '-p', 'UnitFileState']
+      loop: [nt548-jenkins-agent, nt548-buildkit]
+      register: ci_services
+      changed_when: false
+      check_mode: false
+
+    - name: Verify runtime identities
+      ansible.builtin.assert:
+        that:
+          - "'User=jenkins' in ci_services.results[0].stdout_lines"
+          - "'Group=jenkins' in ci_services.results[0].stdout_lines"
+          - "'WorkingDirectory=/var/lib/jenkins-agent' in ci_services.results[0].stdout_lines"
+          - "'User=nt548-builder' in ci_services.results[1].stdout_lines"
+          - "'Group=jenkins' in ci_services.results[1].stdout_lines"
+          - "'WorkingDirectory=/var/lib/nt548-buildkit' in ci_services.results[1].stdout_lines"
+          - "'LoadState=loaded' in item.stdout_lines"
+          - "'ActiveState=active' in item.stdout_lines"
+          - "'UnitFileState=enabled' in item.stdout_lines"
+        quiet: true
+      loop: '{{ ci_services.results }}'
+      loop_control:
+        label: '{{ item.item }}'
+
+    - name: Read installed tool versions as Jenkins
+      ansible.builtin.command:
+        argv: '{{ item.command }}'
+      become_user: jenkins
+      loop:
+        - {command: [/opt/jenkins/tools/node-current/bin/node, --version], expected: '22.23.4'}
+        - {command: [/opt/jenkins/tools/gitleaks-8.24.2/gitleaks, version], expected: '8.24.2'}
+        - {command: [/opt/jenkins/tools/trivy-0.76.2/trivy, --version], expected: '0.76.2'}
+        - {command: [/opt/jenkins/tools/buildkit-0.35.0/bin/buildctl, --version], expected: '0.35.0'}
+        - {command: [/usr/bin/skopeo, --version], expected: '1.13.3'}
+      register: tool_version
+      changed_when: false
+      check_mode: false
+      failed_when: tool_version.rc != 0 or item.expected not in tool_version.stdout
+
+    - name: Verify BuildKit socket usable by Jenkins
+      ansible.builtin.command:
+        argv: [/opt/jenkins/tools/buildkit-0.35.0/bin/buildctl, --addr, 'unix:///run/nt548-buildkit/buildkitd.sock', debug, workers]
+      become_user: jenkins
+      changed_when: false
+      check_mode: false

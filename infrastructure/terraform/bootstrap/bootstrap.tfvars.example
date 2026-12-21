@@ -1,6 +1,0 @@
-# Sao chép thành bootstrap.tfvars và thay toàn bộ giá trị mẫu trước khi chạy plan.
-# Account ID là mã định danh; không ghi khóa truy cập, token hoặc mật khẩu vào file này.
-aws_region        = "REPLACE_WITH_REGION"
-aws_account_id    = "REPLACE_WITH_12_DIGIT_ACCOUNT_ID"
-state_bucket_name = "replace-with-globally-unique-state-bucket"
-owner             = "REPLACE_WITH_ACCOUNTABLE_OWNER"

@@ -3,7 +3,7 @@
 - name: Kiểm OS và containerd trước khi cài công cụ Kubernetes
   ansible.builtin.import_playbook: 20-install-containerd.yml
 
-- name: Cài công cụ Kubernetes và kiểm CRI trên cả ba EC2
+- name: Cài công cụ Kubernetes và kiểm CRI trên cả ba VM Azure
   hosts: kubernetes
   gather_facts: false
   become: true

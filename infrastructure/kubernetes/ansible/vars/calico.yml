@@ -2,7 +2,7 @@
 # Cố định phiên bản để các lần chạy lấy cùng bộ cài.
 calico_version: "3.33.0"
 
-# Đây là đường dẫn trên EC2 control plane.
+# Đây là đường dẫn trên VM Azure control plane.
 calico_manifest_dir: "/var/lib/nt548/calico/{{ calico_version }}"
 
 calico_manifest_base_url: "https://raw.githubusercontent.com/projectcalico/calico/v{{ calico_version }}/manifests"

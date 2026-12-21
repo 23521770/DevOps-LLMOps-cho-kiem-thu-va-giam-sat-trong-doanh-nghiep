@@ -1,4 +1,5 @@
 [Unit]
+RequiresMountsFor=/mnt/nt548-ci /var/lib/nt548-buildkit
 Description=NT548 rootless BuildKit, tach khoi Jenkins agent
 Wants=network-online.target
 After=network-online.target apparmor.service
