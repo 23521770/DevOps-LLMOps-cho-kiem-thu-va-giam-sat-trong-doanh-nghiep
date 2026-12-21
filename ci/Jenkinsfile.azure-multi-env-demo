@@ -9,6 +9,14 @@ pipeline {
     }
 
     parameters {
+        string(name: 'TEST_BUILD_NUMBER', defaultValue: '',
+            description: 'Số build CI1 tương ứng')
+
+        string(name: 'EXPECTED_SOURCE_SHA', defaultValue: '',
+            description: 'Commit verified by the upstream CI orchestrator')
+        string(name: 'GHCR_BUILD_NUMBER', defaultValue: '',
+            description: 'Successful ci-azure-ghcr build for this commit')
+
         choice(
             name: 'REPORT',
             choices: ['baseline', 'regression'],
@@ -42,6 +50,15 @@ pipeline {
 
                 script {
                     def source = checkout scm
+
+                    if (env.JOB_NAME != 'ci-azure-multi-env-demo' ||
+                        env.CHANGE_ID || env.TAG_NAME ||
+                        !(params.EXPECTED_SOURCE_SHA ==~ /[0-9a-f]{40}/) ||
+                        !(params.GHCR_BUILD_NUMBER ==~ /[1-9][0-9]*/) ||
+                        !(params.TEST_BUILD_NUMBER ==~ /[1-9][0-9]*/) ||
+                        source.GIT_COMMIT != params.EXPECTED_SOURCE_SHA) {
+                        error('Expected commit and GHCR build required; source must match')
+                    }
 
                     if (!(source.GIT_BRANCH in [
                         'feat/azure-deployment',
@@ -79,6 +96,62 @@ pipeline {
         // STAGE 2: EVALUATION QUALITY GATE
         // ======================================
 
+        stage('Verify GHCR publication') {
+            steps {
+                copyArtifacts(
+                    projectName: 'ci-azure-ghcr',
+                    selector: specific(params.GHCR_BUILD_NUMBER),
+                    filter: ".ci-azure-ghcr/build-${params.GHCR_BUILD_NUMBER}/**/publication.json,.ci-azure-ghcr/build-${params.GHCR_BUILD_NUMBER}/ci1/ci1-verdict.json",
+                    target: 'ghcr-evidence',
+                    flatten: false,
+                    optional: false
+                )
+                withEnv([
+                    "EXPECTED_SHA=${params.EXPECTED_SOURCE_SHA}",
+                    "GHCR_RUN=${params.GHCR_BUILD_NUMBER}",
+                    "TEST_RUN=${params.TEST_BUILD_NUMBER}"
+                ]) {
+                    sh '''
+                        set -eu
+                        python3 - <<'PYTHON'
+import json
+import os
+import re
+from pathlib import Path
+
+root = Path("ghcr-evidence/.ci-azure-ghcr") / ("build-" + os.environ["GHCR_RUN"])
+proof = json.loads((root / "ci1" / "ci1-verdict.json").read_text())
+if proof != {
+    "status": "CI1_TESTS_PASS",
+    "source_commit": os.environ["EXPECTED_SHA"],
+    "job": "ci-root-tests",
+    "build_number": os.environ["TEST_RUN"]
+}:
+    raise SystemExit("CI1 lineage mismatch")
+print("CI1_LINEAGE_VERIFIED:", proof["source_commit"])
+for kind, suffix in (("frontend", "frontend"), ("rag", "api")):
+    receipt = json.loads((root / kind / "publication.json").read_text())
+    valid = (
+        receipt.get("status") == "GHCR_PUBLISH_VERIFIED"
+        and receipt.get("source_commit") == os.environ["EXPECTED_SHA"]
+        and receipt.get("image_kind") == kind
+        and receipt.get("published") is True
+        and type(receipt.get("high_critical")) is int
+        and receipt["high_critical"] == 0
+        and re.fullmatch(
+            rf"ghcr[.]io/23521770/nt548-g5-rag-{suffix}@sha256:[0-9a-f]{{64}}",
+            str(receipt.get("image", ""))
+        )
+    )
+    if not valid:
+        raise SystemExit("Invalid GHCR publication receipt: " + kind)
+    print("GHCR_RECEIPT_VERIFIED:", kind, receipt["image"])
+PYTHON
+                    '''
+                }
+            }
+        }
+
         stage('Evaluation Quality Gate') {
             steps {
                 script {
@@ -91,7 +164,7 @@ pipeline {
                             set -eu
 
                             echo "================================"
-                            echo "RUNNING EVALUATION QUALITY GATE"
+                            echo "RUNNING HISTORICAL REPORT QUALITY GATE (DEMO)"
                             echo "Selected report: $REPORT"
                             echo "================================"
 
@@ -101,7 +174,7 @@ pipeline {
                                 --output gate-verdict.json
 
                             echo "================================"
-                            echo "QUALITY GATE PASS"
+                            echo "QUALITY GATE PASS (HISTORICAL DEMO)"
                             echo "================================"
                         '''
                     }
@@ -352,7 +425,7 @@ EOF
 
                         git diff --cached --check
 
-                        git commit -m "chore: update multi-env demo release ${BUILD_NUMBER}"
+                        git commit -m "chore: [gitops-demo] update multi-env demo release ${BUILD_NUMBER}"
 
 
                         # ==========================
@@ -417,7 +490,7 @@ EOF
     post {
         always {
             archiveArtifacts(
-                artifacts: 'gate-verdict.json',
+                artifacts: 'gate-verdict.json,ghcr-evidence/**/publication.json,ghcr-evidence/**/ci1-verdict.json',
                 allowEmptyArchive: true
             )
         }

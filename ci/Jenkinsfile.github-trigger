@@ -1,5 +1,6 @@
 pipeline {
-    agent { label 'ci-linux' }
+    // Do not occupy the only ci-linux executor while waiting for child jobs.
+    agent none
 
     triggers {
         pollSCM('H/2 * * * *')
@@ -7,28 +8,106 @@ pipeline {
 
     options {
         disableConcurrentBuilds()
+        disableRestartFromStage()
         skipDefaultCheckout(true)
-        timeout(time: 10, unit: 'MINUTES')
+        timeout(time: 240, unit: 'MINUTES')
         buildDiscarder(logRotator(numToKeepStr: '10'))
     }
 
     stages {
-        stage('Checkout') {
+        stage('Checkout and classify') {
+            agent { label 'ci-linux' }
             steps {
-                checkout scm
-                sh 'git rev-parse HEAD'
+                deleteDir()
+                script {
+                    def source = checkout scm
+                    if (env.JOB_NAME != 'ci-github-trigger' ||
+                        env.CHANGE_ID || env.TAG_NAME ||
+                        !(source.GIT_BRANCH in ['feat/azure-deployment', 'origin/feat/azure-deployment']) ||
+                        !(source.GIT_URL in [
+                            'https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git',
+                            'git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git'
+                        ])) {
+                        error('Untrusted job, repository or branch')
+                    }
+                    env.EXPECTED_SHA = source.GIT_COMMIT
+                    if (!(env.EXPECTED_SHA ==~ /[0-9a-f]{40}/)) {
+                        error('Invalid source commit')
+                    }
+                    env.RUN_RELEASE = 'false'
+                    def subject = sh(script: 'git log -1 --format=%s', returnStdout: true).trim()
+                    if (subject.startsWith('chore: [gitops-demo] update multi-env demo release ')) {
+                        def changed = sh(script: 'git diff --name-only HEAD^ HEAD', returnStdout: true).trim().readLines().sort()
+                        def expected = [
+                            'gitops/environments/azure-dev/rag-config.env',
+                            'gitops/demo-release/azure-staging/release.yaml',
+                            'gitops/demo-release/azure-production/release.yaml'
+                        ].sort()
+                        if (changed == expected) {
+                            echo 'GITOPS_ONLY_COMMIT: skip CI to prevent a deployment loop'
+                            return
+                        }
+                        error('Unexpected files in GitOps bot commit')
+                    }
+                    env.DEMO_REPORT = readFile('ci/azure-demo-report.txt').trim()
+                    if (!(env.DEMO_REPORT in ['off', 'baseline', 'regression'])) {
+                        error('Invalid demo report selection')
+                    }
+                    if (env.DEMO_REPORT == 'off') {
+                        echo 'AUTOMATION_OFF: bootstrap / paused'
+                        return
+                    }
+                    env.RUN_RELEASE = 'true'
+                    echo "GITHUB_TRIGGER_OK: ${env.EXPECTED_SHA}, demo=${env.DEMO_REPORT}"
+                }
             }
         }
 
-        stage('Quality Gate Replay') {
+        stage('CI 1 - Source Checks and Tests') {
+            when { expression { env.RUN_RELEASE == 'true' } }
             steps {
-                sh 'python3 ci/check-rag-quality.py --action replay'
+                script {
+                    def result = build job: 'ci-root-tests',
+                        wait: true, propagate: true,
+                        parameters: [
+                            string(name: 'EXPECTED_SOURCE_SHA', value: env.EXPECTED_SHA)
+                        ]
+                    env.TEST_RUN = result.number.toString()
+                    echo "CI1_TESTS_PASS: build #${env.TEST_RUN}"
+                }
             }
         }
 
-        stage('Verify Trigger') {
+        stage('CI 2 - Build, Trivy and Publish GHCR') {
+            when { expression { env.RUN_RELEASE == 'true' } }
             steps {
-                echo 'GITHUB_TRIGGER_OK'
+                script {
+                    def result = build job: 'ci-azure-ghcr',
+                        wait: true, propagate: true,
+                        parameters: [
+                            booleanParam(name: 'PLAN_ONLY', value: false),
+                            string(name: 'IMAGE_KIND', value: 'both'),
+                            string(name: 'EXPECTED_SOURCE_SHA', value: env.EXPECTED_SHA),
+                            string(name: 'TEST_BUILD_NUMBER', value: env.TEST_RUN)
+                        ]
+                    env.GHCR_RUN = result.number.toString()
+                    echo "GHCR_CI_SUCCESS: build #${env.GHCR_RUN}"
+                }
+            }
+        }
+
+        stage('CI 3 - Quality Gate and GitOps Demo') {
+            when { expression { env.RUN_RELEASE == 'true' } }
+            steps {
+                build job: 'ci-azure-multi-env-demo',
+                    wait: true, propagate: true,
+                    parameters: [
+                        string(name: 'REPORT', value: env.DEMO_REPORT),
+                        string(name: 'EXPECTED_SOURCE_SHA', value: env.EXPECTED_SHA),
+                        string(name: 'GHCR_BUILD_NUMBER', value: env.GHCR_RUN),
+                        string(name: 'TEST_BUILD_NUMBER', value: env.TEST_RUN)
+                    ]
+                echo 'GITOPS_DEMO_PUSHED: verify Argo CD sync and runtime separately'
             }
         }
     }

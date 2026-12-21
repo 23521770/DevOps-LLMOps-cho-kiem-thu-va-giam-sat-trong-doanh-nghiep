@@ -1,0 +1,154 @@
+pipeline {
+    agent { label 'ci-linux' }
+
+    options {
+        disableConcurrentBuilds()
+        disableRestartFromStage()
+        skipDefaultCheckout(true)
+        timeout(time: 90, unit: 'MINUTES')
+        buildDiscarder(logRotator(numToKeepStr: '10'))
+        copyArtifactPermission('ci-azure-ghcr')
+    }
+
+    parameters {
+        string(name: 'EXPECTED_SOURCE_SHA', defaultValue: '',
+            description: 'Git SHA từ ci-github-trigger')
+    }
+
+    stages {
+        stage('Checkout and Validate') {
+            steps {
+                deleteDir()
+                script {
+                    if (!(params.EXPECTED_SOURCE_SHA ==~ /[0-9a-f]{40}/)) {
+                        error('INIT_GUARD: cần EXPECTED_SOURCE_SHA từ pipeline điều phối')
+                    }
+                    def source = checkout scm
+                    if (env.JOB_NAME != 'ci-root-tests' ||
+                        env.CHANGE_ID || env.TAG_NAME ||
+                        !(source.GIT_BRANCH in ['feat/azure-deployment', 'origin/feat/azure-deployment']) ||
+                        !(source.GIT_URL in [
+                            'https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git',
+                            'git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git'
+                        ]) ||
+                        source.GIT_COMMIT != params.EXPECTED_SOURCE_SHA) {
+                        error('Sai repository, nhánh hoặc Git SHA. Dừng CI1.')
+                    }
+                    env.CI_SOURCE_COMMIT = source.GIT_COMMIT
+                }
+                sh 'git rev-parse HEAD'
+            }
+        }
+
+        stage('Secret Scan - Gitleaks') {
+            steps {
+                sh 'python3 scripts/quality/scan-secrets.py'
+            }
+        }
+
+        stage('Quality Gate Replay Tests') {
+            steps {
+                sh 'python3 ci/check-rag-quality.py --action replay'
+            }
+        }
+
+        stage('Backend Automated Tests') {
+            steps {
+                sh '''
+                    set -eu
+
+                    mkdir -p ".ci-azure-tests/tests"
+
+                    python3 -m venv .venv
+
+                    .venv/bin/python -m pip install \
+                        --no-cache-dir \
+                        --disable-pip-version-check \
+                        -e '.[dev]'
+
+                    .venv/bin/python -m pytest -q \
+                        --junitxml=".ci-azure-tests/tests/backend.xml"
+
+                    .venv/bin/python -m unittest discover \
+                        -s ci/tests -p 'test_*rag*.py' -v
+
+                    .venv/bin/python -m unittest discover \
+                        -s ci/tests -p 'test_*frontend*.py' -v
+                '''
+            }
+        }
+
+        stage('RAG Contract Tests') {
+            steps {
+                sh '''
+                    set -eu
+
+                    .venv/bin/python -m pip install \
+                        --no-cache-dir \
+                        --disable-pip-version-check \
+                        -r ci/requirements-prototype-tests.txt
+
+                    PYTHONPATH="$PWD/llmops-model-eval-db-design" \
+                    .venv/bin/python -m pytest -q \
+                        llmops-model-eval-db-design/rag_prototype/tests \
+                        --junitxml=".ci-azure-tests/tests/rag.xml"
+                '''
+            }
+        }
+
+        stage('Frontend Automated Tests') {
+            steps {
+                dir('frontend') {
+                    sh '''
+                        set -eu
+
+                        node --version
+                        npm --version
+
+                        npm ci --no-audit --no-fund
+                        npm run lint
+                        npm test
+                        npm run typecheck
+                        npm run build
+                        npm audit --audit-level=high
+                    '''
+                }
+            }
+        }
+
+        stage('Record CI1 PASS') {
+            steps {
+                sh '''
+                    set -eu
+                    python3 - <<'PYTHON'
+import json
+import os
+from pathlib import Path
+
+proof = {
+    "status": "CI1_TESTS_PASS",
+    "source_commit": os.environ["CI_SOURCE_COMMIT"],
+    "job": os.environ["JOB_NAME"],
+    "build_number": os.environ["BUILD_NUMBER"]
+}
+Path("ci1-verdict.json").write_text(json.dumps(proof, indent=2))
+print(json.dumps(proof, indent=2))
+PYTHON
+                '''
+            }
+        }
+    }
+
+    post {
+        always {
+            archiveArtifacts artifacts: 'ci1-verdict.json,.ci-azure-tests/tests/*.xml',
+                allowEmptyArchive: true
+        }
+        success {
+            echo 'CI1_TESTS_PASS'
+        }
+        failure {
+            echo 'CI1_FAILED: do not build or publish'
+        }
+    }
+}

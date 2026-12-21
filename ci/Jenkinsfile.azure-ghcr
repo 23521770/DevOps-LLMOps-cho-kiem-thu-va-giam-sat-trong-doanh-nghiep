@@ -7,13 +7,16 @@ pipeline {
         skipDefaultCheckout(true)
         timeout(time: 120, unit: 'MINUTES')
         buildDiscarder(logRotator(numToKeepStr: '5'))
-    }
-
-    triggers {
-        pollSCM('H/5 * * * *')
+        copyArtifactPermission('ci-azure-multi-env-demo')
     }
 
     parameters {
+        string(name: 'TEST_BUILD_NUMBER', defaultValue: '',
+            description: 'Số build CI1 đã PASS (ci-root-tests)')
+
+        string(name: 'EXPECTED_SOURCE_SHA', defaultValue: '',
+            description: 'Commit expected by the upstream CI orchestrator')
+
         booleanParam(
             name: 'PLAN_ONLY',
             defaultValue: true,
@@ -30,10 +33,15 @@ pipeline {
     stages {
         stage('Checkout and Validate') {
             steps {
+                deleteDir()
                 script {
                     def source = checkout scm
 
                     env.CI_SOURCE_COMMIT = source.GIT_COMMIT
+                    if (!(params.EXPECTED_SOURCE_SHA ==~ /[0-9a-f]{40}/) ||
+                        source.GIT_COMMIT != params.EXPECTED_SOURCE_SHA) {
+                        error('Source changed; rerun upstream CI for the current commit')
+                    }
 
                     if (
                         env.JOB_NAME != 'ci-azure-ghcr' ||
@@ -59,21 +67,48 @@ pipeline {
             }
         }
 
-        stage('Secret Scan') {
+        stage('Verify CI1 PASS') {
             steps {
-                sh 'python3 scripts/quality/scan-secrets.py'
-            }
-        }
+                script {
+                    if (!(params.TEST_BUILD_NUMBER ==~ /[1-9][0-9]*/)) {
+                        error('CI1 build number is required')
+                    }
+                }
+                copyArtifacts(
+                    projectName: 'ci-root-tests',
+                    selector: specific(params.TEST_BUILD_NUMBER),
+                    filter: 'ci1-verdict.json',
+                    target: ".ci-azure-ghcr/build-${env.BUILD_NUMBER}/ci1",
+                    optional: false
+                )
+                withEnv(["TEST_RUN=${params.TEST_BUILD_NUMBER}"]) {
+                    sh '''
+                        set -eu
+                        python3 - <<'PYTHON'
+import json
+import os
+from pathlib import Path
 
-        stage('Quality Gate Replay') {
-            steps {
-                sh 'python3 ci/check-rag-quality.py --action replay'
+path = Path(".ci-azure-ghcr") / ("build-" + os.environ["BUILD_NUMBER"]) / "ci1" / "ci1-verdict.json"
+proof = json.loads(path.read_text())
+if proof != {
+    "status": "CI1_TESTS_PASS",
+    "source_commit": os.environ["CI_SOURCE_COMMIT"],
+    "job": "ci-root-tests",
+    "build_number": os.environ["TEST_RUN"]
+}:
+    raise SystemExit("CI1 receipt mismatch")
+print("CI1_RECEIPT_VERIFIED:", proof["source_commit"])
+PYTHON
+                    '''
+                }
             }
         }
 
         stage('Build Preflight') {
             steps {
                 sh '''
+                    set -eu
                     df -h /var/lib/jenkins-agent
                     free -h
 
@@ -86,70 +121,6 @@ pipeline {
         }
 
 
-        stage('Backend Automated Tests') {
-            steps {
-                sh '''
-                    set -eu
-
-                    mkdir -p ".ci-azure-ghcr/build-${BUILD_NUMBER}/tests"
-
-                    python3 -m venv .venv
-
-                    .venv/bin/python -m pip install \
-                        --no-cache-dir \
-                        --disable-pip-version-check \
-                        -e '.[dev]'
-
-                    .venv/bin/python -m pytest -q \
-                        --junitxml=".ci-azure-ghcr/build-${BUILD_NUMBER}/tests/backend.xml"
-
-                    .venv/bin/python -m unittest discover \
-                        -s ci/tests -p 'test_*rag*.py' -v
-
-                    .venv/bin/python -m unittest discover \
-                        -s ci/tests -p 'test_*frontend*.py' -v
-                '''
-            }
-        }
-
-        stage('RAG Contract Tests') {
-            steps {
-                sh '''
-                    set -eu
-
-                    .venv/bin/python -m pip install \
-                        --no-cache-dir \
-                        --disable-pip-version-check \
-                        -r ci/requirements-prototype-tests.txt
-
-                    PYTHONPATH="$PWD/llmops-model-eval-db-design" \
-                    .venv/bin/python -m pytest -q \
-                        llmops-model-eval-db-design/rag_prototype/tests \
-                        --junitxml=".ci-azure-ghcr/build-${BUILD_NUMBER}/tests/rag.xml"
-                '''
-            }
-        }
-
-        stage('Frontend Automated Tests') {
-            steps {
-                dir('frontend') {
-                    sh '''
-                        set -eu
-
-                        node --version
-                        npm --version
-
-                        npm ci --no-audit --no-fund
-                        npm run lint
-                        npm test
-                        npm run typecheck
-                        npm run build
-                        npm audit --audit-level=high
-                    '''
-                }
-            }
-        }
-
         stage('Build and Trivy Scan') {
             when {
                 expression { !params.PLAN_ONLY }
@@ -157,6 +128,7 @@ pipeline {
 
             steps {
                 sh '''
+                    set -eu
                     for kind in $CI_KINDS
                     do
                         python3 ci/azure-ghcr-candidate.py build "$kind"
@@ -180,6 +152,7 @@ pipeline {
                 ]) {
                     sh '''
                         set +x
+                        set -eu
 
                         for kind in $CI_KINDS
                         do
@@ -199,10 +172,10 @@ pipeline {
             )
         }
         success {
-            echo 'PIPELINE_SUCCESS'
+            echo 'CI2_SUCCESS'
         }
         failure {
-            echo 'PIPELINE_FAILED'
+            echo 'CI2_FAILED: do not update manifests'
         }
     }
 }
