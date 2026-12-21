@@ -5,7 +5,7 @@ metadata:
   namespace: rag-staging
 data:
   ENVIRONMENT: "staging"
-  DEMO_RELEASE_ID: "claude-5-8eb486dfed95"
+  DEMO_RELEASE_ID: "claude-6-67a5f97e4f6f"
   DEMO_GATE_RESULT: "PASS"
   PROMOTION_STATUS: "HOLD"
   RELEASE_ELIGIBLE: "false"
