@@ -935,9 +935,7 @@ Kiểm offline: `python3 -m unittest discover -s infrastructure/kubernetes/tests
 
 ## 20. Bài lab tài nguyên: file nguồn nằm trong repo
 
-Hai manifest học tập nằm ở [labs/resource-budget](labs/resource-budget/): `namespace.yaml` tạo `nt548-resource-lab`, `limit-range.yaml` minh họa defaults cho container. **Sửa file trong repo trên máy Windows/WSL**, không dùng `~/limit-range-lab.yaml` trên EC2 làm bản nguồn. Đường dẫn WSL `/mnt/c/Users/MSi/IdeaProjects/...` và đường dẫn Windows `C:\Users\MSi\IdeaProjects\...` là cùng một working tree; EC2 là máy khác. Bài lab không thuộc nguồn Argo CD của ba môi trường `rag-*`; các policy chính thức sau khi đo và review sẽ nằm ở `gitops/platform/environments/`.
-
-Nếu đã gõ YAML trên EC2, giữ nó để đối chiếu với bản trong repo trước khi bỏ. Kiểm `git status` và remote branch để biết source đã commit/push chưa. Kết quả `kubectl`/recap không tự vào Git: lưu số đo, ngày, phiên bản và giới hạn tại [checklist](../../docs/evidence/README.md), tránh đưa Secret/kubeconfig vào repo. Hai YAML lab hiện mới là source, **chưa apply lên cluster**; bước thực thi từ WSL sẽ dùng Ansible chuyển nội dung file repo tới `kubectl` trên control plane, tách Plan/Apply/Verify để giữ một nguồn YAML duy nhất.
+Hai manifest học tập `namespace.yaml` và `limit-range.yaml` thuộc [bài lab lịch sử](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/tree/346520423eab3ccb5181952348cdd9d8dde840a2/infrastructure/kubernetes/labs/resource-budget), không thuộc nguồn Argo CD của các môi trường `rag-*`. Đã bỏ bài lab khỏi nhánh cleanup Azure. Cấu hình thực tế giữ tại `gitops/platform/environments/`; minh chứng cũ xem [checklist](../../docs/evidence/README.md).
 
 ## 21. Kubelet trên worker kéo image private từ ECR
 

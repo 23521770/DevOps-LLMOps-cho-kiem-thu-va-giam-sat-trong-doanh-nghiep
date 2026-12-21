@@ -2,7 +2,9 @@
 
 Đồ án nhóm 5, NT548.R11, năm học 2026–2027. Nhóm xây dựng vòng phát triển → đánh giá → phát hành → quan sát → cải tiến RAG, truy ngược được từ thay đổi đến kết quả vận hành.
 
-**Nền tảng đã chốt:** AWS, Kubernetes tự quản lý trên ba EC2 (1 control plane + 2 worker), không EKS. Terraform quản lý AWS; Ansible từ Ubuntu WSL cấu hình OS/bootstrap; Argo CD quản lý workload sau handoff. Dev/staging/production dùng chung foundation, tách cấu hình, dữ liệu và quyền. Phú quyết định RAG/model/provider.
+**Nền tảng ban đầu (AWS, lưu để đối chiếu):** AWS, Kubernetes tự quản lý trên ba EC2 (1 control plane + 2 worker), không EKS. Terraform quản lý AWS; Ansible từ Ubuntu WSL cấu hình OS/bootstrap; Argo CD quản lý workload sau handoff. Dev/staging/production dùng chung foundation, tách cấu hình, dữ liệu và quyền. Phú quyết định RAG/model/provider.
+
+**Bản triển khai hiện tại:** Azure, Jenkins Poll SCM (CI 1 → CI 2 → CI 3), GHCR và Argo CD. Xem [README_AZURE.md](README_AZURE.md) để vận hành cụm, [README_LOCAL.md](README_LOCAL.md) để chạy local. Nhánh cleanup tách riêng để rà soát; các cấu hình AWS còn phụ thuộc script và test được giữ lại. Mã nguồn trước cleanup được lưu tại [commit gốc](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/tree/346520423eab3ccb5181952348cdd9d8dde840a2).
 
 ## Bắt đầu ở đây
 
@@ -35,7 +37,7 @@ infrastructure/kubernetes/    Node probe, Ansible bootstrap và lab học Kubern
 gitops/bootstrap/             AppProject/Application đầu tiên do Ansible apply
 gitops/platform/              Cấu hình Namespace và Metrics Server do Argo CD đọc từ Git
 .github/workflows/            CI nguồn và automation quality; xem checklist để biết đã chạy gì
-src/, tests/, deployment/     Source/tests gốc và cấu hình local
+src/, tests/                  Source/tests gốc
 llmops-model-eval-db-design/   RAG prototype, corpus, notebook và công cụ đối soát
 ```
 

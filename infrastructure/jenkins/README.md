@@ -517,83 +517,16 @@ Chỉ sau khi tài khoản admin duyệt, Jenkins mới gọi Apply; tiếp theo
 Đây mới là source trong nhánh review. Chỉ coi stage hoạt động sau khi merge source, chạy một Jenkins build thật trên main và thấy Verify đạt. Lượt chạy đã có trước thay đổi này không thể nghiệm thu publisher mới.
 ### Giao diện Jenkins và Argo CD qua Cloudflare Access
 
-Phúc vận hành. Hai hostname `jenkins.flashsale123.tech` và `argocd.flashsale123.tech` dùng connector `nt548-admin-ui` trong namespace `jenkins`. Cloudflare Access quản lý ai được mở từng hostname. Argo CD quản lý Deployment và ConfigMap CA của connector. Token của tunnel nằm trong Secret riêng. Có thể giữ Jenkins và Argo CD ở trong cụm và mở hai hostname từ trình duyệt.
-
-1. **Bật Access trước DNS.** Trong Cloudflare One, tạo một ứng dụng Self-hosted cho từng hostname, để Path trống. Mỗi app có một chính sách Allow theo đúng email được duyệt. Có thể gắn policy `jenkins-admin` cho cả hai nếu cùng nhóm quản trị. Kiểm tra các app xuất hiện trong Applications với đúng hostname và policy. Tạo tunnel mới tên `nt548-admin-ui` trong Networking → Tunnels. Lưu tunnel ID và lấy lệnh Docker trong dashboard.
-2. **Lưu token ở WSL.** Thay `TUNNEL_UUID` bằng ID của tunnel `nt548-admin-ui`. Chạy lệnh rồi dán token hoặc lệnh Docker ở prompt ẩn. File token mới có quyền `0600`. Lệnh trả exit `0` khi lưu thành công và từ chối ghi đè file có sẵn.
-
-   ```bash
-   python3 infrastructure/jenkins/scripts/capture-cloudflare-tunnel-token.py --admin-tunnel-id TUNNEL_UUID
-   ```
-
-3. **Plan Secret trên cụm Sydney.** Chạy bằng Ubuntu WSL từ root repo, với Ansible config của dự án, inventory của ba node Sydney và SSH agent đã kiểm tra. Thay `TUNNEL_UUID` bằng ID thật và `HOSTS_FILE` bằng inventory vừa kiểm. Plan xác nhận file token, ID tunnel, UID cụm và metadata Secret đích. Nếu Secret đã tồn tại, playbook xác nhận nội dung và owner trước khi báo `NO_CHANGE`.
-
-   ```bash
-   ANSIBLE_CONFIG=infrastructure/kubernetes/ansible/ansible.cfg \
-   ansible-playbook -i HOSTS_FILE infrastructure/kubernetes/ansible/playbooks/90-bootstrap-jenkins-tunnel-secret.yml \
-     -e cloudflare_tunnel_target=admin-ui -e cloudflare_admin_tunnel_id=TUNNEL_UUID \
-     -e cloudflare_tunnel_secret_action=plan
-   ```
-
-   Sau khi duyệt, chạy lại lệnh trên với `-e cloudflare_tunnel_secret_action=apply`. Chạy `verify` riêng để đối chiếu Secret `jenkins/nt548-admin-ui-tunnel-token` mà không in token. Nếu đổi tunnel, token hoặc inventory, lập Plan mới trước Apply.
-
-4. **Bootstrap và Sync connector.** Sau khi các manifest đã có trên `main`, dùng kubeconfig Sydney đã kiểm chứng. Xem bản render bằng `kubectl kustomize gitops/platform/admin-ui-tunnel`. AppProject chỉ cấp quyền với Deployment và ConfigMap trong namespace `jenkins`.
-
-   ```bash
-   ANSIBLE_CONFIG=infrastructure/kubernetes/ansible/ansible.cfg \
-   ansible-playbook -i HOSTS_FILE infrastructure/kubernetes/ansible/playbooks/91-bootstrap-jenkins-tunnel-application.yml \
-     -e tunnel_bootstrap_target=admin-ui -e tunnel_bootstrap_action=plan
-   ```
-
-   Sau khi duyệt Plan bootstrap, chạy lại playbook với `-e tunnel_bootstrap_action=apply` và hai SHA từ Plan như hướng dẫn bootstrap bên dưới. Dừng và lập Plan mới nếu source hoặc state đổi. Sau Apply chạy riêng với `-e tunnel_bootstrap_action=verify`. Trên Argo CD xem diff và Sync `admin-ui-tunnel`. Kiểm tra `kubectl -n jenkins rollout status deployment/admin-ui-tunnel --timeout=120s` và connector Healthy trên dashboard.
-5. **Xuất bản hai route trên tunnel mới.** Route cần kiểm chứng chỉ HTTPS và bật **Protect with Access**. Chọn đúng Access app ứng với mỗi hostname. Cấu hình giữ nguyên host ngoài khi proxy tới giao diện. Dùng từng CA công khai đã xác nhận ở thư mục Kustomize.
-
-   | Hostname | Service HTTPS | Origin Server Name | CA Pool |
-   |---|---|---|---|
-   | `jenkins.flashsale123.tech` | `https://nt548-jenkins.jenkins.svc.cluster.local:8080` | `localhost` | `/etc/cloudflared/ca/jenkins-origin-ca.crt` |
-   | `argocd.flashsale123.tech` | `https://argocd-server.argocd.svc.cluster.local:443` | `argocd-server.argocd.svc.cluster.local` | `/etc/cloudflared/ca/argocd-origin-ca.crt` |
-
-   Giữ **Disable TLS certificate verification** ở trạng thái Off. Lưu mỗi route và kiểm tra bản ghi DNS đi qua tunnel `nt548-admin-ui`.
-
-6. **Verify.** Chạy `python3 infrastructure/jenkins/scripts/verify-admin-ui-access.py --team TEAM_NAME` từ laptop. Điền Team name trong Cloudflare One. Script chỉ đọc HTTPS, kiểm hai đường dẫn trên mỗi app chuyển tới trang Access của đúng team và kiểm lại ba mã HTTP của webhook hiện có. Exit `0` nghĩa là lớp Access và baseline webhook khớp. Exit `1` yêu cầu đối chiếu lại DNS, route hoặc policy. Sau đó mở cả hai URL bằng phiên ẩn danh, đăng nhập Access bằng email đã duyệt, và xác nhận đến được trang đăng nhập riêng của Jenkins và Argo CD. Lần kiểm không có phiên Access và lần kiểm đăng nhập đều cần đạt.
-
-Nếu đổi chứng chỉ origin, lấy lại chứng chỉ công khai qua đường quản trị đã xác thực, đối chiếu fingerprint, cập nhật ConfigMap qua GitOps và kiểm lại HTTPS. Khi thực hiện lại, giữ token hiện có nếu đúng tunnel ID. Mọi bước đi tới dashboard quản trị Cloudflare và thao tác Sync vẫn do người vận hành thực hiện.
+Bộ Cloudflare Access cũ dành cho cụm AWS/Sydney được loại khỏi nhánh cleanup Azure. Azure hiện dùng SSH/port-forward; xem [hướng dẫn Azure](../../README_AZURE.md). [Runbook lịch sử](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/blob/346520423eab3ccb5181952348cdd9d8dde840a2/infrastructure/jenkins/README.md#giao-diện-jenkins-và-argo-cd-qua-cloudflare-access).
 
 ### Token và connector Cloudflare Tunnel Jenkins
 
-Tunnel quản lý từ dashboard có ID `963ed11d-97e2-415e-9b6d-10b031db0363`. Trong WSL, chạy `python3 infrastructure/jenkins/scripts/capture-cloudflare-tunnel-token.py` rồi dán tunnel token hoặc nguyên lệnh Docker được Cloudflare cung cấp khi được hỏi; script chỉ trích token, không chạy lệnh. Script kiểm tra ID tunnel, ghi file riêng 0600 ngoài Git và không ghi đè file cũ. Exit 0 chỉ chứng minh file local được lưu, không chứng minh token hợp lệ ở Cloudflare, connector đã kết nối hay webhook công khai. Token này khác secret ký webhook GitHub. Khi cần xoay token phải kiểm và xử lý file cũ trước; không gửi token hoặc file vào chat.
-
-Playbook `infrastructure/kubernetes/ansible/playbooks/90-bootstrap-jenkins-tunnel-secret.yml` có ba action `plan`, `apply`, `verify`, mặc định Plan; nó tạo riêng Secret `jenkins/jenkins-webhook-tunnel-token` từ file WSL, gửi qua stdin và không quản lý Secret bằng Argo. Chạy với inventory ba node đã kiểm và `SSH_AUTH_SOCK` của phiên hiện tại; sau Plan cần duyệt Apply. Không hỗ trợ ghi đè token khác: dừng và thiết kế xoay token nếu Secret đã tồn tại. Plan đọc lại file khi Apply, vì vậy lập Plan lại nếu file thay đổi. Token Cloudflare không phải credential ký webhook Jenkins.
-
-**Trạng thái connector:** Manifest và AppProject/Application đã merge qua PR #85 tại `55409cac73f378abd994d494cbc7070d772b205e`. Image distroless vá trong ECR dùng chung `nt548-g5-rag-api`, digest `sha256:4d30554b3a299c2198a9fcde342daab8a083672760986e43e12e7a5080827c2a` (tag vận hành `cloudflared-2026-12-0-distroless-b3ad66008b92`), đã Apply/Verify ngày 13/12; report Trivy local không có HIGH/CRITICAL. Secret tunnel đã Apply/Verify riêng. Chưa bootstrap AppProject/Application lên cluster hoặc Sync connector; chưa chứng minh connector online hay route TLS/path hoạt động.
+Webhook qua Cloudflare là phương án AWS lịch sử; luồng demo Azure dùng Jenkins Poll SCM. Không coi kết quả chuẩn bị connector trước đây là bằng chứng webhook Azure hoạt động. [Runbook lịch sử](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/blob/346520423eab3ccb5181952348cdd9d8dde840a2/infrastructure/jenkins/README.md#token-và-connector-cloudflare-tunnel-jenkins).
 
 ### Chứng chỉ TLS công khai cho Jenkins origin
 
-Kustomize cần public certificate `jenkins-origin-ca.crt` để cloudflared xác thực HTTPS đến Jenkins. Không đưa private key vào Git. File đuôi `.crt` không bị quy tắc `.gitignore` bỏ qua mọi `.pem`. Kustomize tạo ConfigMap có hậu tố hash; khi chứng chỉ đổi, Pod connector được rollout.
-
-Trong WSL, sau khi cập nhật inventory và nạp SSH key vào agent, lấy chứng chỉ từ Jenkins HTTPS NodePort qua SSH tới control plane:
-
-    python3 infrastructure/jenkins/scripts/capture_jenkins_origin_ca.py --control-host <IP-public-control-plane>
-
-Script chỉ mở SSH port-forward tạm tới `10.50.0.15:32080` và đọc X.509 certificate công khai; không đọc Kubernetes Secret, không thay đổi cluster. Script kiểm tra SAN khớp IP origin, cert còn hạn, in fingerprint và không ghi đè cert khác nếu không có `--replace`. Review fingerprint và diff trước khi commit. Origin service phải khớp SAN, hiện là `https://10.50.0.15:32080`; giữ xác minh TLS bật.
+Chứng chỉ công khai, helper và manifest Cloudflare được lưu trong snapshot trước cleanup; không cần dùng cho SSH dashboard Azure. [Runbook lịch sử](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/blob/346520423eab3ccb5181952348cdd9d8dde840a2/infrastructure/jenkins/README.md#chứng-chỉ-tls-công-khai-cho-jenkins-origin).
 
 ### Bootstrap connector Cloudflare Tunnel qua Argo CD
 
-Playbook `infrastructure/kubernetes/ansible/playbooks/91-bootstrap-jenkins-tunnel-application.yml` khai báo đúng hai object trong `argocd`: AppProject `nt548-jenkins-webhook-tunnel` và Application `jenkins-webhook-tunnel`. Ansible chỉ bootstrap cặp này; sau đó Argo CD là owner Deployment và ConfigMap connector. AppProject giới hạn repo dự án, namespace `jenkins`, và hai loại workload cần thiết; Application theo `main`, Sync thủ công. Plan kiểm source từng file với `origin/main`, namespace/Secret tồn tại theo metadata, đúng cluster ba node, owner/collision và server-side dry-run. Apply cần hai SHA lấy từ Plan mới; Verify chỉ so lại bootstrap objects. Không đọc token value, không tạo Secret, không gọi Sync.
-
-Trong Ubuntu WSL, từ gốc checkout đã được review, sau khi ba node và SSH preflight đạt:
-
-```bash
-ansible-playbook infrastructure/kubernetes/ansible/playbooks/91-bootstrap-jenkins-tunnel-application.yml
-# Sau khi đọc Plan và duyệt riêng Apply:
-ansible-playbook infrastructure/kubernetes/ansible/playbooks/91-bootstrap-jenkins-tunnel-application.yml \
-  -e tunnel_bootstrap_action=apply \
-  -e "tunnel_bootstrap_expected_source_sha=$SOURCE_SHA" \
-  -e "tunnel_bootstrap_expected_state_sha=$STATE_SHA"
-ansible-playbook infrastructure/kubernetes/ansible/playbooks/91-bootstrap-jenkins-tunnel-application.yml \
-  -e tunnel_bootstrap_action=verify
-```
-
-Nếu source chưa merge hoặc có file khác `origin/main`, Plan chỉ là bản nháp và Apply/Verify bị chặn; sau khi merge phải chạy Plan mới. Bootstrap thành công vẫn chưa cài connector. Argo Sync cần Plan riêng, duyệt riêng và Verify pod/Cloudflare connection. Public hostname/DNS route `ci-hook.flashsale123.tech` và GitHub webhook là những bước sau nữa; webhook signing secret không phải Cloudflare Tunnel token.
-
-**Publication image connector:** chạy `python infrastructure/jenkins/scripts/publish-cloudflared-ecr.py --action plan` trong PowerShell Windows từ checkout đang review. Plan kiểm AWS account, repo immutable, tag chưa tồn tại, scan dưới 72 giờ và ràng buộc image bằng layer/config/index digest; receipt nằm ngoài Git, không tự ghi đè. Người vận hành tự gọi `--action apply --plan-sha <sha-tu-plan>` sau khi review, rồi chạy `--action verify --plan-sha <sha-tu-plan>`. Plan hết hạn sau hai giờ. ECR credential helper dùng cấu hình Docker tạm và tắt cache token. Nếu push lỗi hoặc digest không khớp, dừng, đối soát ECR và receipt, không tự retry/ghi đè. Exit 0 chỉ chứng minh bước hiện tại, chưa deploy hoặc kết nối tunnel. Fixture: `python -m unittest discover -s infrastructure/jenkins/tests -p test_publish_cloudflared_ecr.py -v`.
+Không bootstrap connector Cloudflare từ nhánh cleanup. Hướng dẫn, công cụ và bằng chứng cũ còn ở snapshot Git trước cleanup. [Runbook lịch sử](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/blob/346520423eab3ccb5181952348cdd9d8dde840a2/infrastructure/jenkins/README.md#bootstrap-connector-cloudflare-tunnel-qua-argo-cd).

@@ -86,9 +86,6 @@ infrastructure/kubernetes/                   # Probe node, Ansible bootstrap và
   ansible/playbooks/75-bootstrap-eso-applications.yml # Ba cặp Project/Application; không Sync
   ansible/scripts/manage_eso_bootstrap.py       # Git main/content guard, Plan SHA, owner và chống ghi đè
   tests/test_eso_bootstrap.py                  # 12 fixtures; không Git network/cluster/AWS
-  ansible/playbooks/91-bootstrap-jenkins-tunnel-application.yml # Bootstrap Project/Application; không Sync
-  ansible/scripts/manage_jenkins_tunnel_bootstrap.py # Source main, Plan SHA, owner/collision/race guards
-  tests/test_jenkins_tunnel_bootstrap.py        # 10 fixture tests; không Git/Kubernetes/Cloudflare thật
   ansible/inventories/shared/hosts.yml.example
   ansible/playbooks/00-preflight.yml
   ansible/playbooks/10-prepare-nodes.yml
@@ -114,7 +111,6 @@ infrastructure/kubernetes/                   # Probe node, Ansible bootstrap và
   tests/test_ecr_image_pull.py              # Plan/Apply/Verify/Rollback 69 với modules giả
   ansible/requirements-collections.yml      # Pin community.crypto để đọc CSR
   ansible/scripts/metrics_server_tls.py      # Helper TLS của bước 65/66
-  labs/resource-budget/                     # YAML thực hành, tách khỏi Argo CD
 
 # Chỉ tạo khi bắt đầu triển khai phần tương ứng:
 deployment/gitops/scripts/                    # Kiểm manifests và hỗ trợ quy trình GitOps

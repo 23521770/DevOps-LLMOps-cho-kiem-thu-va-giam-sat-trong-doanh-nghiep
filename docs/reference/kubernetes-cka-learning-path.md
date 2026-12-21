@@ -89,7 +89,7 @@ sudo kubectl --kubeconfig=/etc/kubernetes/admin.conf get nodes -o wide
 
 Gửi toàn bộ bảng node, chưa apply tài nguyên mới. Các cột đầu tiên cần đọc là NAME, STATUS, ROLES, VERSION và INTERNAL-IP. Sau khi xem output, bước kế tiếp là đọc Allocatable và các requests đã được cấp cho Pod, rồi mới chọn cấu hình và tự viết từng phần manifest.
 
-Các file chính thức dự kiến ở `gitops/platform/environments/`: `limit-ranges.yaml`, `resource-quotas.yaml`, `kustomization.yaml`. Chúng chưa được tạo; hai YAML trong `infrastructure/kubernetes/labs/resource-budget/` chỉ dùng để học. AppProject hiện tại chỉ quản lý Namespace; policy thật cần AppProject/Application có quyền hẹp riêng. Chưa đưa Deployment/Service RAG vào bài này vì Phú còn sở hữu quyết định runtime/model/provider.
+Các file chính thức dự kiến ở `gitops/platform/environments/`: `limit-ranges.yaml`, `resource-quotas.yaml`, `kustomization.yaml`. Chúng chưa được tạo; hai YAML trong [bài lab lịch sử](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/tree/346520423eab3ccb5181952348cdd9d8dde840a2/infrastructure/kubernetes/labs/resource-budget) chỉ dùng để học. AppProject hiện tại chỉ quản lý Namespace; policy thật cần AppProject/Application có quyền hẹp riêng. Chưa đưa Deployment/Service RAG vào bài này vì Phú còn sở hữu quyết định runtime/model/provider.
 
 Tiêu chí cụm tài nguyên sẽ được kiểm trong lab: default thực sự xuất hiện trên Pod mới, Pod hợp lệ được nhận, yêu cầu vượt quota bị từ chối và cleanup đúng phạm vi. Sau đó cấu hình được review để đưa vào ba môi trường bằng GitOps.
 

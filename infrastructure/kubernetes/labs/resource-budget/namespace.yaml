@@ -1,9 +1,0 @@
-# Namespace riêng để học requests/limits, LimitRange và ResourceQuota.
-# Không dùng ba namespace ứng dụng thật làm nơi thử lỗi admission.
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: nt548-resource-lab
-  labels:
-    app.kubernetes.io/part-of: nt548-llmops
-    purpose: resource-budget-lab

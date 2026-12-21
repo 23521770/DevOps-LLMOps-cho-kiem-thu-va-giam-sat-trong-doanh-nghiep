@@ -74,7 +74,6 @@ infrastructure/terraform/
   module/                    # Network và compute dùng lại
 infrastructure/kubernetes/
   ansible/                   # OS/runtime/kubeadm/CNI và bootstrap Argo CD
-  labs/resource-budget/      # Bài học cô lập, không được Argo CD quản lý
 gitops/
   bootstrap/                 # AppProject/Application đầu tiên, Ansible apply
   platform/namespaces/       # Ba Namespace, Argo CD đọc từ Git
