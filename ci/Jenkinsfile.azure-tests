@@ -26,7 +26,7 @@ pipeline {
                     def source = checkout scm
                     if (env.JOB_NAME != 'ci-root-tests' ||
                         env.CHANGE_ID || env.TAG_NAME ||
-                        !(source.GIT_BRANCH in ['feat/azure-deployment', 'origin/feat/azure-deployment']) ||
+                        !(source.GIT_BRANCH in ['main', 'origin/main']) ||
                         !(source.GIT_URL in [
                             'https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git',
                             'git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git'

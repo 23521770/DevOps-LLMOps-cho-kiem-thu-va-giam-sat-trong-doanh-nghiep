@@ -49,8 +49,8 @@ pipeline {
                         env.CHANGE_ID ||
                         env.TAG_NAME ||
                         !(source.GIT_BRANCH in [
-                            'feat/azure-deployment',
-                            'origin/feat/azure-deployment'
+                            'main',
+                            'origin/main'
                         ]) ||
                         source.GIT_URL !=
                         'https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git'

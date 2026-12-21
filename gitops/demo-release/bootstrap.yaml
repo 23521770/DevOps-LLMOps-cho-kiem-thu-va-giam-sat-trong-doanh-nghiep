@@ -32,7 +32,7 @@ spec:
 
   source:
     repoURL: git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
-    targetRevision: feat/azure-deployment
+    targetRevision: main
     path: gitops/demo-release/azure-staging
 
   destination:
@@ -59,7 +59,7 @@ spec:
 
   source:
     repoURL: git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
-    targetRevision: feat/azure-deployment
+    targetRevision: main
     path: gitops/demo-release/azure-production
 
   destination:

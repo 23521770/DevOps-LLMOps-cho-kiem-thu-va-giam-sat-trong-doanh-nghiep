@@ -1,6 +1,6 @@
 # NT548 – Nhóm 5 | Hướng dẫn chạy dự án LLMOps trên Azure
 
-> Nhánh triển khai: `feat/azure-deployment`. Tài liệu này dành cho cụm Azure hiện có, không phải quy trình dựng lại AWS. Không cần Ollama trên laptop để chạy chatbot hiện tại.
+> Nhánh triển khai: `main`. Tài liệu này dành cho cụm Azure hiện có, không phải quy trình dựng lại AWS. Không cần Ollama trên laptop để chạy chatbot hiện tại.
 >
 > Cập nhật theo cấu hình và minh chứng đã lưu ngày 18/12/2026. Trạng thái live cần kiểm tra lại trước khi demo.
 
@@ -46,7 +46,7 @@ flowchart LR
 Nếu chưa clone:
 
 ```bash
-git clone --branch feat/azure-deployment \
+git clone --branch main \
   https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
 cd DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep
 ```
@@ -56,8 +56,8 @@ Nếu đã có repository ở laptop:
 ```bash
 cd /mnt/c/Users/ADMIN/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep
 git status --short
-git switch feat/azure-deployment
-git pull --ff-only origin feat/azure-deployment
+git switch main
+git pull --ff-only origin main
 ```
 
 Nếu có thay đổi local, review hoặc commit trước khi pull. Không reset hoặc xóa dữ liệu để đồng bộ.

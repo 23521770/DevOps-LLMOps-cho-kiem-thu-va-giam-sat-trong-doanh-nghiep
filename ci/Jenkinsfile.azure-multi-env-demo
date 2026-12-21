@@ -25,7 +25,7 @@ pipeline {
     }
 
     environment {
-        TARGET_BRANCH = 'feat/azure-deployment'
+        TARGET_BRANCH = 'main'
 
         REPO_SSH = 'git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git'
 
@@ -61,8 +61,8 @@ pipeline {
                     }
 
                     if (!(source.GIT_BRANCH in [
-                        'feat/azure-deployment',
-                        'origin/feat/azure-deployment'
+                        'main',
+                        'origin/main'
                     ])) {
                         error('Unexpected Git branch')
                     }

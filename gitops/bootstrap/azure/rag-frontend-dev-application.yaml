@@ -9,7 +9,7 @@ spec:
   project: nt548-rag-frontend-dev
   source:
     repoURL: git@github.com:23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
-    targetRevision: feat/azure-deployment
+    targetRevision: main
     path: gitops/apps/frontend/azure-dev
   destination:
     server: https://kubernetes.default.svc

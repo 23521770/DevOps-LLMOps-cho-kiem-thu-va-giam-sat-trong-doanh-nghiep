@@ -4,7 +4,7 @@
 
 **Nền tảng ban đầu (AWS, lưu để đối chiếu):** AWS, Kubernetes tự quản lý trên ba EC2 (1 control plane + 2 worker), không EKS. Terraform quản lý AWS; Ansible từ Ubuntu WSL cấu hình OS/bootstrap; Argo CD quản lý workload sau handoff. Dev/staging/production dùng chung foundation, tách cấu hình, dữ liệu và quyền. Phú quyết định RAG/model/provider.
 
-**Bản triển khai hiện tại:** Azure, Jenkins Poll SCM (CI 1 → CI 2 → CI 3), GHCR và Argo CD. Xem [README_AZURE.md](README_AZURE.md) để vận hành cụm, [README_LOCAL.md](README_LOCAL.md) để chạy local. Nhánh cleanup tách riêng để rà soát; các cấu hình AWS còn phụ thuộc script và test được giữ lại. Mã nguồn trước cleanup được lưu tại [commit gốc](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/tree/346520423eab3ccb5181952348cdd9d8dde840a2).
+**Bản triển khai hiện tại:** Azure, Jenkins Poll SCM (CI 1 → CI 2 → CI 3), GHCR và Argo CD. Xem [README_AZURE.md](README_AZURE.md) để vận hành cụm, [README_LOCAL.md](README_LOCAL.md) để chạy local. Nhánh đích triển khai là `main` (bản Azure); `archive/main-aws-20261221` lưu nhánh AWS cũ để đối chiếu. Các cấu hình AWS còn phụ thuộc script và test được giữ lại. Mã nguồn trước cleanup được lưu tại [commit gốc](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/tree/346520423eab3ccb5181952348cdd9d8dde840a2).
 
 ## Bắt đầu ở đây
 

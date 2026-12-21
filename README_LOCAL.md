@@ -1,8 +1,8 @@
 # NT548.R11 – Nhóm 5 | Chạy đồ án LLMOps/RAG trên máy cá nhân
 
-**Nhánh sử dụng:** `feat/azure-deployment` (không phải `feature/azure-deployment` hoặc `main`).  
+**Nhánh sử dụng:** `main` (bản Azure đã hoàn thiện).  
 **Phiên bản đối chiếu:** source trước khi bổ sung hướng dẫn local: commit `a9c97d553362ab7fe5a0ddba925b44de7239f500`, đối chiếu ngày 19/12/2026.  
-**Repo:** [DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/tree/feat/azure-deployment).
+**Repo:** [DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep](https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep/tree/main).
 
 **Chạy nhanh lần đầu:** cài công cụ (mục 2) → clone nhánh (mục 3) → tải KB (mục 4) → chuẩn hóa corpus (mục 5) → bật backend (mục 6) → bật frontend (mục 7). Sau khi chạy được Mock, muốn AI sinh đáp án thật thì thực hiện mục 8; muốn demo giám sát thì thực hiện mục 9.
 
@@ -63,24 +63,24 @@ Ubuntu thay lệnh cuối bằng `python3.11 --version`. Nếu Docker chỉ báo
 Mở terminal trong thư mục bạn muốn lưu đồ án:
 
 ```bash
-git clone --branch feat/azure-deployment --single-branch https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
+git clone --branch main --single-branch https://github.com/23521770/DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep.git
 cd DevOps-LLMOps-cho-kiem-thu-va-giam-sat-trong-doanh-nghiep
 git branch --show-current
 git log -1 --oneline
 ```
 
-Kết quả dòng đầu phải là `feat/azure-deployment`. Repo private cần tài khoản được cấp quyền đọc; đăng nhập GitHub qua Git Credential Manager/SSH phù hợp, không dùng chung token hoặc private key.
+Kết quả dòng đầu phải là `main`. Repo private cần tài khoản được cấp quyền đọc; đăng nhập GitHub qua Git Credential Manager/SSH phù hợp, không dùng chung token hoặc private key.
 
 Nếu đã clone repo:
 
 ```bash
 git status
-git fetch origin feat/azure-deployment
-git switch feat/azure-deployment
-git pull --ff-only origin feat/azure-deployment
+git fetch origin main
+git switch main
+git pull --ff-only origin main
 ```
 
-Nếu nhánh chưa tồn tại ở local (đặc biệt với clone single-branch cũ), dùng `git fetch origin feat/azure-deployment:refs/remotes/origin/feat/azure-deployment` rồi `git switch -c feat/azure-deployment --track origin/feat/azure-deployment`. Nếu đang sửa file hoặc có commit local khác remote, dừng và lưu thay đổi trước; không dùng reset/force pull.
+Nếu nhánh chưa tồn tại ở local (đặc biệt với clone single-branch cũ), dùng `git fetch origin main:refs/remotes/origin/main` rồi `git switch -c main --track origin/main`. Nếu đang sửa file hoặc có commit local khác remote, dừng và lưu thay đổi trước; không dùng reset/force pull.
 
 Commit đầu file là mốc đối chiếu source, chưa chứa hai file local này; không checkout lại commit cũ để chạy hướng dẫn. Giữ nhánh hiện hành và ghi SHA của commit đã chạy bằng `git rev-parse HEAD`. Hướng dẫn bên dưới giả định repo nằm ở thư mục vừa clone; không dùng đường dẫn tuyệt đối của máy thành viên khác.
 
