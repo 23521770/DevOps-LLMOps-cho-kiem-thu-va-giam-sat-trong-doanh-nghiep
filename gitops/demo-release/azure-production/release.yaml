@@ -5,7 +5,7 @@ metadata:
   namespace: rag-production
 data:
   ENVIRONMENT: "production"
-  DEMO_RELEASE_ID: "claude-4-dc7fce428cd7"
+  DEMO_RELEASE_ID: "claude-5-8eb486dfed95"
   DEMO_GATE_RESULT: "PASS"
   PROMOTION_STATUS: "HOLD"
   RELEASE_ELIGIBLE: "false"
